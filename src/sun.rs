@@ -30,9 +30,9 @@ use crate::planet::{Planet, PlanetaryPosition};
 /// let lon = solar_longitude(2_451_545.0);
 /// assert!((lon - 280.47).abs() < 0.1, "got {lon}");
 /// ```
+#[must_use]
 pub fn solar_longitude(jd: f64) -> f64 {
-    let (e_lon, _e_lat, _e_r) = crate::vsop87::earth_heliocentric(jd);
-    normalize_degrees(e_lon + 180.0)
+    normalize_degrees(crate::vsop87::earth_longitude(jd) + 180.0)
 }
 
 /// Compute the Sun's distance from Earth in AU for a given Julian Date.
@@ -44,18 +44,18 @@ pub fn solar_longitude(jd: f64) -> f64 {
 /// let dist = solar_distance_au(2_448_908.5);
 /// assert!((dist - 0.9976).abs() < 0.001, "got {dist}");
 /// ```
+#[must_use]
 pub fn solar_distance_au(jd: f64) -> f64 {
-    let (_lon, _lat, r) = crate::vsop87::earth_heliocentric(jd);
-    r
+    crate::vsop87::earth_radius(jd)
 }
 
 /// Compute the Sun's geocentric ecliptic latitude in degrees.
 ///
 /// With VSOP87, Earth has a small heliocentric latitude (~1.7" max), so the
 /// Sun's geocentric latitude is the negation of that — a small but nonzero value.
+#[must_use]
 pub fn solar_latitude(jd: f64) -> f64 {
-    let (_lon, lat, _r) = crate::vsop87::earth_heliocentric(jd);
-    -lat
+    -crate::vsop87::earth_latitude(jd)
 }
 
 /// Compute the Sun's position as a [`PlanetaryPosition`].
@@ -71,13 +71,17 @@ pub fn solar_latitude(jd: f64) -> f64 {
 /// assert_eq!(pos.planet, Planet::Sun);
 /// assert!((pos.longitude_deg - 280.47).abs() < 0.1);
 /// ```
+#[must_use]
 pub fn solar_position(jd: f64) -> PlanetaryPosition {
+    // One evaluation of each Earth series (the three accessors used to
+    // evaluate all of L, B and R every time).
+    let (e_lon, e_lat, r) = crate::vsop87::earth_heliocentric(jd);
     PlanetaryPosition::new(
         Planet::Sun,
-        solar_longitude(jd),
-        solar_latitude(jd),
-        solar_distance_au(jd),
-        crate::calendar::jd_to_unix(jd),
+        normalize_degrees(e_lon + 180.0),
+        -e_lat,
+        r,
+        crate::delta_t::tt_to_unix(jd),
     )
 }
 
@@ -85,6 +89,7 @@ pub fn solar_position(jd: f64) -> PlanetaryPosition {
 ///
 /// The equation of time is the difference between apparent solar time and
 /// mean solar time. Positive means the sundial is ahead of the clock.
+#[must_use]
 pub fn equation_of_time(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     let l0 = deg_to_rad(mean_longitude_meeus(t));
@@ -132,6 +137,7 @@ fn equation_of_center_meeus(t: f64, m_deg: f64) -> f64 {
 ///
 /// Includes simplified nutation + aberration correction.
 #[cfg(feature = "meeus")]
+#[must_use]
 pub fn solar_longitude_meeus(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     let l0 = mean_longitude_meeus(t);
@@ -145,6 +151,7 @@ pub fn solar_longitude_meeus(jd: f64) -> f64 {
 
 /// Solar distance using Meeus Chapter 25.
 #[cfg(feature = "meeus")]
+#[must_use]
 pub fn solar_distance_au_meeus(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     let m = mean_anomaly_meeus(t);

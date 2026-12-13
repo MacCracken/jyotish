@@ -4,13 +4,14 @@
 //! by computing the Moon's elongation from the Sun. Phase transitions are
 //! located via bisection on the elongation function to 1e-8 JD precision.
 //!
-//! Uses geometric positions from [`crate::sun::solar_longitude`] and
-//! [`crate::moon::lunar_longitude`].
+//! Phases are defined on *apparent* longitudes (Meeus Ch. 49): the Sun's
+//! ~20″ aberration shifts phase times by ~40 s, so the geometric positions
+//! used before 1.0.1 made every phase about a minute late.
 
+use crate::apparent::aberrated_lon_lat;
 use crate::coords::normalize_degrees;
 use crate::error::{JyotishError, Result};
-use crate::moon::lunar_longitude;
-use crate::sun::solar_longitude;
+use crate::planet::Planet;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -24,8 +25,9 @@ const SYNODIC_MONTH: f64 = 29.530_588_853;
 /// Quarter synodic month — step size for phase searches (~7.38 days).
 const QUARTER_SYNODIC: f64 = SYNODIC_MONTH / 4.0;
 
-/// Julian Date of Brown Lunation 1 (first New Moon of 1923, Jan 17).
-const BROWN_LUNATION_EPOCH: f64 = 2_423_436.403_47;
+/// Mean new moon of 2000 January 6 (Meeus 49.1, k = 0), which begins Brown
+/// lunation 953. (Lunation 1 began with the new moon of 1923 January 17.)
+const LUNATION_953_EPOCH: f64 = 2_451_550.097_66;
 
 // ---------------------------------------------------------------------------
 // Lunar phase enum
@@ -74,6 +76,7 @@ impl LunarPhase {
     /// assert_eq!(LunarPhase::FullMoon.target_elongation(), 180.0);
     /// assert_eq!(LunarPhase::LastQuarter.target_elongation(), 270.0);
     /// ```
+    #[must_use]
     pub fn target_elongation(self) -> f64 {
         match self {
             Self::NewMoon => 0.0,
@@ -134,7 +137,8 @@ pub struct PhaseInfo {
 // Phase angle computation
 // ---------------------------------------------------------------------------
 
-/// Compute the Moon's elongation from the Sun in degrees.
+/// Compute the Moon's elongation from the Sun in degrees, in apparent
+/// ecliptic longitude.
 ///
 /// Returns the angle in [0, 360), where 0° is New Moon, 90° is First Quarter,
 /// 180° is Full Moon, and 270° is Last Quarter.
@@ -146,10 +150,12 @@ pub struct PhaseInfo {
 /// let elong = phase_angle(2_451_545.0); // J2000.0
 /// assert!(elong >= 0.0 && elong < 360.0);
 /// ```
+#[must_use]
 pub fn phase_angle(jd: f64) -> f64 {
-    let sun_lon = solar_longitude(jd);
-    let moon_lon = lunar_longitude(jd);
-    normalize_degrees(moon_lon - sun_lon)
+    // Nutation shifts both bodies equally, so the elongation needs only the
+    // Sun's aberration; Sun and Moon positions are infallible.
+    let lon = |p| aberrated_lon_lat(p, jd).map_or(f64::NAN, |(lon, _)| lon);
+    normalize_degrees(lon(Planet::Moon) - lon(Planet::Sun))
 }
 
 // ---------------------------------------------------------------------------
@@ -173,6 +179,7 @@ pub fn phase_angle(jd: f64) -> f64 {
 ///     LunarPhase::FullMoon | LunarPhase::LastQuarter => {}
 /// }
 /// ```
+#[must_use]
 pub fn current_phase(jd: f64) -> LunarPhase {
     let elong = phase_angle(jd);
 
@@ -209,8 +216,9 @@ fn signed_angle_diff(elongation: f64, target: f64) -> f64 {
 
 /// Find the next occurrence of a specific lunar phase after the given Julian Date.
 ///
-/// Uses a coarse scan in steps of ~3.5 days to locate the interval containing
-/// the target elongation crossing, then bisects to 1e-8 JD precision (~0.86 ms).
+/// Uses a coarse scan in steps of ~3.7 days to locate the interval containing
+/// the target elongation crossing, then solves to 1e-8 JD (~0.86 ms) with a
+/// bracketed regula-falsi root finder.
 ///
 /// # Errors
 ///
@@ -227,6 +235,7 @@ fn signed_angle_diff(elongation: f64, target: f64) -> f64 {
 /// // Should be within one synodic month
 /// assert!(info.jd - 2_451_545.0 < 30.0);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?phase, jd))]
 pub fn next_phase(phase: LunarPhase, jd: f64) -> Result<PhaseInfo> {
     let target = phase.target_elongation();
     // Use a step smaller than a quarter synodic month so that the elongation
@@ -244,29 +253,17 @@ pub fn next_phase(phase: LunarPhase, jd: f64) -> Result<PhaseInfo> {
         let diff_curr = signed_angle_diff(phase_angle(jd_curr), target);
 
         // Sign change means the elongation crossed the target
-        if diff_prev * diff_curr < 0.0 {
-            // Bisect to find the precise crossing
-            let mut lo = jd_prev;
-            let mut hi = jd_curr;
-            let mut lo_diff = diff_prev;
-
-            for _ in 0..80 {
-                let mid = (lo + hi) / 2.0;
-                let mid_diff = signed_angle_diff(phase_angle(mid), target);
-
-                if mid_diff * lo_diff > 0.0 {
-                    lo = mid;
-                    lo_diff = mid_diff;
-                } else {
-                    hi = mid;
-                }
-
-                if (hi - lo) < 1e-8 {
-                    break;
-                }
-            }
-
-            let result_jd = (lo + hi) / 2.0;
+        // Sign change with both values small: a genuine crossing of the
+        // target, not the ±180° wrap on the far side.
+        if diff_prev * diff_curr < 0.0 && diff_prev.abs() < 90.0 && diff_curr.abs() < 90.0 {
+            let result_jd = crate::num::find_root(
+                |t| Ok(signed_angle_diff(phase_angle(t), target)),
+                jd_prev,
+                jd_curr,
+                diff_prev,
+                diff_curr,
+                1e-8,
+            )?;
             let elongation = phase_angle(result_jd);
 
             // Verify this is actually the correct phase crossing, not a
@@ -323,12 +320,13 @@ pub fn next_phase(phase: LunarPhase, jd: f64) -> Result<PhaseInfo> {
 ///     assert!(phases[i].jd < phases[i + 1].jd);
 /// }
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(jd))]
 pub fn next_four_phases(jd: f64) -> Result<Vec<PhaseInfo>> {
     let mut phases = Vec::with_capacity(4);
     for &phase in &LunarPhase::ALL {
         phases.push(next_phase(phase, jd)?);
     }
-    phases.sort_by(|a, b| a.jd.partial_cmp(&b.jd).unwrap_or(std::cmp::Ordering::Equal));
+    phases.sort_by(|a, b| a.jd.total_cmp(&b.jd));
     Ok(phases)
 }
 
@@ -336,22 +334,27 @@ pub fn next_four_phases(jd: f64) -> Result<Vec<PhaseInfo>> {
 // Lunation number
 // ---------------------------------------------------------------------------
 
-/// Compute the Brown Lunation Number for a given Julian Date.
+/// Brown Lunation Number of the lunation in progress at `jd`.
 ///
-/// The Brown Lunation Number counts New Moons since lunation 1
-/// (1923 January 17, JD 2423436.40347). The result is the floor of
-/// the elapsed time divided by the mean synodic month.
+/// Lunation 1 began with the new moon of 1923 January 17; the new moon of
+/// 2000 January 6 began lunation 953. The number changes at the *true* new
+/// moon: the elapsed mean lunations are corrected by the Moon's actual
+/// elongation, so it does not flip up to ~14 h early or late the way a
+/// mean-month count does. (Before 1.0.1 it was also one too low.)
 ///
 /// # Examples
 ///
 /// ```
 /// # use jyotish::phase::lunation_number;
-/// // At J2000.0 (2000 Jan 1.5), lunation number should be ~951
-/// let n = lunation_number(2_451_545.0);
-/// assert!((n - 951).abs() <= 1, "got {n}");
+/// // J2000.0 (2000 Jan 1.5) is late in lunation 952; 953 began Jan 6.
+/// assert_eq!(lunation_number(2_451_545.0), 952);
+/// assert_eq!(lunation_number(2_451_551.0), 953);
 /// ```
+#[must_use]
 pub fn lunation_number(jd: f64) -> i32 {
-    ((jd - BROWN_LUNATION_EPOCH) / SYNODIC_MONTH).floor() as i32
+    let mean_lunations = (jd - LUNATION_953_EPOCH) / SYNODIC_MONTH;
+    let fraction = phase_angle(jd) / 360.0;
+    (mean_lunations - fraction).round() as i32 + 953
 }
 
 // ---------------------------------------------------------------------------
@@ -486,23 +489,45 @@ mod tests {
 
     #[test]
     fn lunation_number_at_j2000() {
-        let n = lunation_number(JD_J2000);
-        // (2451545.0 - 2423436.40347) / 29.530588853 ≈ 951.0
-        assert!((n - 951).abs() <= 1, "lunation number = {n}");
+        // J2000.0 is before the 2000-01-06 new moon that began lunation 953.
+        assert_eq!(lunation_number(JD_J2000), 952);
     }
 
     #[test]
-    fn lunation_number_at_epoch() {
-        // At the Brown lunation epoch itself, lunation number should be 0 or 1
-        let n = lunation_number(BROWN_LUNATION_EPOCH);
-        assert!(n == 0, "lunation number at epoch = {n}");
+    fn lunation_number_changes_at_true_new_moon() {
+        // Brown lunation 1 began at the new moon of 1923-01-17 ~02:41 UT.
+        assert_eq!(lunation_number(2_423_436.6 + 0.1), 1);
+        assert_eq!(lunation_number(2_423_436.6 - 0.1), 0);
+        // …and lunation 953 at the new moon of 2000-01-06 18:14 UT.
+        let nm = next_phase(LunarPhase::NewMoon, JD_J2000).unwrap().jd;
+        assert_eq!(lunation_number(nm + 0.01), 953);
+        assert_eq!(lunation_number(nm - 0.01), 952);
+        // Negative before 1923.
+        assert_eq!(lunation_number(2_423_436.6 - 40.0), -1);
     }
 
     #[test]
-    fn lunation_number_before_epoch() {
-        // Well before the epoch should give a negative lunation number
-        let n = lunation_number(BROWN_LUNATION_EPOCH - SYNODIC_MONTH + 0.5);
-        assert_eq!(n, -1, "lunation number = {n}");
+    fn new_moon_1977_meeus_49a() {
+        // Meeus Ex. 49.a: new moon 1977 Feb 18, JDE 2443192.65118
+        // (3h37m42s TD). It was ~52 s late with geometric positions.
+        let nm = next_phase(LunarPhase::NewMoon, 2_443_185.5).unwrap().jd;
+        assert!(
+            (nm - 2_443_192.651_18).abs() * 86_400.0 < 30.0,
+            "off by {} s",
+            (nm - 2_443_192.651_18) * 86_400.0
+        );
+    }
+
+    #[test]
+    fn last_quarter_2044_meeus_49b() {
+        // Meeus Ex. 49.b: first last quarter of 2044 (k = 544.75),
+        // JDE 2467636.49186 = 2044 Jan 5, 23h48m TD.
+        let fq = next_phase(LunarPhase::LastQuarter, 2_467_630.5).unwrap().jd;
+        assert!(
+            (fq - 2_467_636.491_86).abs() * 86_400.0 < 30.0,
+            "off by {} s",
+            (fq - 2_467_636.491_86) * 86_400.0
+        );
     }
 
     #[test]

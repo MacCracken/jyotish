@@ -9,28 +9,33 @@
 
 use crate::coords::deg_to_rad;
 use crate::error::{JyotishError, Result};
-use crate::moon::{lunar_distance_km, lunar_longitude};
+use crate::moon::{lunar_distance_km, lunar_latitude, lunar_longitude};
 use crate::planet::Planet;
 use crate::planetary::compute_position;
-use crate::sun::{solar_distance_au, solar_longitude};
+use crate::sun::{solar_distance_au, solar_latitude, solar_longitude};
 
 // ---------------------------------------------------------------------------
 // Equatorial diameters (km)
 // ---------------------------------------------------------------------------
 
 /// Equatorial diameter in km for each body.
+///
+/// Twice the IAU WGCCRE 2015 equatorial radii (Archinal et al. 2018); the
+/// Sun uses the IAU 2015 nominal radius and the Moon its mean radius.
+/// (Releases before 1.0.1 used volumetric-mean diameters for the giant
+/// planets, which are 2–3% smaller than the equatorial ones.)
 fn equatorial_diameter_km(planet: Planet) -> f64 {
-    match planet {
-        Planet::Sun => 1_392_700.0,
-        Planet::Moon => 3_474.8,
-        Planet::Mercury => 4_879.4,
-        Planet::Venus => 12_104.0,
-        Planet::Mars => 6_779.0,
-        Planet::Jupiter => 139_822.0,
-        Planet::Saturn => 116_464.0,
-        Planet::Uranus => 50_724.0,
-        Planet::Neptune => 49_244.0,
-        Planet::Pluto => 2_376.6,
+    2.0 * match planet {
+        Planet::Sun => 695_700.0,
+        Planet::Moon => 1_737.4,
+        Planet::Mercury => 2_440.53,
+        Planet::Venus => 6_051.8,
+        Planet::Mars => 3_396.19,
+        Planet::Jupiter => 71_492.0,
+        Planet::Saturn => 60_268.0,
+        Planet::Uranus => 25_559.0,
+        Planet::Neptune => 24_764.0,
+        Planet::Pluto => 1_188.3,
     }
 }
 
@@ -106,8 +111,9 @@ pub fn apparent_diameter(planet: Planet, jd: f64) -> Result<f64> {
 /// Earth. It determines how much of the body's disk is illuminated.
 ///
 /// - **Sun**: always 0.0 (by definition — we *are* the observer).
-/// - **Moon**: approximated as `180° − elongation` (at full Moon the
-///   phase angle is near 0°, at new Moon near 180°).
+/// - **Moon**: Meeus eq. 48.3, `tan i = R sin ψ / (Δ − R cos ψ)` with ψ the
+///   geocentric elongation, *R* the Earth–Sun and Δ the Earth–Moon distance
+///   (the Moon is close enough that `180° − ψ` is off by up to ~0.15°).
 /// - **Planets**: computed from the triangle Sun-planet-Earth using the
 ///   cosine rule: `cos(i) = (r² + d² − R²) / (2·r·d)` where
 ///   *r* = heliocentric distance, *d* = geocentric distance,
@@ -130,19 +136,22 @@ pub fn phase_angle(planet: Planet, jd: f64) -> Result<f64> {
     match planet {
         Planet::Sun => Ok(0.0),
         Planet::Moon => {
-            // Phase angle = 180° - elongation.
-            // At full Moon (elongation ≈ 180°) the phase angle ≈ 0° (fully lit).
-            // At new Moon (elongation ≈ 0°) the phase angle ≈ 180° (dark side).
-            let elong = elongation(planet, jd)?;
-            Ok(180.0 - elong)
+            // Meeus eq. 48.3; distances in km.
+            let psi = deg_to_rad(elongation(planet, jd)?);
+            let big_r = solar_distance_au(jd) * AU_KM;
+            let delta = lunar_distance_km(jd);
+            Ok((big_r * psi.sin())
+                .atan2(delta - big_r * psi.cos())
+                .to_degrees())
         }
         _ => {
             let big_r = solar_distance_au(jd); // Sun–Earth
             let pos = compute_position(planet, jd)?; // geocentric
             let d = pos.distance_au; // planet–Earth
 
-            // Heliocentric distance of the planet
-            let (_, _, r) = crate::vsop87::planet_heliocentric(planet, jd)?;
+            // Heliocentric distance of the planet (VSOP87D, or Keplerian
+            // for Pluto — which previously made this function fail).
+            let (_, _, r) = crate::planetary::heliocentric(planet, jd)?;
 
             let cos_i = (r * r + d * d - big_r * big_r) / (2.0 * r * d);
             // Clamp to [-1, 1] for numerical safety
@@ -178,8 +187,10 @@ pub fn illuminated_fraction(planet: Planet, jd: f64) -> Result<f64> {
 
 /// Angular elongation of a body from the Sun, in degrees \[0, 180\].
 ///
-/// Elongation is the geocentric angular separation between the body and the
-/// Sun measured along the ecliptic. For the Sun itself, the result is 0.
+/// Elongation is the true geocentric angular separation between the body and
+/// the Sun, `cos ψ = sin β sin β☉ + cos β cos β☉ cos(λ − λ☉)` — not just the
+/// difference in ecliptic longitude, which ignores the body's latitude (up
+/// to ~5° off for the Moon). For the Sun itself, the result is 0.
 ///
 /// # Errors
 ///
@@ -203,18 +214,19 @@ pub fn elongation(planet: Planet, jd: f64) -> Result<f64> {
         return Ok(0.0);
     }
 
-    let sun_lon = solar_longitude(jd);
+    let (sun_lon, sun_lat) = (solar_longitude(jd), solar_latitude(jd));
 
-    let body_lon = match planet {
-        Planet::Moon => lunar_longitude(jd),
-        _ => compute_position(planet, jd)?.longitude_deg,
+    let (body_lon, body_lat) = match planet {
+        Planet::Moon => (lunar_longitude(jd), lunar_latitude(jd)),
+        _ => {
+            let pos = compute_position(planet, jd)?;
+            (pos.longitude_deg, pos.latitude_deg)
+        }
     };
 
-    let mut diff = (body_lon - sun_lon).abs();
-    if diff > 180.0 {
-        diff = 360.0 - diff;
-    }
-    Ok(diff)
+    let (b, b0) = (deg_to_rad(body_lat), deg_to_rad(sun_lat));
+    let cos_psi = b.sin() * b0.sin() + b.cos() * b0.cos() * deg_to_rad(body_lon - sun_lon).cos();
+    Ok(cos_psi.clamp(-1.0, 1.0).acos().to_degrees())
 }
 
 // ---------------------------------------------------------------------------
@@ -479,6 +491,61 @@ mod tests {
         assert!(
             max_elong > 165.0,
             "Moon max elongation = {max_elong}, expected near 180"
+        );
+    }
+
+    #[test]
+    fn moon_phase_meeus_48a() {
+        // Meeus Ex. 48.a, 1992 April 12.0 TD: ψ = 110.7929°, i = 69.0756°,
+        // k = 0.6786. (The old 180° − λ-difference gave k = 0.6778.)
+        let jd = 2_448_724.5;
+        let psi = elongation(Planet::Moon, jd).unwrap();
+        let i = phase_angle(Planet::Moon, jd).unwrap();
+        let k = illuminated_fraction(Planet::Moon, jd).unwrap();
+        assert!((psi - 110.7929).abs() < 0.01, "ψ = {psi}");
+        assert!((i - 69.0756).abs() < 0.01, "i = {i}");
+        assert!((k - 0.6786).abs() < 0.0005, "k = {k}");
+    }
+
+    #[test]
+    fn venus_illumination_meeus_41a() {
+        // Meeus Ex. 41.a, 1992 Dec 20.0 TD: k = 0.647.
+        let k = illuminated_fraction(Planet::Venus, 2_448_976.5).unwrap();
+        assert!((k - 0.647).abs() < 0.002, "k = {k}");
+    }
+
+    #[test]
+    fn elongation_includes_latitude() {
+        // The Moon can be ~5° off the ecliptic: at a "new moon" in longitude
+        // the true separation equals its latitude, not 0.
+        let jd = 2_453_558.0;
+        let e = elongation(Planet::Moon, jd).unwrap();
+        let lat = lunar_latitude(jd).abs();
+        assert!(e >= lat - 0.01, "ψ = {e}, |β| = {lat}");
+    }
+
+    #[test]
+    fn pluto_phase_angle_supported() {
+        let i = phase_angle(Planet::Pluto, JD_J2000).unwrap();
+        // Pluto is ~30 AU away, so its phase angle never exceeds ~2°.
+        assert!((0.0..2.0).contains(&i), "i = {i}");
+        assert!(illuminated_fraction(Planet::Pluto, JD_J2000).unwrap() > 0.999);
+    }
+
+    #[test]
+    fn giant_planet_diameters_are_equatorial() {
+        // Meeus Table 55.a equatorial semidiameters at 1 AU (Jupiter 98.44″,
+        // Saturn 83.33″) use slightly older radii, so agree to ~0.3%; the
+        // pre-1.0.1 volumetric-mean diameters were 2–3% low.
+        let jup_1au = equatorial_diameter_km(Planet::Jupiter) / AU_KM * 206_264.806;
+        assert!(
+            (jup_1au - 2.0 * 98.44).abs() / (2.0 * 98.44) < 5e-3,
+            "{jup_1au}"
+        );
+        let sat_1au = equatorial_diameter_km(Planet::Saturn) / AU_KM * 206_264.806;
+        assert!(
+            (sat_1au - 2.0 * 83.33).abs() / (2.0 * 83.33) < 5e-3,
+            "{sat_1au}"
         );
     }
 }

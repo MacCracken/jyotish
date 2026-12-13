@@ -7,8 +7,17 @@
 
 use crate::coords::deg_to_rad;
 
-/// Minimum apparent/true altitude (degrees) below which refraction is zero.
-const HORIZON_CUTOFF: f64 = -0.575;
+/// Altitude (degrees) at which Bennett's formula peaks: −4.4 + √7.31.
+///
+/// Below it the empirical formula turns over and *decreases*, which is
+/// unphysical, so the peak value (~56.8′) is held. Releases before 1.0.1
+/// returned 0 below −0.575° instead, making `apparent_to_true` jump by ~0.6°
+/// and non-monotonic — wrong for elevated observers who routinely see
+/// objects below the astronomical horizon.
+const BENNETT_MIN_ALT: f64 = -1.696_298_834;
+
+/// Altitude (degrees) at which Saemundsson's formula peaks: −5.11 + √10.3.
+const SAEMUNDSSON_MIN_ALT: f64 = -1.900_638_693;
 
 /// Standard pressure in millibars for refraction formulae.
 const STANDARD_PRESSURE_MBAR: f64 = 1010.0;
@@ -25,8 +34,9 @@ const STANDARD_PRESSURE_MBAR: f64 = 1010.0;
 /// R = 1 / tan(h + 7.31 / (h + 4.4))   [arcminutes]
 /// ```
 ///
-/// Returns `0.0` when the apparent altitude is at or below −0.575° (object
-/// is below the astronomical horizon).
+/// The formula is continuous through the horizon; below −1.70°, where it
+/// would turn over, the peak refraction (~56.8′) is returned. Non-finite
+/// input propagates as NaN.
 ///
 /// # Examples
 ///
@@ -41,18 +51,18 @@ const STANDARD_PRESSURE_MBAR: f64 = 1010.0;
 /// let r = refraction_bennett(90.0);
 /// assert!(r.abs() < 0.001);
 /// ```
+#[must_use]
+#[inline]
 pub fn refraction_bennett(apparent_alt_deg: f64) -> f64 {
-    if apparent_alt_deg <= HORIZON_CUTOFF {
-        return 0.0;
-    }
-    let h = apparent_alt_deg;
+    // `max` would turn NaN into the clamp value; keep NaN visible instead.
+    let h = if apparent_alt_deg < BENNETT_MIN_ALT {
+        BENNETT_MIN_ALT
+    } else {
+        apparent_alt_deg
+    };
+    // h + 7.31/(h + 4.4) ≥ 1.008° on this domain, so tan never vanishes.
     let arg = h + 7.31 / (h + 4.4);
-    let arg_rad = deg_to_rad(arg);
-    let tan_val = arg_rad.tan();
-    if tan_val.abs() < 1e-15 {
-        return 0.0;
-    }
-    let r_arcmin = 1.0 / tan_val;
+    let r_arcmin = 1.0 / deg_to_rad(arg).tan();
     r_arcmin / 60.0
 }
 
@@ -67,7 +77,8 @@ pub fn refraction_bennett(apparent_alt_deg: f64) -> f64 {
 /// R = 1.02 / tan(h + 10.3 / (h + 5.11))   [arcminutes]
 /// ```
 ///
-/// Returns `0.0` when the true altitude is at or below −0.575°.
+/// Continuous through the horizon; below −1.90°, where the formula would
+/// turn over, the peak refraction (~44.9′) is returned.
 ///
 /// # Examples
 ///
@@ -82,18 +93,17 @@ pub fn refraction_bennett(apparent_alt_deg: f64) -> f64 {
 /// let r = refraction_saemundsson(90.0);
 /// assert!(r.abs() < 0.001);
 /// ```
+#[must_use]
+#[inline]
 pub fn refraction_saemundsson(true_alt_deg: f64) -> f64 {
-    if true_alt_deg <= HORIZON_CUTOFF {
-        return 0.0;
-    }
-    let h = true_alt_deg;
+    let h = if true_alt_deg < SAEMUNDSSON_MIN_ALT {
+        SAEMUNDSSON_MIN_ALT
+    } else {
+        true_alt_deg
+    };
+    // h + 10.3/(h + 5.11) ≥ 1.30° on this domain, so tan never vanishes.
     let arg = h + 10.3 / (h + 5.11);
-    let arg_rad = deg_to_rad(arg);
-    let tan_val = arg_rad.tan();
-    if tan_val.abs() < 1e-15 {
-        return 0.0;
-    }
-    let r_arcmin = 1.02 / tan_val;
+    let r_arcmin = 1.02 / deg_to_rad(arg).tan();
     r_arcmin / 60.0
 }
 
@@ -110,6 +120,7 @@ pub fn refraction_saemundsson(true_alt_deg: f64) -> f64 {
 /// let true_alt = apparent_to_true(1.0);
 /// assert!(true_alt < 1.0); // true altitude is always lower
 /// ```
+#[must_use]
 pub fn apparent_to_true(apparent_alt_deg: f64) -> f64 {
     apparent_alt_deg - refraction_bennett(apparent_alt_deg)
 }
@@ -127,6 +138,7 @@ pub fn apparent_to_true(apparent_alt_deg: f64) -> f64 {
 /// let apparent_alt = true_to_apparent(1.0);
 /// assert!(apparent_alt > 1.0); // apparent altitude is always higher
 /// ```
+#[must_use]
 pub fn true_to_apparent(true_alt_deg: f64) -> f64 {
     true_alt_deg + refraction_saemundsson(true_alt_deg)
 }
@@ -140,6 +152,8 @@ pub fn true_to_apparent(true_alt_deg: f64) -> f64 {
 /// ```
 ///
 /// where `P` is pressure in millibars and `T` is temperature in degrees Celsius.
+/// Returns 0 for non-positive pressure (no atmosphere) or `T ≤ −273 °C`, where
+/// the formula's `273 + T` denominator would vanish.
 ///
 /// # Arguments
 ///
@@ -162,9 +176,11 @@ pub fn true_to_apparent(true_alt_deg: f64) -> f64 {
 /// let std_p = refraction_with_conditions(10.0, 1010.0, 10.0);
 /// assert!(high_p > std_p);
 /// ```
+#[must_use]
+#[inline]
 pub fn refraction_with_conditions(alt_deg: f64, pressure_mbar: f64, temp_celsius: f64) -> f64 {
     let base = refraction_bennett(alt_deg);
-    if pressure_mbar <= 0.0 || temp_celsius <= -273.15 {
+    if pressure_mbar <= 0.0 || temp_celsius <= -273.0 {
         return 0.0;
     }
     let factor = (pressure_mbar / STANDARD_PRESSURE_MBAR) * (283.0 / (273.0 + temp_celsius));
@@ -217,9 +233,14 @@ mod tests {
 
     #[test]
     fn bennett_below_horizon() {
-        assert_eq!(refraction_bennett(-1.0), 0.0);
-        assert_eq!(refraction_bennett(-0.575), 0.0);
-        assert_eq!(refraction_bennett(-10.0), 0.0);
+        // Continuous through the horizon, held at the formula's peak below
+        // −1.70° (it used to drop to 0 at −0.575°).
+        let peak = refraction_bennett(BENNETT_MIN_ALT);
+        assert!((peak * 60.0 - 56.8).abs() < 0.1, "peak {}′", peak * 60.0);
+        assert!(refraction_bennett(-1.0) > refraction_bennett(-0.5));
+        assert_eq!(refraction_bennett(-10.0), peak);
+        let (a, b) = (refraction_bennett(-0.574), refraction_bennett(-0.576));
+        assert!((a - b).abs() < 1e-3, "jump at −0.575°: {a} vs {b}");
     }
 
     #[test]
@@ -243,8 +264,9 @@ mod tests {
 
     #[test]
     fn saemundsson_below_horizon() {
-        assert_eq!(refraction_saemundsson(-1.0), 0.0);
-        assert_eq!(refraction_saemundsson(-0.575), 0.0);
+        let peak = refraction_saemundsson(SAEMUNDSSON_MIN_ALT);
+        assert!(refraction_saemundsson(-1.0) > refraction_saemundsson(-0.5));
+        assert_eq!(refraction_saemundsson(-5.0), peak);
     }
 
     #[test]
@@ -316,7 +338,11 @@ mod tests {
 
     #[test]
     fn conditions_below_horizon() {
-        assert_eq!(refraction_with_conditions(-1.0, 1013.0, 15.0), 0.0);
+        assert!(refraction_with_conditions(-1.0, 1013.0, 15.0) > 0.0);
+        // Absolute zero no longer yields inf / negative refraction.
+        assert_eq!(refraction_with_conditions(10.0, 1010.0, -273.0), 0.0);
+        assert_eq!(refraction_with_conditions(10.0, 1010.0, -273.1), 0.0);
+        assert_eq!(refraction_with_conditions(10.0, 0.0, 10.0), 0.0);
     }
 
     #[test]
@@ -331,5 +357,28 @@ mod tests {
             );
             prev = r;
         }
+    }
+
+    #[test]
+    fn conversions_are_continuous_and_monotonic() {
+        let mut prev_true = f64::NEG_INFINITY;
+        let mut prev_app = f64::NEG_INFINITY;
+        for i in 0..=1200 {
+            let h = -3.0 + i as f64 * 0.005;
+            let t = apparent_to_true(h);
+            let a = true_to_apparent(h);
+            assert!(t > prev_true && a > prev_app, "not monotonic at {h}");
+            if i > 0 {
+                assert!(t - prev_true < 0.01 && a - prev_app < 0.01, "jump at {h}");
+            }
+            prev_true = t;
+            prev_app = a;
+        }
+    }
+
+    #[test]
+    fn nan_propagates() {
+        assert!(refraction_bennett(f64::NAN).is_nan());
+        assert!(refraction_saemundsson(f64::NAN).is_nan());
     }
 }

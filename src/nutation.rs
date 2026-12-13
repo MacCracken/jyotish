@@ -195,6 +195,7 @@ const MAS_TO_AS: f64 = 1.0e-3;
 /// assert!((dpsi - (-3.79)).abs() < 0.5, "Δψ = {dpsi}");
 /// assert!((deps - 9.44).abs() < 0.5, "Δε = {deps}");
 /// ```
+#[must_use]
 pub fn nutation_components(jd: f64) -> (f64, f64) {
     let t = julian_centuries(jd);
 
@@ -230,11 +231,13 @@ pub fn nutation_components(jd: f64) -> (f64, f64) {
 }
 
 /// Nutation in longitude (Δψ) in degrees.
+#[must_use]
 pub fn nutation_longitude(jd: f64) -> f64 {
     nutation_components(jd).0 / 3600.0
 }
 
 /// Nutation in obliquity (Δε) in degrees.
+#[must_use]
 pub fn nutation_obliquity(jd: f64) -> f64 {
     nutation_components(jd).1 / 3600.0
 }
@@ -249,6 +252,7 @@ pub fn nutation_obliquity(jd: f64) -> f64 {
 /// // Should be close to 23.44°
 /// assert!((eps - 23.44).abs() < 0.05, "got {eps}");
 /// ```
+#[must_use]
 pub fn true_obliquity(jd: f64) -> f64 {
     crate::coords::mean_obliquity(julian_centuries(jd)) + nutation_obliquity(jd)
 }
@@ -257,34 +261,58 @@ pub fn true_obliquity(jd: f64) -> f64 {
 // Public API — Precession (IAU 2006, Capitaine, Wallace & Chapront 2003)
 // ---------------------------------------------------------------------------
 
-/// General precession in longitude (ψ_A) accumulated from J2000.0.
+/// General precession in longitude (p_A) accumulated from J2000.0.
 ///
 /// `t` is Julian centuries from J2000.0. Returns the precession in degrees.
 ///
-/// Uses the IAU 2006 precession (Capitaine, Wallace & Chapront 2003,
-/// Hilton et al. 2006). The 5th-order polynomial provides ~0.1 mas accuracy
-/// over ±1000 years from J2000.0.
+/// This is the precession of the equinox along the *moving* ecliptic — the
+/// amount added to a J2000.0 ecliptic longitude to refer it to the mean
+/// ecliptic and equinox of date. (It is not the luni-solar precession ψ_A,
+/// which is measured along the fixed J2000.0 ecliptic and runs ~9.7″/cy faster.)
+///
+/// Uses the IAU 2006 precession (Capitaine, Wallace & Chapront 2003;
+/// IERS Conventions 2010 eq. 5.39).
 ///
 /// # Examples
 ///
 /// ```
 /// # use jyotish::nutation::precession_longitude;
-/// // One century of precession ≈ 1.3996°
+/// // One century of general precession ≈ 5029.9″ ≈ 1.3972°
 /// let prec = precession_longitude(1.0);
-/// assert!((prec - 1.3996).abs() < 0.001, "got {prec}");
+/// assert!((prec - 1.397_19).abs() < 1e-4, "got {prec}");
 /// ```
+#[must_use]
 pub fn precession_longitude(t: f64) -> f64 {
-    // IAU 2006 general precession in longitude (ψ_A) in arcseconds:
-    //   5038.481507*T − 1.0790069*T² − 0.00114045*T³
-    //   + 0.000132851*T⁴ − 0.0000000951*T⁵
-    // (Capitaine et al. 2003, Table 1)
-    let t2 = t * t;
-    let t3 = t2 * t;
-    let t4 = t3 * t;
-    let t5 = t4 * t;
-    (5_038.481_507 * t - 1.079_006_9 * t2 - 0.001_140_45 * t3 + 0.000_132_851 * t4
-        - 0.000_000_095_1 * t5)
+    // IAU 2006 general precession in longitude p_A, arcseconds
+    // (IERS Conventions 2010, eq. 5.39).
+    (((((-0.000_000_038_3 * t - 0.000_023_857) * t + 0.000_079_64) * t + 1.105_434_8) * t
+        + 5_028.796_195)
+        * t)
         / 3600.0
+}
+
+/// Rigorously precess ecliptic coordinates from the mean ecliptic and equinox
+/// of J2000.0 to those of date (Meeus eq. 21.7 with IAU 2006 angles).
+///
+/// `t` is Julian centuries from J2000.0. Inputs and outputs are in degrees;
+/// the returned longitude is normalized to [0, 360).
+#[must_use]
+pub(crate) fn precess_ecliptic_from_j2000(lon_deg: f64, lat_deg: f64, t: f64) -> (f64, f64) {
+    let (eta_deg, big_pi_deg) = precession_ecliptic(t);
+    let p = precession_longitude(t);
+    let (eta, big_pi) = (eta_deg.to_radians(), big_pi_deg.to_radians());
+    let (lon0, lat0) = (lon_deg.to_radians(), lat_deg.to_radians());
+
+    let (sin_d, cos_d) = (big_pi - lon0).sin_cos();
+    let a = eta.cos() * lat0.cos() * sin_d - eta.sin() * lat0.sin();
+    let b = lat0.cos() * cos_d;
+    let c = eta.cos() * lat0.sin() + eta.sin() * lat0.cos() * sin_d;
+
+    let lon = p + big_pi_deg - a.atan2(b).to_degrees();
+    (
+        crate::coords::normalize_degrees(lon),
+        c.clamp(-1.0, 1.0).asin().to_degrees(),
+    )
 }
 
 /// Precession parameters (ζ_A, z_A, θ_A) for equatorial precession from J2000.0.
@@ -305,6 +333,7 @@ pub fn precession_longitude(t: f64) -> f64 {
 /// assert!(z > 0.0 && z < 1.0);
 /// assert!(theta > 0.0 && theta < 1.0);
 /// ```
+#[must_use]
 pub fn precession_equatorial(t: f64) -> (f64, f64, f64) {
     // IAU 2006 equatorial precession angles in arcseconds
     // (Capitaine et al. 2003, Table 2)
@@ -313,12 +342,13 @@ pub fn precession_equatorial(t: f64) -> (f64, f64, f64) {
     let t4 = t3 * t;
     let t5 = t4 * t;
 
-    let zeta_a = (2.650_545 + 2_306.083_227 * t + 1.092_734_8 * t2 + 0.018_268_37 * t3
-        - 0.000_028_596 * t4
-        - 2.904e-7 * t5)
+    // IERS Conventions 2010, eq. 5.40.
+    let zeta_a = (2.650_545 + 2_306.083_227 * t + 0.298_849_9 * t2 + 0.018_018_28 * t3
+        - 0.000_005_971 * t4
+        - 3.173e-7 * t5)
         / 3600.0;
 
-    let z_a = (-2.650_545 + 2_306.077_181 * t + 1.092_830_3 * t2 + 0.018_268_37 * t3
+    let z_a = (-2.650_545 + 2_306.077_181 * t + 1.092_734_8 * t2 + 0.018_268_37 * t3
         - 0.000_028_596 * t4
         - 2.904e-7 * t5)
         / 3600.0;
@@ -335,7 +365,8 @@ pub fn precession_equatorial(t: f64) -> (f64, f64, f64) {
 ///
 /// `t` is Julian centuries from J2000.0. Returns `(pi_a_deg, big_pi_a_deg)`.
 ///
-/// Uses IAU 2006 precession (Capitaine et al. 2003, Table 1).
+/// Uses IAU 2006 precession (Capitaine et al. 2003 "P03"; IERS Conventions
+/// 2010, eq. 5.39 / Table 5.1 note).
 ///
 /// # Examples
 ///
@@ -345,21 +376,22 @@ pub fn precession_equatorial(t: f64) -> (f64, f64, f64) {
 /// assert!(pi_a.abs() < 1.0, "pi_a = {pi_a}");
 /// assert!(big_pi_a > 100.0 && big_pi_a < 200.0, "Π_A = {big_pi_a}");
 /// ```
+#[must_use]
 pub fn precession_ecliptic(t: f64) -> (f64, f64) {
     let t2 = t * t;
     let t3 = t2 * t;
     let t4 = t3 * t;
     let t5 = t4 * t;
 
-    // π_A (inclination of ecliptic on fixed ecliptic) in arcseconds
-    let pi_a = (47.003_18 * t - 0.066_03 * t2 + 0.000_598_ * t3 - 0.000_003_50 * t4
-        + 0.000_000_032 * t5)
+    // π_A (inclination of ecliptic of date on the J2000.0 ecliptic), arcseconds
+    let pi_a = (46.998_973 * t - 0.033_492_6 * t2 - 0.000_125_59 * t3 + 0.000_000_113 * t4
+        - 0.000_000_002_2 * t5)
         / 3600.0;
 
-    // Π_A (longitude of ascending node of moving ecliptic) in arcseconds
-    // Note: Π_A has a large constant offset (174°52'34.982") plus secular terms
-    let big_pi_a = 174.876_383_89
-        + (-869.821_8 * t + 0.030_00 * t2 + 0.018_31 * t3 - 0.000_012_0 * t4 - 0.000_000_11 * t5)
+    // Π_A (longitude of its ascending node), arcseconds; 629546.7936″ = 174.874 098°
+    let big_pi_a =
+        (629_546.793_6 - 867.957_58 * t + 0.157_992 * t2 - 0.000_537_1 * t3 - 0.000_047_97 * t4
+            + 0.000_000_072 * t5)
             / 3600.0;
 
     (pi_a, big_pi_a)
@@ -369,7 +401,7 @@ pub fn precession_ecliptic(t: f64) -> (f64, f64) {
 ///
 /// Returns `(d_alpha_0, xi_0, eta_0)` in arcseconds. These are the constant
 /// rotation offsets between the ICRS and the mean J2000.0 equator and equinox
-/// (Chapront, Chapront-Touzé & Francou 2002).
+/// (IERS Conventions 2010, eq. 5.21).
 ///
 /// # Examples
 ///
@@ -380,39 +412,42 @@ pub fn precession_ecliptic(t: f64) -> (f64, f64) {
 /// assert!((xi - (-0.0167)).abs() < 0.001);
 /// assert!((eta - (-0.0068)).abs() < 0.001);
 /// ```
+#[must_use]
 pub fn frame_bias() -> (f64, f64, f64) {
-    // Chapront, Chapront-Touzé & Francou (2002)
     // d_alpha_0: ICRS RA of the J2000.0 mean equinox
-    // xi_0, eta_0: ICRS frame bias rotations
-    (-0.014_6, -0.016_74, -0.006_8)
+    // xi_0, eta_0: ICRS frame bias rotations (IERS 2010 values)
+    (-0.014_6, -0.016_617, -0.006_819_2)
 }
 
 /// Precess ecliptic longitude from J2000.0 to the epoch at the given Julian Date.
 ///
 /// Takes a J2000.0 ecliptic longitude in degrees and returns the longitude
 /// precessed to the epoch of `jd`.
+#[must_use]
 pub fn precess_longitude(lon_j2000: f64, jd: f64) -> f64 {
     let t = julian_centuries(jd);
     crate::coords::normalize_degrees(lon_j2000 + precession_longitude(t))
 }
 
 /// Precess ecliptic longitude from an arbitrary epoch back to J2000.0.
+#[must_use]
 pub fn deprecess_longitude(lon_epoch: f64, jd: f64) -> f64 {
     let t = julian_centuries(jd);
     crate::coords::normalize_degrees(lon_epoch - precession_longitude(t))
 }
 
-/// Annual precession rate in degrees per Julian year at the given epoch.
+/// Annual general precession rate (dp_A/dt) in degrees per Julian year at
+/// the given epoch.
 ///
-/// The precession rate is approximately 50.29" per year but varies slowly.
+/// The rate is approximately 50.288″ per year at J2000.0 and varies slowly.
+#[must_use]
 pub fn annual_precession_rate(jd: f64) -> f64 {
     let t = julian_centuries(jd);
-    // Derivative of IAU 2006 ψ_A with respect to T, converted to per year (/100)
-    let t2 = t * t;
-    let t3 = t2 * t;
-    let t4 = t3 * t;
-    (5_038.481_507 - 2.0 * 1.079_006_9 * t - 3.0 * 0.001_140_45 * t2 + 4.0 * 0.000_132_851 * t3
-        - 5.0 * 0.000_000_095_1 * t4)
+    // Derivative of IAU 2006 p_A with respect to T, converted to per year (/100)
+    ((((-5.0 * 0.000_000_038_3 * t - 4.0 * 0.000_023_857) * t + 3.0 * 0.000_079_64) * t
+        + 2.0 * 1.105_434_8)
+        * t
+        + 5_028.796_195)
         / 3600.0
         / 100.0
 }
@@ -425,6 +460,7 @@ pub fn annual_precession_rate(jd: f64) -> f64 {
 ///
 /// Retained for comparison and backward compatibility.
 #[cfg(feature = "meeus")]
+#[must_use]
 pub fn precession_longitude_meeus(t: f64) -> f64 {
     (5_029.096_6 * t + 1.111_13 * t * t - 0.000_006 * t * t * t) / 3600.0
 }
@@ -433,6 +469,7 @@ pub fn precession_longitude_meeus(t: f64) -> f64 {
 ///
 /// Retained for comparison and backward compatibility.
 #[cfg(feature = "meeus")]
+#[must_use]
 pub fn precession_equatorial_meeus(t: f64) -> (f64, f64, f64) {
     let zeta_a = 0.640_616_1 * t + 0.000_083_9 * t * t + 0.000_005_0 * t * t * t;
     let z_a = 0.640_616_1 * t + 0.000_304_1 * t * t + 0.000_005_1 * t * t * t;
@@ -486,8 +523,8 @@ mod tests {
     #[test]
     fn precession_one_century() {
         let prec = precession_longitude(1.0);
-        // IAU 2006: 5038.481507"/century = 1.39958° per century
-        assert!((prec - 1.399_578).abs() < 0.001, "got {prec}");
+        // IAU 2006 p_A: 5028.796195 + 1.1054348 − … ≈ 5029.9015″ = 1.397195°
+        assert!((prec - 1.397_195).abs() < 1e-6, "got {prec}");
     }
 
     #[test]
@@ -517,25 +554,121 @@ mod tests {
     #[test]
     fn annual_precession_rate_value() {
         let rate = annual_precession_rate(J2000_0);
-        // IAU 2006: 50.38"/year = ~0.013996°/year
-        assert!((rate - 0.013_996).abs() < 0.0001, "got {rate}");
+        // IAU 2006: 50.287 96″/year at J2000.0
+        assert!((rate * 3600.0 - 50.287_96).abs() < 1e-4, "got {rate}");
     }
 
     #[test]
     fn precession_ecliptic_one_century() {
         let (pi_a, big_pi_a) = precession_ecliptic(1.0);
-        // π_A ≈ 47"/century = 0.01306°
-        assert!((pi_a - 0.013_06).abs() < 0.001, "π_A = {pi_a}");
-        // Π_A ≈ 174.63° at T=1
-        assert!(big_pi_a > 100.0 && big_pi_a < 200.0, "Π_A = {big_pi_a}");
+        // π_A ≈ 46.9655″ at T = 1
+        assert!((pi_a * 3600.0 - 46.965_48).abs() < 1e-3, "π_A = {pi_a}");
+        // Π_A = (629546.7936 − 867.95758 + 0.157992 − …)″ = 174.633 053 7°
+        assert!((big_pi_a - 174.633_053_7).abs() < 1e-7, "Π_A = {big_pi_a}");
     }
 
     #[test]
     fn frame_bias_values() {
         let (da, xi, eta) = frame_bias();
         assert!((da - (-0.014_6)).abs() < 1e-6);
-        assert!((xi - (-0.016_74)).abs() < 1e-6);
-        assert!((eta - (-0.006_8)).abs() < 1e-6);
+        assert!((xi - (-0.016_617)).abs() < 1e-9);
+        assert!((eta - (-0.006_819_2)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn zeta_z_theta_match_four_rotation_precession() {
+        // The ζ/z/θ precession matrix must equal the canonical
+        // R3(χ_A)·R1(−ω_A)·R3(−ψ_A)·R1(ε0) (IERS 2010 eq. 5.39) built
+        // from independent IAU 2006 series. The old ζ_A carried z_A's
+        // higher-order coefficients and disagreed by ~0.8″ at T = 1.
+        type M = [[f64; 3]; 3];
+        fn mul(a: M, b: M) -> M {
+            let mut r = [[0.0; 3]; 3];
+            for i in 0..3 {
+                for j in 0..3 {
+                    r[i][j] = (0..3).map(|k| a[i][k] * b[k][j]).sum();
+                }
+            }
+            r
+        }
+        fn r1(a: f64) -> M {
+            let (s, c) = a.sin_cos();
+            [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]]
+        }
+        fn r3(a: f64) -> M {
+            let (s, c) = a.sin_cos();
+            [[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]]
+        }
+        let as2r = |x: f64| (x / 3600.0).to_radians();
+        for t in [-2.0_f64, -1.0, 0.25, 1.0, 3.0] {
+            let p = |c: [f64; 6]| c.iter().rev().fold(0.0, |acc, k| acc * t + k);
+            let eps0 = as2r(84_381.406);
+            let psi = as2r(p([
+                0.0,
+                5_038.481_507,
+                -1.079_006_9,
+                -0.001_140_45,
+                0.000_132_851,
+                -0.000_000_095_1,
+            ]));
+            let om = as2r(p([
+                84_381.406,
+                -0.025_754,
+                0.051_262_3,
+                -0.007_725_03,
+                -0.000_000_467,
+                0.000_000_333_7,
+            ]));
+            let chi = as2r(p([
+                0.0,
+                10.556_403,
+                -2.381_429_2,
+                -0.001_211_97,
+                0.000_170_663,
+                -0.000_000_056_0,
+            ]));
+            let reference = mul(mul(mul(r3(chi), r1(-om)), r3(-psi)), r1(eps0));
+
+            let (zeta, z, theta) = precession_equatorial(t);
+            let (zeta, z, theta) = (zeta.to_radians(), z.to_radians(), theta.to_radians());
+            let ours = mul(mul(r3(-z), r2(theta)), r3(-zeta));
+            for i in 0..3 {
+                for j in 0..3 {
+                    let d = (ours[i][j] - reference[i][j]).abs() * 206_264.806;
+                    assert!(d < 1e-3, "T={t} [{i}][{j}] differs by {d}″");
+                }
+            }
+        }
+        fn r2(a: f64) -> M {
+            let (s, c) = a.sin_cos();
+            [[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]]
+        }
+    }
+
+    #[test]
+    fn rigorous_ecliptic_precession_matches_equatorial_route() {
+        // Reference values computed independently: ecliptic J2000 →
+        // equatorial (ε0) → ζ/z/θ precession matrix → ecliptic of date (ε_A),
+        // all IAU 2006. Meeus eq. 21.7 with P03 η/Π/p must agree.
+        let cases = [
+            ((10.0, 40.0, -5.0), (3.076_560_37, 39.984_212_97), 1e-6),
+            ((250.0, -60.0, 3.0), (254.176_855_91, -60.037_893_80), 1e-6),
+            ((300.0, 0.5, 1.0), (301.397_129_72, 0.489_361_54), 1e-6),
+            // 2200 years back: models agree to ~0.07″.
+            (
+                (149.481_94, 6.687_36, -22.134_715_95),
+                (118.681_695_6, 6.537_399_9),
+                5e-5,
+            ),
+        ];
+        for ((lon0, lat0, t), (lon, lat), tol) in cases {
+            let (l, b) = precess_ecliptic_from_j2000(lon0, lat0, t);
+            assert!((l - lon).abs() < tol, "T={t}: λ {l} vs {lon}");
+            assert!((b - lat).abs() < tol, "T={t}: β {b} vs {lat}");
+        }
+        // At J2000 it is the identity.
+        let (lon, lat) = precess_ecliptic_from_j2000(10.0, 0.0, 0.0);
+        assert!((lon - 10.0).abs() < 1e-12 && lat.abs() < 1e-12);
     }
 
     #[test]

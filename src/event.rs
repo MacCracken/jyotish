@@ -3,14 +3,14 @@
 //! Provides search functions for major astronomical events. Uses bisection
 //! on the position functions to locate event times to high precision.
 //!
-//! Event searches use geometric positions internally. For equinox/solstice
-//! timing, the Sun's simplified aberration+nutation correction (Meeus Ch. 25)
-//! is included, giving ~20 second accuracy for modern epochs.
+//! Searches run on apparent longitudes (light-time, aberration and nutation
+//! applied), as published ephemerides do; equinoxes and solstices agree with
+//! Meeus Ch. 27 to well under a minute. (Before 1.0.1 they used the geometric
+//! Sun and were ~14 minutes early.)
 
 use crate::coords::normalize_degrees;
 use crate::error::{JyotishError, Result};
 use crate::planet::Planet;
-use crate::sun::solar_longitude;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -34,6 +34,7 @@ pub enum Season {
 
 impl Season {
     /// The target solar longitude for this seasonal event.
+    #[must_use]
     pub fn target_longitude(self) -> f64 {
         match self {
             Self::VernalEquinox => 0.0,
@@ -76,7 +77,12 @@ pub struct SynodicEvent {
 
 /// Find the next occurrence of a seasonal event after the given Julian Date.
 ///
-/// Uses the Sun's ecliptic longitude to search for the target crossing.
+/// Solves for the instant the Sun's apparent longitude reaches the target.
+///
+/// # Errors
+///
+/// Returns [`JyotishError::EphemerisError`] if no crossing after `jd` is
+/// found (only possible for non-finite input).
 ///
 /// # Examples
 ///
@@ -87,77 +93,82 @@ pub struct SynodicEvent {
 /// // Vernal equinox 2000 was around March 20 → JD ~2451623
 /// assert!((jd - 2_451_623.0).abs() < 2.0, "got {jd}");
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?season, jd))]
 pub fn next_season(season: Season, jd: f64) -> Result<f64> {
+    if !jd.is_finite() {
+        return Err(JyotishError::InvalidParameter(format!(
+            "non-finite Julian Date {jd}"
+        )));
+    }
     let target = season.target_longitude();
+    let sun = |t: f64| crate::apparent::apparent_sun(t).position.longitude_deg;
+    let f = |t: f64| Ok(signed_angle_diff(sun(t), target));
 
-    // Estimate: find roughly when the Sun reaches the target longitude
-    let current_lon = solar_longitude(jd);
-    let mut angle_ahead = target - current_lon;
-    if angle_ahead <= 0.0 {
-        angle_ahead += 360.0;
-    }
-    // Sun moves ~1°/day
-    let estimate = jd + angle_ahead;
-
-    // Search in a window around the estimate
-    let mut lo = estimate - 20.0;
-    let mut hi = estimate + 20.0;
-
-    // Bisect: find where solar_longitude crosses the target
-    for _ in 0..80 {
-        let mid = (lo + hi) / 2.0;
-        let lon = solar_longitude(mid);
-        let diff = signed_angle_diff(lon, target);
-
-        if diff < 0.0 {
-            lo = mid;
-        } else {
-            hi = mid;
+    // Try the estimate from `jd`; if the crossing it finds lies before `jd`
+    // (the Sun is just past the target), the next one is a year later.
+    let mut from = jd;
+    for _ in 0..2 {
+        // Estimate: the Sun moves ~1°/day
+        let mut angle_ahead = target - sun(from);
+        if angle_ahead <= 0.0 {
+            angle_ahead += 360.0;
         }
+        let estimate = from + angle_ahead;
 
-        if (hi - lo) < 1e-8 {
-            break;
+        // Root-find in a ±20-day window around the estimate (the Sun moves
+        // ~20° either way, so the bracket holds and never wraps).
+        let (lo, hi) = (estimate - 20.0, estimate + 20.0);
+        let result = crate::num::find_root(f, lo, hi, f(lo)?, f(hi)?, 1e-8)?;
+        if result >= jd {
+            return Ok(result);
         }
+        from = jd + 300.0;
     }
 
-    let result = (lo + hi) / 2.0;
-
-    // Verify the result is after the input JD
-    if result < jd {
-        // Rare edge case: search again one year ahead (iterative, not recursive)
-        return next_season(season, jd + 300.0);
-        // Note: this recurses at most once because jd+300 always puts us before
-        // the next occurrence of any season (orbital period ~365.25 days).
-    }
-
-    Ok(result)
+    Err(JyotishError::EphemerisError(format!(
+        "no {season} found after JD {jd}"
+    )))
 }
 
-/// Find all four seasonal events (equinoxes and solstices) for the year
-/// containing the given Julian Date.
+/// Find all four seasonal events (equinoxes and solstices) of the Gregorian
+/// calendar year containing the given Julian Date.
 ///
-/// Returns events in chronological order.
+/// Returns events in chronological order (March equinox first).
+///
+/// # Errors
+///
+/// Returns an error if `jd` is not finite.
+///
+/// # Examples
+///
+/// ```
+/// # use jyotish::event::{seasons_of_year, Season};
+/// // Any date in 2000 gives the 2000 equinoxes and solstices.
+/// let s = seasons_of_year(2_451_545.0).unwrap(); // 2000-01-01
+/// assert_eq!(s[0].0, Season::VernalEquinox);
+/// assert!((s[0].1 - 2_451_623.8).abs() < 0.1); // 2000-03-20 07:35 UT
+/// ```
+#[tracing::instrument(level = "debug", skip_all, fields(jd))]
 pub fn seasons_of_year(jd: f64) -> Result<Vec<(Season, f64)>> {
-    let seasons = [
+    if !jd.is_finite() {
+        return Err(JyotishError::InvalidParameter(format!(
+            "non-finite Julian Date {jd}"
+        )));
+    }
+    // Previously this searched a window jd − 180 … jd + 186, which mixed two
+    // years. All four events of a year fall between Jan 1 and Dec 31.
+    let (year, ..) = crate::calendar::jd_to_gregorian(jd);
+    let jan1 = crate::calendar::gregorian_to_jd(year, 1, 1, 0, 0, 0.0)?;
+
+    [
         Season::VernalEquinox,
         Season::SummerSolstice,
         Season::AutumnalEquinox,
         Season::WinterSolstice,
-    ];
-
-    // Start from the beginning of the approximate year
-    let start = jd - 180.0;
-    let mut results = Vec::with_capacity(4);
-
-    for season in seasons {
-        let event_jd = next_season(season, start)?;
-        if event_jd < jd + 366.0 {
-            results.push((season, event_jd));
-        }
-    }
-
-    results.sort_by(|a, b| a.1.total_cmp(&b.1));
-    Ok(results)
+    ]
+    .into_iter()
+    .map(|season| Ok((season, next_season(season, jan1)?)))
+    .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -169,9 +180,14 @@ pub fn seasons_of_year(jd: f64) -> Result<Vec<(Season, f64)>> {
 /// A conjunction occurs when two bodies have the same ecliptic longitude
 /// (angular separation ≈ 0°).
 ///
+/// The search window covers at least one full synodic cycle of the pair
+/// (≈20 years for Jupiter–Saturn, ≈170 for Uranus–Neptune), so a slow pair
+/// can take noticeably longer to search than a fast one.
+///
 /// # Errors
 ///
-/// Returns an error if the search doesn't converge within 2 years.
+/// Returns an error if `body1 == body2` or no event is found in the window.
+#[tracing::instrument(level = "debug", skip_all, fields(?body1, ?body2, jd))]
 pub fn next_conjunction(body1: Planet, body2: Planet, jd: f64) -> Result<SynodicEvent> {
     find_synodic_event(body1, body2, jd, false)
 }
@@ -183,17 +199,49 @@ pub fn next_conjunction(body1: Planet, body2: Planet, jd: f64) -> Result<Synodic
 ///
 /// # Errors
 ///
-/// Returns an error if the search doesn't converge within 2 years.
+/// Returns an error if `body1 == body2` or no event is found in the window.
+#[tracing::instrument(level = "debug", skip_all, fields(?body1, ?body2, jd))]
 pub fn next_opposition(body1: Planet, body2: Planet, jd: f64) -> Result<SynodicEvent> {
     find_synodic_event(body1, body2, jd, true)
 }
 
+/// Apparent longitude referred to the mean equinox: synodic events depend
+/// only on differences, in which nutation cancels.
 fn longitude_of(planet: Planet, jd: f64) -> Result<f64> {
+    Ok(crate::apparent::aberrated_lon_lat(planet, jd)?.0)
+}
+
+/// Long-run mean geocentric motion in longitude used to size the search:
+/// heliocentric sidereal motion (°/day), with the Sun standing in for the
+/// Earth and the Moon's geocentric motion.
+fn mean_motion(planet: Planet) -> f64 {
     match planet {
-        Planet::Sun => Ok(solar_longitude(jd)),
-        Planet::Moon => Ok(crate::moon::lunar_longitude(jd)),
-        _ => Ok(crate::planetary::compute_position(planet, jd)?.longitude_deg),
+        Planet::Moon => 13.176_358,
+        Planet::Mercury => 4.092_339,
+        Planet::Venus => 1.602_131,
+        Planet::Sun => 0.985_609,
+        Planet::Mars => 0.524_033,
+        Planet::Jupiter => 0.083_091,
+        Planet::Saturn => 0.033_460,
+        Planet::Uranus => 0.011_733,
+        Planet::Neptune => 0.005_981,
+        Planet::Pluto => 0.003_972,
     }
+}
+
+/// (step, window) in days for a synodic search between two bodies.
+fn synodic_search_span(body1: Planet, body2: Planet) -> (f64, f64) {
+    // The Moon laps everything in ~a month; a half-day step keeps both the
+    // conjunction and the 180° wrap in separate steps.
+    if body1 == Planet::Moon || body2 == Planet::Moon {
+        return (0.5, 40.0);
+    }
+    // One synodic period from the mean motions, padded for retrograde loops,
+    // never less than ~2.2 years (inner-planet pairs are irregular).
+    let synodic = 360.0 / (mean_motion(body1) - mean_motion(body2)).abs();
+    let window = (1.15 * synodic).max(800.0);
+    let step = if window > 20_000.0 { 10.0 } else { 5.0 };
+    (step, window)
 }
 
 fn find_synodic_event(
@@ -202,9 +250,14 @@ fn find_synodic_event(
     jd: f64,
     opposition: bool,
 ) -> Result<SynodicEvent> {
+    if body1 == body2 {
+        return Err(JyotishError::InvalidParameter(format!(
+            "conjunction/opposition needs two different bodies, got {body1} twice"
+        )));
+    }
     let target_sep = if opposition { 180.0 } else { 0.0 };
-    let step = 5.0;
-    let max_steps = 200;
+    let (step, window) = synodic_search_span(body1, body2);
+    let max_steps = (window / step).ceil() as usize;
 
     let mut jd_prev = jd;
     let mut diff_prev = synodic_diff(body1, body2, jd_prev, target_sep)?;
@@ -214,24 +267,16 @@ fn find_synodic_event(
         let diff_curr = synodic_diff(body1, body2, jd_curr, target_sep)?;
 
         // Look for sign change (crossing through zero)
-        if diff_prev * diff_curr < 0.0 {
-            // Bisect
-            let mut lo = jd_prev;
-            let mut hi = jd_curr;
-            for _ in 0..60 {
-                let mid = (lo + hi) / 2.0;
-                let diff_mid = synodic_diff(body1, body2, mid, target_sep)?;
-                if diff_mid * diff_prev > 0.0 {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-                if (hi - lo) < 1e-8 {
-                    break;
-                }
-            }
-
-            let event_jd = (lo + hi) / 2.0;
+        if diff_prev * diff_curr < 0.0 && diff_prev.abs() < 90.0 && diff_curr.abs() < 90.0 {
+            // A genuine crossing (not the ±180° wrap): solve for it.
+            let event_jd = crate::num::find_root(
+                |t| synodic_diff(body1, body2, t, target_sep),
+                jd_prev,
+                jd_curr,
+                diff_prev,
+                diff_curr,
+                1e-8,
+            )?;
             let lon1 = longitude_of(body1, event_jd)?;
             let lon2 = longitude_of(body2, event_jd)?;
             let sep = crate::aspect::angular_separation(lon1, lon2);
@@ -253,9 +298,14 @@ fn find_synodic_event(
         jd_prev = jd_curr;
     }
 
-    Err(JyotishError::InvalidParameter(
-        "synodic event search did not converge".into(),
-    ))
+    Err(JyotishError::InvalidParameter(format!(
+        "no {body1}–{body2} {} within {window:.0} days",
+        if opposition {
+            "opposition"
+        } else {
+            "conjunction"
+        }
+    )))
 }
 
 /// Compute the signed angular difference for synodic event detection.
@@ -358,5 +408,54 @@ mod tests {
             "separation = {}",
             event.separation
         );
+    }
+
+    #[test]
+    fn june_solstice_1962_meeus_27a() {
+        // Meeus Ex. 27.a: June solstice 1962 at JDE 2437837.39245
+        // (21h25m TD). Was ~14 minutes early with the geometric Sun.
+        let jd = next_season(Season::SummerSolstice, 2_437_800.5).unwrap();
+        assert!(
+            (jd - 2_437_837.392_45).abs() < 1.0 / 1440.0,
+            "off by {} min",
+            (jd - 2_437_837.392_45) * 1440.0
+        );
+    }
+
+    #[test]
+    fn march_equinox_2024() {
+        // 2024-03-20 03:06 UTC ≈ 03:07:30 TT (USNO).
+        let jd = next_season(Season::VernalEquinox, 2_460_310.5).unwrap();
+        assert!((jd - 2_460_389.630_2).abs() < 2.0 / 1440.0, "{jd}");
+    }
+
+    #[test]
+    fn seasons_of_year_stays_in_the_calendar_year() {
+        for jd in [2_451_545.0, 2_451_700.0, 2_451_900.0] {
+            // Every date in 2000 must give the 2000 events.
+            let s = seasons_of_year(jd).unwrap();
+            let years: Vec<i32> = s
+                .iter()
+                .map(|(_, t)| crate::calendar::jd_to_gregorian(*t).0)
+                .collect();
+            assert_eq!(years, vec![2000; 4], "jd {jd}: {s:?}");
+            assert_eq!(s[0].0, Season::VernalEquinox);
+            assert_eq!(s[3].0, Season::WinterSolstice);
+        }
+        assert!(seasons_of_year(f64::NAN).is_err());
+    }
+
+    #[test]
+    fn great_conjunction_2020() {
+        // Jupiter–Saturn conjunction 2020-12-21 ~18:20 UT. From 2017 it is
+        // ~4 years away — beyond the old 1000-day cap.
+        let ev = next_conjunction(Planet::Jupiter, Planet::Saturn, 2_457_754.5).unwrap();
+        assert!((ev.jd - 2_459_205.26).abs() < 0.1, "{}", ev.jd);
+        assert!(ev.separation < 0.01);
+    }
+
+    #[test]
+    fn same_body_rejected() {
+        assert!(next_conjunction(Planet::Mars, Planet::Mars, JD_J2000).is_err());
     }
 }

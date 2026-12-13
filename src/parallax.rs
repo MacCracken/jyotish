@@ -31,6 +31,8 @@ pub struct Observer {
 
 impl Observer {
     /// Create a new observer at the given location.
+    #[must_use]
+    #[inline]
     pub fn new(latitude_deg: f64, longitude_deg: f64, height_m: f64) -> Self {
         Self {
             latitude_deg,
@@ -72,6 +74,8 @@ impl Observer {
 /// let hp = horizontal_parallax(384_400.0);
 /// assert!((hp - 0.95).abs() < 0.05, "got {hp}");
 /// ```
+#[must_use]
+#[inline]
 pub fn horizontal_parallax(distance_km: f64) -> f64 {
     rad_to_deg((EARTH_RADIUS_KM / distance_km).asin())
 }
@@ -86,6 +90,8 @@ pub fn horizontal_parallax(distance_km: f64) -> f64 {
 /// let hp = horizontal_parallax_au(1.0);
 /// assert!((hp * 3600.0 - 8.794).abs() < 0.1, "got {} arcsec", hp * 3600.0);
 /// ```
+#[must_use]
+#[inline]
 pub fn horizontal_parallax_au(distance_au: f64) -> f64 {
     let distance_km = distance_au * 149_597_870.7;
     horizontal_parallax(distance_km)
@@ -121,6 +127,7 @@ pub struct TopocentricCorrection {
 /// // Correction should be small but nonzero
 /// assert!((result.longitude_deg - 133.162).abs() < 2.0);
 /// ```
+#[must_use]
 pub fn topocentric_moon(
     geo_lon: f64,
     geo_lat: f64,
@@ -187,6 +194,8 @@ pub fn topocentric_moon(
 ///
 /// Returns the parallax correction in degrees (to be subtracted from
 /// the geocentric altitude to get the topocentric altitude).
+#[must_use]
+#[inline]
 pub fn parallax_in_altitude(apparent_alt_deg: f64, horizontal_parallax_deg: f64) -> f64 {
     let alt = deg_to_rad(apparent_alt_deg);
     let hp = deg_to_rad(horizontal_parallax_deg);

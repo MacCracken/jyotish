@@ -5,5 +5,7 @@ NEW_VERSION="$1"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 echo "$NEW_VERSION" > "$REPO_ROOT/VERSION"
 sed -i "s/^version = \".*\"/version = \"${NEW_VERSION}\"/" "$REPO_ROOT/Cargo.toml"
-cd "$REPO_ROOT" && cargo generate-lockfile 2>/dev/null
+# Refresh only this crate's own lockfile entry; `generate-lockfile` would
+# silently upgrade every dependency as a side effect of a version bump.
+cd "$REPO_ROOT" && cargo update --workspace --quiet
 echo "Bumped to ${NEW_VERSION}. Tag and push."

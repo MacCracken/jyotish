@@ -30,6 +30,8 @@ pub enum AspectKind {
 
 impl AspectKind {
     /// The exact angular separation for this aspect in degrees.
+    #[must_use]
+    #[inline]
     pub fn angle(self) -> f64 {
         match self {
             Self::Conjunction => 0.0,
@@ -44,6 +46,8 @@ impl AspectKind {
     ///
     /// These are standard orbs used in classical astrology; tighter aspects
     /// get wider orbs.
+    #[must_use]
+    #[inline]
     pub fn default_orb(self) -> f64 {
         match self {
             Self::Conjunction => 10.0,
@@ -104,6 +108,8 @@ pub struct Aspect {
 /// assert!((angular_separation(10.0, 350.0) - 20.0).abs() < 1e-10);
 /// assert!((angular_separation(0.0, 180.0) - 180.0).abs() < 1e-10);
 /// ```
+#[must_use]
+#[inline]
 pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
     let diff = normalize_degrees(lon1 - lon2);
     if diff > 180.0 { 360.0 - diff } else { diff }
@@ -121,14 +127,27 @@ pub fn angular_separation(lon1: f64, lon2: f64) -> f64 {
 /// assert_eq!(asp.kind, AspectKind::Trine);
 /// assert!(asp.orb < 1.0);
 /// ```
+#[must_use]
 pub fn find_aspect(lon1: f64, lon2: f64) -> Option<Aspect> {
     find_aspect_with_orbs(lon1, lon2, &AspectKind::ALL.map(|k| (k, k.default_orb())))
+}
+
+/// Strength in [0, 1]: 1 when exact, falling linearly to 0 at the orb limit.
+/// A zero orb only admits exact aspects, which get strength 1 (the naive
+/// `1 − orb/max_orb` is 0/0 = NaN there).
+fn aspect_strength(orb: f64, max_orb: f64) -> f64 {
+    if max_orb > 0.0 {
+        1.0 - orb / max_orb
+    } else {
+        1.0
+    }
 }
 
 /// Find an aspect between two ecliptic longitudes with custom orbs.
 ///
 /// `orbs` is a slice of `(AspectKind, max_orb_degrees)` pairs to check.
 /// Returns the strongest aspect found, or `None`.
+#[must_use]
 pub fn find_aspect_with_orbs(lon1: f64, lon2: f64, orbs: &[(AspectKind, f64)]) -> Option<Aspect> {
     let sep = angular_separation(lon1, lon2);
     let mut best: Option<Aspect> = None;
@@ -136,7 +155,7 @@ pub fn find_aspect_with_orbs(lon1: f64, lon2: f64, orbs: &[(AspectKind, f64)]) -
     for &(kind, max_orb) in orbs {
         let orb = (sep - kind.angle()).abs();
         if orb <= max_orb {
-            let strength = 1.0 - orb / max_orb;
+            let strength = aspect_strength(orb, max_orb);
             let is_better = best.as_ref().is_none_or(|b| strength > b.strength);
             if is_better {
                 best = Some(Aspect {
@@ -155,11 +174,13 @@ pub fn find_aspect_with_orbs(lon1: f64, lon2: f64, orbs: &[(AspectKind, f64)]) -
 /// Find all aspects between two ecliptic longitudes using default orbs.
 ///
 /// Returns all matching aspects, sorted by strength (strongest first).
+#[must_use]
 pub fn find_all_aspects(lon1: f64, lon2: f64) -> Vec<Aspect> {
     find_all_aspects_with_orbs(lon1, lon2, &AspectKind::ALL.map(|k| (k, k.default_orb())))
 }
 
 /// Find all aspects between two ecliptic longitudes with custom orbs.
+#[must_use]
 pub fn find_all_aspects_with_orbs(lon1: f64, lon2: f64, orbs: &[(AspectKind, f64)]) -> Vec<Aspect> {
     let sep = angular_separation(lon1, lon2);
     let mut aspects: Vec<Aspect> = orbs
@@ -171,7 +192,7 @@ pub fn find_all_aspects_with_orbs(lon1: f64, lon2: f64, orbs: &[(AspectKind, f64
                     kind,
                     separation: sep,
                     orb,
-                    strength: 1.0 - orb / max_orb,
+                    strength: aspect_strength(orb, max_orb),
                 })
             } else {
                 None
@@ -279,5 +300,15 @@ mod tests {
         let tight_orbs = [(AspectKind::Conjunction, 1.0)];
         assert!(find_aspect_with_orbs(0.0, 5.0, &tight_orbs).is_none());
         assert!(find_aspect_with_orbs(0.0, 0.5, &tight_orbs).is_some());
+    }
+
+    #[test]
+    fn zero_orb_exact_aspect_has_finite_strength() {
+        let a = find_aspect_with_orbs(10.0, 10.0, &[(AspectKind::Conjunction, 0.0)]).unwrap();
+        assert_eq!(a.strength, 1.0);
+        let all = find_all_aspects_with_orbs(10.0, 190.0, &[(AspectKind::Opposition, 0.0)]);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].strength, 1.0);
+        assert!(find_aspect_with_orbs(10.0, 10.5, &[(AspectKind::Conjunction, 0.0)]).is_none());
     }
 }

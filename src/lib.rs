@@ -118,3 +118,9 @@ pub use calendar::{
 };
 pub use error::{JyotishError, Result};
 pub use planet::{Planet, PlanetaryPosition};
+
+// Compile and run the README's Rust examples as doctests so they cannot
+// drift from the real API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

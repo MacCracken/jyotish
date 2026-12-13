@@ -1,8 +1,9 @@
 //! Planetary position computation for Mercury through Pluto.
 //!
 //! Uses VSOP87D theory (Bretagnon & Francou 1988) for Mercury through Neptune,
-//! providing <1 arcsecond accuracy over ±4000 years from J2000.0. Pluto uses
-//! Keplerian orbital elements from Meeus Table 31.A (~1 arcminute accuracy).
+//! referred to the mean ecliptic and equinox of date (sub-arcsecond over
+//! 1500–2500 CE). Pluto uses JPL (Standish) J2000.0 Keplerian elements
+//! precessed to date (arcminute-level accuracy, 1800–2050).
 //!
 //! All positions are **geometric** (no aberration or nutation corrections).
 //! For apparent positions, use [`crate::apparent::apparent_position`].
@@ -20,7 +21,7 @@ use crate::planet::{Planet, PlanetaryPosition};
 /// coordinates for the planet.
 ///
 /// Returns `(geo_lon_deg, geo_lat_deg, geo_dist_au)`.
-fn heliocentric_to_geocentric(
+pub(crate) fn heliocentric_to_geocentric(
     h_lon: f64,
     h_lat: f64,
     h_r: f64,
@@ -45,21 +46,134 @@ fn heliocentric_to_geocentric(
 }
 
 // ---------------------------------------------------------------------------
-// Keplerian fallback for Pluto
+// Keplerian mean elements (J2000.0 ecliptic)
 // ---------------------------------------------------------------------------
 
-/// Orbital elements for Pluto (Meeus Table 31.A).
-fn pluto_heliocentric(jd: f64) -> (f64, f64, f64) {
-    let t = julian_centuries(jd);
+/// Keplerian mean elements referred to the mean ecliptic and equinox of
+/// J2000.0, each as `(value at J2000.0, rate per Julian century)`.
+///
+/// Source: E. M. Standish, JPL "Keplerian Elements for Approximate Positions
+/// of the Major Planets", Table 1 (fit to DE405 over 1800–2050). All rates
+/// are in the fixed J2000.0 frame — mixing them with of-date rates (as Meeus
+/// Table 31.A uses) makes the mean anomaly drift by ~1.4°/century.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MeanElements {
+    /// Semi-major axis (AU).
+    pub a: (f64, f64),
+    /// Eccentricity.
+    pub e: (f64, f64),
+    /// Inclination (degrees).
+    pub i: (f64, f64),
+    /// Mean longitude L (degrees).
+    pub l: (f64, f64),
+    /// Longitude of perihelion ϖ (degrees).
+    pub peri: (f64, f64),
+    /// Longitude of the ascending node Ω (degrees).
+    pub node: (f64, f64),
+}
 
-    let l = normalize_degrees(238.928_81 + 145.205_26 * t);
-    let a = 39.481_686_77;
-    let e = 0.248_808_6 + 0.000_060_16 * t;
-    let i = deg_to_rad(17.141_75 + 0.003_075 * t);
-    let node = deg_to_rad(110.303_47 + -0.010_139_6 * t);
-    let peri = deg_to_rad(224.066_76 + -0.003_442_5 * t);
+/// Earth–Moon barycentre elements (Standish Table 1).
+#[cfg(any(feature = "meeus", feature = "orbital"))]
+pub(crate) const EARTH_ELEMENTS: MeanElements = MeanElements {
+    a: (1.000_002_61, 0.000_005_62),
+    e: (0.016_711_23, -0.000_043_92),
+    i: (-0.000_015_31, -0.012_946_68),
+    l: (100.464_571_66, 35_999.372_449_81),
+    peri: (102.937_681_93, 0.323_273_64),
+    node: (0.0, 0.0),
+};
 
-    let m = deg_to_rad(normalize_degrees(l - rad_to_deg(peri)));
+/// J2000.0 mean elements for a planet, or `None` for the Sun and Moon.
+pub(crate) fn mean_elements_j2000(planet: Planet) -> Option<MeanElements> {
+    let el = |a, e, i, l, peri, node| MeanElements {
+        a,
+        e,
+        i,
+        l,
+        peri,
+        node,
+    };
+    Some(match planet {
+        Planet::Mercury => el(
+            (0.387_099_27, 0.000_000_37),
+            (0.205_635_93, 0.000_019_06),
+            (7.004_979_02, -0.005_947_49),
+            (252.250_323_50, 149_472.674_111_75),
+            (77.457_796_28, 0.160_476_89),
+            (48.330_765_93, -0.125_340_81),
+        ),
+        Planet::Venus => el(
+            (0.723_335_66, 0.000_003_90),
+            (0.006_776_72, -0.000_041_07),
+            (3.394_676_05, -0.000_788_90),
+            (181.979_099_50, 58_517.815_387_29),
+            (131.602_467_18, 0.002_683_29),
+            (76.679_842_55, -0.277_694_18),
+        ),
+        Planet::Mars => el(
+            (1.523_710_34, 0.000_018_47),
+            (0.093_394_10, 0.000_078_82),
+            (1.849_691_42, -0.008_131_31),
+            (-4.553_432_05, 19_140.302_684_99),
+            (-23.943_629_59, 0.444_410_88),
+            (49.559_538_91, -0.292_573_43),
+        ),
+        Planet::Jupiter => el(
+            (5.202_887_00, -0.000_116_07),
+            (0.048_386_24, -0.000_132_53),
+            (1.304_396_95, -0.001_837_14),
+            (34.396_440_51, 3_034.746_127_75),
+            (14.728_479_83, 0.212_526_68),
+            (100.473_909_09, 0.204_691_06),
+        ),
+        Planet::Saturn => el(
+            (9.536_675_94, -0.001_250_60),
+            (0.053_861_79, -0.000_509_91),
+            (2.485_991_87, 0.001_936_09),
+            (49.954_244_23, 1_222.493_622_01),
+            (92.598_878_31, -0.418_972_16),
+            (113.662_424_48, -0.288_677_94),
+        ),
+        Planet::Uranus => el(
+            (19.189_164_64, -0.001_961_76),
+            (0.047_257_44, -0.000_043_97),
+            (0.772_637_83, -0.002_429_39),
+            (313.238_104_51, 428.482_027_85),
+            (170.954_276_30, 0.408_052_81),
+            (74.016_925_03, 0.042_405_89),
+        ),
+        Planet::Neptune => el(
+            (30.069_922_76, 0.000_262_91),
+            (0.008_590_48, 0.000_051_05),
+            (1.770_043_47, 0.000_353_72),
+            (-55.120_029_69, 218.459_453_25),
+            (44.964_762_27, -0.322_414_64),
+            (131.784_225_74, -0.005_086_64),
+        ),
+        Planet::Pluto => el(
+            (39.482_116_75, -0.000_315_96),
+            (0.248_827_30, 0.000_051_70),
+            (17.140_012_06, 0.000_048_18),
+            (238.929_038_33, 145.207_805_15),
+            (224.068_916_29, -0.040_629_42),
+            (110.303_936_84, -0.011_834_82),
+        ),
+        Planet::Sun | Planet::Moon => return None,
+    })
+}
+
+/// Heliocentric ecliptic `(lon_deg, lat_deg, r_au)` in the J2000.0 frame from
+/// mean elements, `t` Julian centuries after J2000.0.
+pub(crate) fn kepler_heliocentric_j2000(el: &MeanElements, t: f64) -> (f64, f64, f64) {
+    let at = |(x0, x1): (f64, f64)| x0 + x1 * t;
+    let (a, e) = (at(el.a), at(el.e));
+    let (i, node, peri) = (
+        deg_to_rad(at(el.i)),
+        deg_to_rad(at(el.node)),
+        deg_to_rad(at(el.peri)),
+    );
+
+    let m = deg_to_rad(normalize_degrees(at(el.l) - rad_to_deg(peri)));
     let ea = solve_kepler(m, e);
     let v = 2.0 * ((1.0 + e).sqrt() * (ea / 2.0).sin()).atan2((1.0 - e).sqrt() * (ea / 2.0).cos());
     let r = a * (1.0 - e * ea.cos());
@@ -69,6 +183,36 @@ fn pluto_heliocentric(jd: f64) -> (f64, f64, f64) {
     let lat = (arg.sin() * i.sin()).asin();
 
     (normalize_degrees(rad_to_deg(lon)), rad_to_deg(lat), r)
+}
+
+/// Pluto's heliocentric position on the mean ecliptic and equinox of date.
+///
+/// The elements are J2000.0; the result is precessed to date so it can be
+/// combined with the (of-date) VSOP87D Earth. Before 1.0.1 it was not, which
+/// put Pluto off by the accumulated precession (~0.36° in 2026).
+fn pluto_heliocentric(jd: f64) -> (f64, f64, f64) {
+    let t = julian_centuries(jd);
+    let el = mean_elements_j2000(Planet::Pluto).expect("Pluto has elements");
+    let (lon, lat, r) = kepler_heliocentric_j2000(&el, t);
+    let (lon, lat) = crate::nutation::precess_ecliptic_from_j2000(lon, lat, t);
+    (lon, lat, r)
+}
+
+/// Heliocentric ecliptic `(lon_deg, lat_deg, r_au)` of a planet on the mean
+/// ecliptic and equinox of date: VSOP87D for Mercury–Neptune, precessed
+/// Keplerian elements for Pluto.
+///
+/// # Errors
+///
+/// Returns [`JyotishError::InvalidParameter`] for the Sun and Moon.
+pub(crate) fn heliocentric(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
+    match planet {
+        Planet::Pluto => Ok(pluto_heliocentric(jd)),
+        Planet::Sun | Planet::Moon => Err(JyotishError::InvalidParameter(
+            "use sun/moon module for Sun/Moon positions".into(),
+        )),
+        _ => crate::vsop87::planet_heliocentric(planet, jd),
+    }
 }
 
 /// Solve Kepler's equation M = E - e*sin(E) for eccentric anomaly E.
@@ -84,9 +228,11 @@ fn solve_kepler(m_rad: f64, e: f64) -> f64 {
         let delta = (ea - e * ea.sin() - m_rad) / denom;
         ea -= delta;
         if delta.abs() < 1e-12 {
-            break;
+            return ea;
         }
     }
+    // Unreachable for the planets (e ≤ 0.25); flag it if it ever happens.
+    tracing::error!(m_rad, e, ea, "Kepler solver did not converge");
     ea
 }
 
@@ -96,8 +242,9 @@ fn solve_kepler(m_rad: f64, e: f64) -> f64 {
 
 /// Compute the geocentric ecliptic position of a planet.
 ///
-/// Uses VSOP87D for Mercury–Neptune (<1" accuracy) and Keplerian elements
-/// for Pluto (~1' accuracy).
+/// Uses VSOP87D for Mercury–Neptune (sub-arcsecond) and precessed Keplerian
+/// elements for Pluto (arcminute-level). Coordinates are referred to the mean
+/// ecliptic and equinox of date.
 ///
 /// `jd` should be in TT/TDB. Returns a geometric (uncorrected) position.
 /// For apparent positions with aberration and nutation, use
@@ -123,15 +270,9 @@ pub fn compute_position(planet: Planet, jd: f64) -> Result<PlanetaryPosition> {
         ));
     }
 
-    // Earth's heliocentric position (VSOP87D)
+    // Earth's and the planet's heliocentric positions (ecliptic of date)
     let (e_lon, e_lat, e_r) = crate::vsop87::earth_heliocentric(jd);
-
-    // Planet's heliocentric position
-    let (h_lon, h_lat, h_r) = if planet == Planet::Pluto {
-        pluto_heliocentric(jd)
-    } else {
-        crate::vsop87::planet_heliocentric(planet, jd)?
-    };
+    let (h_lon, h_lat, h_r) = heliocentric(planet, jd)?;
 
     let (geo_lon, geo_lat, geo_dist) =
         heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, e_lat, e_r);
@@ -141,7 +282,7 @@ pub fn compute_position(planet: Planet, jd: f64) -> Result<PlanetaryPosition> {
         geo_lon,
         geo_lat,
         geo_dist,
-        crate::calendar::jd_to_unix(jd),
+        crate::delta_t::tt_to_unix(jd),
     ))
 }
 
@@ -169,146 +310,39 @@ pub fn compute_all_positions(jd: f64) -> Result<Vec<PlanetaryPosition>> {
 }
 
 // ---------------------------------------------------------------------------
-// Legacy Meeus Keplerian positions (behind feature flag)
+// Keplerian positions (behind feature flag)
 // ---------------------------------------------------------------------------
 
-/// Compute position using Meeus Table 31.A Keplerian elements (~1' accuracy).
+/// Compute a geocentric position from Keplerian mean elements.
+///
+/// Uses the J2000.0 elements of Standish (JPL, 1800–2050) for both the planet
+/// and the Earth–Moon barycentre, then precesses the geocentric result to the
+/// mean ecliptic and equinox of date, so the output frame matches
+/// [`compute_position`]. Accuracy is arcminute-level for the inner planets and
+/// Pluto, and up to ~10′ for Jupiter and Saturn (no mutual perturbations);
+/// prefer [`compute_position`] (VSOP87D) for anything but rough work.
+///
+/// # Errors
+///
+/// Returns [`JyotishError::InvalidParameter`] for the Sun and Moon.
 #[cfg(feature = "meeus")]
 pub fn compute_position_meeus(planet: Planet, jd: f64) -> Result<PlanetaryPosition> {
-    if matches!(planet, Planet::Sun | Planet::Moon) {
-        return Err(JyotishError::InvalidParameter(
-            "use sun/moon module for Sun/Moon positions".into(),
-        ));
-    }
-    let (h_lon, h_lat, h_r) = heliocentric_keplerian(planet, jd)?;
-    let (e_lon, _e_lat, e_r) = earth_heliocentric_keplerian(jd);
+    let el = mean_elements_j2000(planet).ok_or_else(|| {
+        JyotishError::InvalidParameter("use sun/moon module for Sun/Moon positions".into())
+    })?;
+    let t = julian_centuries(jd);
+    let (h_lon, h_lat, h_r) = kepler_heliocentric_j2000(&el, t);
+    let (e_lon, e_lat, e_r) = kepler_heliocentric_j2000(&EARTH_ELEMENTS, t);
     let (geo_lon, geo_lat, geo_dist) =
-        heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, 0.0, e_r);
+        heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, e_lat, e_r);
+    let (geo_lon, geo_lat) = crate::nutation::precess_ecliptic_from_j2000(geo_lon, geo_lat, t);
     Ok(PlanetaryPosition::new(
         planet,
         geo_lon,
         geo_lat,
         geo_dist,
-        crate::calendar::jd_to_unix(jd),
+        crate::delta_t::tt_to_unix(jd),
     ))
-}
-
-#[cfg(feature = "meeus")]
-fn earth_heliocentric_keplerian(jd: f64) -> (f64, f64, f64) {
-    let t = julian_centuries(jd);
-    let l = normalize_degrees(100.466_49 + 35_999.372_75 * t);
-    let a = 1.000_001_018;
-    let e = 0.016_708_634 - 0.000_042_037 * t - 0.000_000_126_7 * t * t;
-    let peri = deg_to_rad(102.937_35 + 1.719_526_9 * t);
-    let m = deg_to_rad(normalize_degrees(l - rad_to_deg(peri)));
-    let ea = solve_kepler(m, e);
-    let v = 2.0 * ((1.0 + e).sqrt() * (ea / 2.0).sin()).atan2((1.0 - e).sqrt() * (ea / 2.0).cos());
-    let r = a * (1.0 - e * ea.cos());
-    let lon = v + peri;
-    (normalize_degrees(rad_to_deg(lon)), 0.0, r)
-}
-
-#[cfg(feature = "meeus")]
-struct OrbitalElements {
-    l: (f64, f64),
-    a: (f64, f64),
-    e: (f64, f64),
-    i: (f64, f64),
-    node: (f64, f64),
-    peri: (f64, f64),
-}
-
-#[cfg(feature = "meeus")]
-fn orbital_elements_meeus(planet: Planet) -> Result<OrbitalElements> {
-    match planet {
-        Planet::Mercury => Ok(OrbitalElements {
-            l: (252.250_32, 149_472.674_11),
-            a: (0.387_098_93, 0.0),
-            e: (0.205_631_75, 0.000_020_406),
-            i: (7.004_986, 0.001_821_5),
-            node: (48.330_893, 1.186_124_4),
-            peri: (77.456_45, 1.556_511_1),
-        }),
-        Planet::Venus => Ok(OrbitalElements {
-            l: (181.979_73, 58_517.815_39),
-            a: (0.723_331_99, 0.0),
-            e: (0.006_773_23, -0.000_047_766),
-            i: (3.394_662, 0.001_003_7),
-            node: (76.679_920, 0.901_120_6),
-            peri: (131.563_70, 1.402_123_9),
-        }),
-        Planet::Mars => Ok(OrbitalElements {
-            l: (355.433_30, 19_140.299_34),
-            a: (1.523_662_31, 0.000_001_97),
-            e: (0.093_412_33, 0.000_090_48),
-            i: (1.849_726, -0.000_601_1),
-            node: (49.558_093, 0.772_095_9),
-            peri: (336.060_23, 1.840_758_4),
-        }),
-        Planet::Jupiter => Ok(OrbitalElements {
-            l: (34.351_48, 3_034.905_67),
-            a: (5.202_603_2, 0.000_019_13),
-            e: (0.048_497_65, 0.000_163_14),
-            i: (1.303_270, -0.001_987_2),
-            node: (100.464_44, 0.176_450_5),
-            peri: (14.331_09, 0.215_520_9),
-        }),
-        Planet::Saturn => Ok(OrbitalElements {
-            l: (50.077_44, 1_222.113_79),
-            a: (9.554_909_6, -0.000_021_39),
-            e: (0.055_508_62, -0.000_346_64),
-            i: (2.488_878, 0.002_551_5),
-            node: (113.665_24, 0.877_191_6),
-            peri: (93.056_78, 0.565_320_6),
-        }),
-        Planet::Uranus => Ok(OrbitalElements {
-            l: (314.055_01, 428.466_77),
-            a: (19.218_143_4, -0.000_003_72),
-            e: (0.046_295_11, -0.000_027_29),
-            i: (0.773_196, 0.000_673_9),
-            node: (74.005_947, 0.074_146_1),
-            peri: (173.005_56, 0.089_321_2),
-        }),
-        Planet::Neptune => Ok(OrbitalElements {
-            l: (304.348_67, 218.486_28),
-            a: (30.110_386_9, 0.000_012_63),
-            e: (0.008_994_83, 0.000_006_91),
-            i: (1.769_952, -0.009_308_2),
-            node: (131.784_06, 1.010_304_4),
-            peri: (48.123_69, 0.029_158_7),
-        }),
-        Planet::Pluto => Ok(OrbitalElements {
-            l: (238.928_81, 145.205_26),
-            a: (39.481_686_77, 0.0),
-            e: (0.248_808_6, 0.000_060_16),
-            i: (17.141_75, 0.003_075),
-            node: (110.303_47, -0.010_139_6),
-            peri: (224.066_76, -0.003_442_5),
-        }),
-        Planet::Sun | Planet::Moon => {
-            Err(JyotishError::InvalidParameter("use sun/moon module".into()))
-        }
-    }
-}
-
-#[cfg(feature = "meeus")]
-fn heliocentric_keplerian(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
-    let t = julian_centuries(jd);
-    let elts = orbital_elements_meeus(planet)?;
-    let l = normalize_degrees(elts.l.0 + elts.l.1 * t);
-    let a = elts.a.0 + elts.a.1 * t;
-    let e = elts.e.0 + elts.e.1 * t;
-    let i = deg_to_rad(elts.i.0 + elts.i.1 * t);
-    let node = deg_to_rad(elts.node.0 + elts.node.1 * t);
-    let peri = deg_to_rad(elts.peri.0 + elts.peri.1 * t);
-    let m = deg_to_rad(normalize_degrees(l - rad_to_deg(peri)));
-    let ea = solve_kepler(m, e);
-    let v = 2.0 * ((1.0 + e).sqrt() * (ea / 2.0).sin()).atan2((1.0 - e).sqrt() * (ea / 2.0).cos());
-    let r = a * (1.0 - e * ea.cos());
-    let arg = v + peri - node;
-    let lon = (arg.sin() * i.cos()).atan2(arg.cos()) + node;
-    let lat = (arg.sin() * i.sin()).asin();
-    Ok((normalize_degrees(rad_to_deg(lon)), rad_to_deg(lat), r))
 }
 
 #[cfg(test)]

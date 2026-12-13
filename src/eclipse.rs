@@ -1,12 +1,15 @@
 //! Eclipse prediction — solar and lunar eclipse detection.
 //!
-//! Implements eclipse detection using the lunar node proximity method,
-//! based on Meeus (*Astronomical Algorithms*, Chapter 54). The algorithm
-//! finds new/full moons via bisection on Sun–Moon elongation, then checks
-//! whether the Moon is close enough to the ecliptic for an eclipse to occur.
+//! Implements Meeus, *Astronomical Algorithms* (2nd ed.), Chapter 54: for
+//! each lunation the time of maximum eclipse, the shadow-axis distance γ and
+//! the umbral-cone radius u are computed from the lunation's mean elements,
+//! and the eclipse is classified and its magnitude found from them. Times of
+//! maximum are typically good to a few minutes, γ to ~0.001.
 //!
-//! This provides practical approximate eclipse prediction — not full
-//! Besselian element computation.
+//! This is not a full Besselian-element computation: it gives the global
+//! character of each eclipse, not local circumstances. Grazing partial
+//! eclipses of magnitude below ~0.003 sit inside the method's γ precision
+//! and may be missed (e.g. 1935 January 5, magnitude 0.0013).
 //!
 //! # Examples
 //!
@@ -23,22 +26,19 @@
 
 use crate::coords::deg_to_rad;
 use crate::error::{JyotishError, Result};
-use crate::moon::{lunar_distance_km, lunar_latitude, lunar_longitude};
-use crate::sun::{solar_distance_au, solar_longitude};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Maximum number of lunations to search before giving up.
+/// Maximum number of lunations to search before giving up. Eclipse seasons
+/// are ~6 lunations apart, so this is generous.
 const MAX_SEARCH_LUNATIONS: u32 = 50;
 
 /// Earth's equatorial radius in km.
 const EARTH_RADIUS_KM: f64 = 6378.14;
 
-/// Bisection tolerance in days (~0.086 seconds).
-const BISECTION_TOL: f64 = 1e-6;
-
-/// Maximum lunar latitude (degrees) for an eclipse to be possible.
-const ECLIPSE_LAT_LIMIT: f64 = 1.5;
+/// Mean synodic month (days) and the epoch of lunation k = 0 (Meeus 49.1).
+const SYNODIC_MONTH: f64 = 29.530_588_861;
+const LUNATION_EPOCH: f64 = 2_451_550.097_66;
 
 // ---------------------------------------------------------------------------
 // EclipseType
@@ -141,312 +141,249 @@ impl fmt::Display for Eclipse {
 }
 
 // ---------------------------------------------------------------------------
-// Internal helpers
+// Meeus Ch. 54
 // ---------------------------------------------------------------------------
 
-/// Signed angular difference, wrapped to [-180, 180).
-fn signed_diff(a: f64, b: f64) -> f64 {
-    let mut d = a - b;
-    if d > 180.0 {
-        d -= 360.0;
-    }
-    if d < -180.0 {
-        d += 360.0;
-    }
-    d
+/// Circumstances of the syzygy with lunation number `k`.
+#[derive(Debug, Clone, Copy)]
+struct Syzygy {
+    /// Time of maximum eclipse (JDE, TT).
+    jde: f64,
+    /// Least distance of the shadow axis from Earth's centre (solar) or of
+    /// the Moon's centre from the shadow axis (lunar), Earth radii.
+    gamma: f64,
+    /// Radius of the umbral cone in the fundamental plane, Earth radii.
+    u: f64,
+    /// Moon's distance (km), for the central-eclipse magnitude.
+    moon_km: f64,
 }
 
-/// Raw (unwrapped) elongation: `lunar_longitude - solar_longitude`, in [0, 360).
-fn raw_elongation(jd: f64) -> f64 {
-    crate::coords::normalize_degrees(lunar_longitude(jd) - solar_longitude(jd))
+/// Meeus Ch. 54 for lunation `k` (an integer for a new moon, integer + 0.5
+/// for a full moon). Returns `None` when the Moon is too far from a node
+/// for any eclipse (|sin F| > 0.36).
+fn syzygy(k: f64, solar: bool) -> Option<Syzygy> {
+    let t = k / 1236.85;
+    let (t2, t3, t4) = (t * t, t * t * t, t * t * t * t);
+
+    let f = deg_to_rad(
+        160.7108 + 390.670_502_84 * k - 0.001_611_8 * t2 - 0.000_002_27 * t3 + 0.000_000_011 * t4,
+    );
+    if f.sin().abs() > 0.36 {
+        return None;
+    }
+
+    let mean_jde = LUNATION_EPOCH + SYNODIC_MONTH * k + 0.000_154_37 * t2 - 0.000_000_150 * t3
+        + 0.000_000_000_73 * t4;
+    let m = deg_to_rad(2.5534 + 29.105_356_70 * k - 0.000_001_4 * t2 - 0.000_000_11 * t3);
+    let mp = deg_to_rad(
+        201.5643 + 385.816_935_28 * k + 0.010_758_2 * t2 + 0.000_012_38 * t3 - 0.000_000_058 * t4,
+    );
+    let om = deg_to_rad(124.7746 - 1.563_755_88 * k + 0.002_067_2 * t2 + 0.000_002_15 * t3);
+    let e = 1.0 - 0.002_516 * t - 0.000_007_4 * t2;
+    let f1 = f - deg_to_rad(0.02665) * om.sin();
+    let a1 = deg_to_rad(299.77 + 0.107_408 * k - 0.009_173 * t2);
+
+    let (c_mp, c_m) = if solar {
+        (-0.4075, 0.1721)
+    } else {
+        (-0.4065, 0.1727)
+    };
+    let jde = mean_jde + c_mp * mp.sin() + c_m * e * m.sin() + 0.0161 * (2.0 * mp).sin()
+        - 0.0097 * (2.0 * f1).sin()
+        + 0.0073 * e * (mp - m).sin()
+        - 0.0050 * e * (mp + m).sin()
+        - 0.0023 * (mp - 2.0 * f1).sin()
+        + 0.0021 * e * (2.0 * m).sin()
+        + 0.0012 * (mp + 2.0 * f1).sin()
+        + 0.0006 * e * (2.0 * mp + m).sin()
+        - 0.0004 * (3.0 * mp).sin()
+        - 0.0003 * e * (m + 2.0 * f1).sin()
+        + 0.0003 * a1.sin()
+        - 0.0002 * e * (m - 2.0 * f1).sin()
+        - 0.0002 * e * (2.0 * mp - m).sin()
+        - 0.0002 * om.sin();
+
+    let p = 0.2070 * e * m.sin() + 0.0024 * e * (2.0 * m).sin() - 0.0392 * mp.sin()
+        + 0.0116 * (2.0 * mp).sin()
+        - 0.0073 * e * (mp + m).sin()
+        + 0.0067 * e * (mp - m).sin()
+        + 0.0118 * (2.0 * f1).sin();
+    let q = 5.2207 - 0.0048 * e * m.cos() + 0.0020 * e * (2.0 * m).cos()
+        - 0.3299 * mp.cos()
+        - 0.0060 * e * (mp + m).cos()
+        + 0.0041 * e * (mp - m).cos();
+    let w = f1.cos().abs();
+    let gamma = (p * f1.cos() + q * f1.sin()) * (1.0 - 0.0048 * w);
+    let u = 0.0059 + 0.0046 * e * m.cos() - 0.0182 * mp.cos() + 0.0004 * (2.0 * mp).cos()
+        - 0.0005 * (m + mp).cos();
+
+    Some(Syzygy {
+        jde,
+        gamma,
+        u,
+        moon_km: crate::moon::lunar_distance_km(jde),
+    })
 }
 
-/// Bisect a generic function `f` to find a zero crossing between `lo` and `hi`.
-/// `flo` must be `f(lo)`. Returns the midpoint when `|hi - lo| < tol`.
-fn bisect(f: impl Fn(f64) -> f64, mut lo: f64, mut hi: f64, mut flo: f64, tol: f64) -> f64 {
-    for _ in 0..100 {
-        if (hi - lo) < tol {
-            break;
-        }
-        let mid = (lo + hi) / 2.0;
-        let fmid = f(mid);
-        if flo.signum() == fmid.signum() {
-            lo = mid;
-            flo = fmid;
+/// Lunation number of the first syzygy that can fall after `jd`.
+fn first_k(jd: f64, offset: f64) -> f64 {
+    ((jd - LUNATION_EPOCH) / SYNODIC_MONTH - offset).floor() - 1.0 + offset
+}
+
+/// Classify a solar eclipse (Meeus Ch. 54); `None` if none occurs.
+fn classify_solar(sz: &Syzygy) -> Option<(EclipseType, f64)> {
+    let (g, u) = (sz.gamma.abs(), sz.u);
+    if g > 1.5433 + u {
+        return None;
+    }
+    // Ratio of apparent diameters seen from the point of greatest eclipse,
+    // where the Moon is nearer by ~R⊕·√(1 − γ²) than from Earth's centre.
+    let central_ratio = |moon_km: f64| {
+        let t = sz.jde;
+        let sun_sd = 959.63 / crate::sun::solar_distance_au(t);
+        let near = moon_km - EARTH_RADIUS_KM * (1.0 - g * g).max(0.0).sqrt();
+        (358_473_400.0 / near) / sun_sd
+    };
+    if g < 0.9972 {
+        // Central eclipse
+        let ty = if u < 0.0 {
+            EclipseType::SolarTotal
+        } else if u > 0.0047 {
+            EclipseType::SolarAnnular
+        } else if u < 0.00464 * (1.0 - g * g).sqrt() {
+            EclipseType::SolarHybrid
         } else {
-            hi = mid;
-        }
+            EclipseType::SolarAnnular
+        };
+        Some((ty, central_ratio(sz.moon_km)))
+    } else {
+        // The axis misses the Earth. Meeus's greatest-magnitude formula —
+        // linear in the axis's distance beyond the limb — holds for the
+        // whole non-central regime (it reproduces NASA's magnitudes for the
+        // non-central eclipses of 2014-04-29 and 2043-04-09 to ~0.001).
+        let magnitude = (1.5433 + u - g) / (0.5461 + 2.0 * u);
+        let ty = if g >= 0.9972 + u.abs() {
+            EclipseType::SolarPartial
+        } else if u < 0.0 {
+            // Non-central total: the umbra grazes the Earth.
+            EclipseType::SolarTotal
+        } else {
+            // Non-central annular.
+            EclipseType::SolarAnnular
+        };
+        Some((ty, magnitude))
     }
-    (lo + hi) / 2.0
 }
 
-/// Find the next new moon (elongation ≈ 0°) after `jd` using bisection.
-///
-/// New moon occurs when the raw elongation wraps from ~360° back to ~0°.
-/// We detect this as a large negative jump in raw elongation between steps.
-fn find_next_new_moon(jd: f64) -> Result<f64> {
-    // Use a step small enough to not skip a lunation (~29.5 days)
-    let step = 5.0;
-    let mut t0 = jd;
-    let mut e0 = raw_elongation(t0);
+/// Classify a lunar eclipse (Meeus Ch. 54); `None` if none occurs. The
+/// magnitude is the umbral magnitude for partial/total eclipses and the
+/// penumbral magnitude for penumbral ones.
+fn classify_lunar(sz: &Syzygy) -> Option<(EclipseType, f64)> {
+    let (g, u) = (sz.gamma.abs(), sz.u);
+    let penumbral = (1.5573 + u - g) / 0.5450;
+    let umbral = (1.0128 - u - g) / 0.5450;
+    if penumbral <= 0.0 {
+        None
+    } else if umbral >= 1.0 {
+        Some((EclipseType::LunarTotal, umbral))
+    } else if umbral > 0.0 {
+        Some((EclipseType::LunarPartial, umbral))
+    } else {
+        Some((EclipseType::LunarPenumbral, penumbral))
+    }
+}
 
-    for _ in 0..3000 {
-        let t1 = t0 + step;
-        let e1 = raw_elongation(t1);
-
-        // New moon: elongation wraps from high (~350°+) to low (~0°+)
-        // This shows as e1 < e0 with a large difference (> 180°)
-        if e0 > 180.0 && e1 < 180.0 && (e0 - e1) > 180.0 {
-            // Elongation wrapped through 0; bisect using signed_diff from target 0
-            let f = |t: f64| -> f64 { signed_diff(raw_elongation(t), 0.0) };
-            let nm = bisect(f, t0, t1, f(t0), BISECTION_TOL);
-            if nm > jd {
-                return Ok(nm);
+/// Search successive syzygies after `jd` for the first eclipse.
+fn next_eclipse(jd: f64, solar: bool) -> Result<Eclipse> {
+    if !jd.is_finite() {
+        return Err(JyotishError::InvalidParameter(format!(
+            "non-finite Julian Date {jd}"
+        )));
+    }
+    let offset = if solar { 0.0 } else { 0.5 };
+    let mut k = first_k(jd, offset);
+    for _ in 0..MAX_SEARCH_LUNATIONS + 2 {
+        if let Some(sz) = syzygy(k, solar) {
+            let class = if solar {
+                classify_solar(&sz)
+            } else {
+                classify_lunar(&sz)
+            };
+            if let Some((eclipse_type, magnitude)) = class
+                && sz.jde > jd
+            {
+                return Ok(Eclipse {
+                    eclipse_type,
+                    jd_max: sz.jde,
+                    magnitude,
+                    gamma: sz.gamma,
+                });
             }
         }
-
-        t0 = t1;
-        e0 = e1;
+        k += 1.0;
     }
-
-    Err(JyotishError::EphemerisError(
-        "could not find next new moon within search range".into(),
-    ))
-}
-
-/// Find the next full moon (elongation ≈ 180°) after `jd` using bisection.
-///
-/// Full moon occurs when the raw elongation crosses 180° going upward.
-fn find_next_full_moon(jd: f64) -> Result<f64> {
-    let step = 5.0;
-    let mut t0 = jd;
-    let mut e0 = raw_elongation(t0);
-
-    for _ in 0..3000 {
-        let t1 = t0 + step;
-        let e1 = raw_elongation(t1);
-
-        // Full moon: elongation crosses 180° going upward (increasing)
-        // e0 < 180 and e1 >= 180, with no wrap (difference < 180)
-        if e0 < 180.0 && e1 >= 180.0 && (e1 - e0) < 180.0 {
-            // Bisect: f = elongation - 180, find zero
-            let f = |t: f64| -> f64 { raw_elongation(t) - 180.0 };
-            let fm = bisect(f, t0, t1, f(t0), BISECTION_TOL);
-            if fm > jd {
-                return Ok(fm);
-            }
-        }
-
-        t0 = t1;
-        e0 = e1;
-    }
-
-    Err(JyotishError::EphemerisError(
-        "could not find next full moon within search range".into(),
-    ))
-}
-
-/// Sun semi-diameter in arcseconds for a given solar distance in AU.
-fn sun_semi_diameter(dist_au: f64) -> f64 {
-    959.63 / dist_au
-}
-
-/// Moon semi-diameter in arcseconds for a given lunar distance in km.
-fn moon_semi_diameter(dist_km: f64) -> f64 {
-    // asin(1737.4 / dist) ≈ 1737.4 / dist (small angle) converted to arcseconds
-    // More precisely: 358473400 / dist_km (= 1737.4 * 206265 / dist_km)
-    358_473_400.0 / dist_km
+    Err(JyotishError::EphemerisError(format!(
+        "no {} eclipse found within {MAX_SEARCH_LUNATIONS} lunations",
+        if solar { "solar" } else { "lunar" }
+    )))
 }
 
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 
-/// Find the next solar eclipse after the given Julian Date.
+/// Find the next solar eclipse after the given Julian Date (TT).
 ///
-/// Searches forward from `jd` through successive new moons, checking each
-/// for eclipse geometry. Returns the first solar eclipse found.
+/// Returns the first lunation after `jd` whose Meeus Ch. 54 circumstances
+/// give an eclipse anywhere on Earth. `jd_max` is the time of greatest
+/// eclipse (TT); for total/annular/hybrid eclipses `magnitude` is the ratio
+/// of apparent diameters at greatest eclipse, for partial ones the greatest
+/// magnitude.
 ///
 /// # Errors
 ///
 /// Returns [`JyotishError::EphemerisError`] if no eclipse is found within
-/// the search limit (approximately 4 years).
+/// the search limit (approximately 4 years), or `InvalidParameter` for a
+/// non-finite `jd`.
 ///
 /// # Examples
 ///
 /// ```
-/// # use jyotish::eclipse::next_solar_eclipse;
-/// // The first solar eclipse after J2000.0 was on 2000-02-05
+/// # use jyotish::eclipse::{next_solar_eclipse, EclipseType};
+/// // The first solar eclipse after J2000.0 was the partial of 2000-02-05.
 /// let eclipse = next_solar_eclipse(2_451_545.0).unwrap();
-/// assert!((eclipse.jd_max - 2_451_580.0).abs() < 5.0);
-/// assert!(eclipse.magnitude > 0.0);
+/// assert!((eclipse.jd_max - 2_451_580.0).abs() < 1.0);
+/// assert_eq!(eclipse.eclipse_type, EclipseType::SolarPartial);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(jd))]
 pub fn next_solar_eclipse(jd: f64) -> Result<Eclipse> {
-    let mut search_jd = jd;
-
-    for _ in 0..MAX_SEARCH_LUNATIONS {
-        let nm = find_next_new_moon(search_jd)?;
-        let lat = lunar_latitude(nm);
-
-        if lat.abs() < ECLIPSE_LAT_LIMIT {
-            let moon_dist = lunar_distance_km(nm);
-            let sun_dist = solar_distance_au(nm);
-            let lat_rad = deg_to_rad(lat);
-
-            // Gamma: distance of Moon's shadow axis from Earth's center (Earth radii)
-            let gamma = lat_rad.sin() * moon_dist / EARTH_RADIUS_KM;
-
-            if gamma.abs() < 1.5 {
-                let s_sd = sun_semi_diameter(sun_dist);
-                let m_sd = moon_semi_diameter(moon_dist);
-
-                let (eclipse_type, magnitude) = classify_solar(gamma, s_sd, m_sd);
-
-                return Ok(Eclipse {
-                    eclipse_type,
-                    jd_max: nm,
-                    magnitude,
-                    gamma,
-                });
-            }
-        }
-
-        // Advance past this new moon to search for the next one
-        search_jd = nm + 1.0;
-    }
-
-    Err(JyotishError::EphemerisError(
-        "no solar eclipse found within search limit".into(),
-    ))
+    next_eclipse(jd, true)
 }
 
-/// Classify a solar eclipse and compute its magnitude.
-fn classify_solar(gamma: f64, sun_sd: f64, moon_sd: f64) -> (EclipseType, f64) {
-    let abs_gamma = gamma.abs();
-
-    // Magnitude: ratio of diameters obscured
-    // For central eclipses, magnitude ≈ moon_sd / sun_sd
-    // For partial eclipses, magnitude depends on how much of the Sun is covered
-    if abs_gamma > 0.9972 {
-        // Partial eclipse — only the edge of the shadow crosses Earth
-        // Approximate magnitude from geometry
-        let mag = (1.5433 - abs_gamma) / (0.5461 + (sun_sd / moon_sd - 1.0).abs() * 0.5);
-        let mag = mag.clamp(0.001, 0.999);
-        (EclipseType::SolarPartial, mag)
-    } else if (moon_sd - sun_sd).abs() < 0.5 {
-        // Very close sizes — hybrid eclipse
-        let mag = moon_sd / sun_sd;
-        (EclipseType::SolarHybrid, mag)
-    } else if moon_sd > sun_sd {
-        // Moon appears larger → total
-        let mag = moon_sd / sun_sd;
-        (EclipseType::SolarTotal, mag)
-    } else {
-        // Moon appears smaller → annular
-        let mag = moon_sd / sun_sd;
-        (EclipseType::SolarAnnular, mag)
-    }
-}
-
-/// Find the next lunar eclipse after the given Julian Date.
+/// Find the next lunar eclipse after the given Julian Date (TT).
 ///
-/// Searches forward from `jd` through successive full moons, checking each
-/// for eclipse geometry. Returns the first lunar eclipse found.
+/// `magnitude` is the umbral magnitude for total and partial eclipses and
+/// the penumbral magnitude for penumbral ones; `gamma` is the least
+/// distance of the Moon's centre from the shadow axis in Earth radii.
 ///
 /// # Errors
 ///
 /// Returns [`JyotishError::EphemerisError`] if no eclipse is found within
-/// the search limit (approximately 4 years).
+/// the search limit (approximately 4 years), or `InvalidParameter` for a
+/// non-finite `jd`.
 ///
 /// # Examples
 ///
 /// ```
-/// # use jyotish::eclipse::next_lunar_eclipse;
-/// // The first lunar eclipse after J2000.0 was on 2000-01-21
+/// # use jyotish::eclipse::{next_lunar_eclipse, EclipseType};
+/// // 2000-01-21: total lunar eclipse
 /// let eclipse = next_lunar_eclipse(2_451_545.0).unwrap();
-/// assert!(eclipse.magnitude > 0.0);
+/// assert_eq!(eclipse.eclipse_type, EclipseType::LunarTotal);
+/// assert!(eclipse.magnitude > 1.0);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(jd))]
 pub fn next_lunar_eclipse(jd: f64) -> Result<Eclipse> {
-    let mut search_jd = jd;
-
-    for _ in 0..MAX_SEARCH_LUNATIONS {
-        let fm = find_next_full_moon(search_jd)?;
-        let lat = lunar_latitude(fm);
-
-        if lat.abs() < ECLIPSE_LAT_LIMIT {
-            let moon_dist = lunar_distance_km(fm);
-            let sun_dist = solar_distance_au(fm);
-            let lat_rad = deg_to_rad(lat);
-
-            let m_sd = moon_semi_diameter(moon_dist);
-            let s_sd = sun_semi_diameter(sun_dist);
-
-            // Earth's shadow radii at the Moon's distance (arcseconds)
-            let earth_shadow_angle = 1.02 * (0.998_340 * EARTH_RADIUS_KM / moon_dist) * 206_265.0;
-            let penumbral_radius = earth_shadow_angle + s_sd;
-            let umbral_radius = earth_shadow_angle - s_sd;
-
-            // Separation of Moon center from shadow center (arcseconds)
-            let separation = lat_rad.abs() * 206_265.0; // lat in radians → arcsec
-
-            // Gamma for lunar eclipses: Moon offset in Earth radii
-            let gamma = lat_rad.sin() * moon_dist / EARTH_RADIUS_KM;
-
-            if let Some((eclipse_type, magnitude)) =
-                classify_lunar(separation, m_sd, penumbral_radius, umbral_radius)
-            {
-                return Ok(Eclipse {
-                    eclipse_type,
-                    jd_max: fm,
-                    magnitude,
-                    gamma,
-                });
-            }
-        }
-
-        search_jd = fm + 1.0;
-    }
-
-    Err(JyotishError::EphemerisError(
-        "no lunar eclipse found within search limit".into(),
-    ))
-}
-
-/// Classify a lunar eclipse based on shadow geometry.
-///
-/// Returns `None` if no eclipse occurs (Moon outside penumbra).
-fn classify_lunar(
-    separation: f64,
-    moon_sd: f64,
-    penumbral_r: f64,
-    umbral_r: f64,
-) -> Option<(EclipseType, f64)> {
-    if separation >= penumbral_r + moon_sd {
-        // Moon entirely outside the penumbra — no eclipse
-        return None;
-    }
-
-    if separation + moon_sd <= umbral_r {
-        // Moon entirely within the umbra — total lunar eclipse
-        let mag = (umbral_r + moon_sd - separation) / (2.0 * moon_sd);
-        return Some((EclipseType::LunarTotal, mag));
-    }
-
-    if separation < umbral_r + moon_sd && separation + moon_sd > umbral_r {
-        // Moon partially in the umbra — partial lunar eclipse
-        let mag = (umbral_r + moon_sd - separation) / (2.0 * moon_sd);
-        if mag > 0.0 {
-            return Some((EclipseType::LunarPartial, mag));
-        }
-    }
-
-    if separation < penumbral_r + moon_sd {
-        // Moon in the penumbra only — penumbral lunar eclipse
-        let mag = (penumbral_r + moon_sd - separation) / (2.0 * moon_sd);
-        return Some((EclipseType::LunarPenumbral, mag));
-    }
-
-    None
+    next_eclipse(jd, false)
 }
 
 /// Find all eclipses (solar and lunar) in a given calendar year.
@@ -468,6 +405,7 @@ fn classify_lunar(
 ///     assert!(e.magnitude > 0.0);
 /// }
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(year))]
 pub fn eclipses_in_year(year: i32) -> Result<Vec<Eclipse>> {
     let jd_start = crate::calendar::gregorian_to_jd(year, 1, 1, 0, 0, 0.0)?;
     let jd_end = crate::calendar::gregorian_to_jd(year + 1, 1, 1, 0, 0, 0.0)?;
@@ -498,11 +436,7 @@ pub fn eclipses_in_year(year: i32) -> Result<Vec<Eclipse>> {
         }
     }
 
-    eclipses.sort_by(|a, b| {
-        a.jd_max
-            .partial_cmp(&b.jd_max)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    eclipses.sort_by(|a, b| a.jd_max.total_cmp(&b.jd_max));
     Ok(eclipses)
 }
 
@@ -512,33 +446,6 @@ mod tests {
 
     /// J2000.0 epoch.
     const J2000: f64 = 2_451_545.0;
-
-    #[test]
-    fn signed_diff_wrapping() {
-        assert!((signed_diff(350.0, 10.0) - (-20.0)).abs() < 1e-10);
-        assert!((signed_diff(10.0, 350.0) - 20.0).abs() < 1e-10);
-        assert!((signed_diff(180.0, 0.0) - 180.0).abs() < 1e-10);
-    }
-
-    #[test]
-    fn find_new_moon_near_j2000() {
-        // New moon near J2000.0: 2000-01-06 ~18:14 UT → JD ~2451550.26
-        let nm = find_next_new_moon(J2000).unwrap();
-        assert!(
-            (nm - 2_451_550.26).abs() < 1.0,
-            "new moon JD = {nm}, expected ~2451550.26"
-        );
-    }
-
-    #[test]
-    fn find_full_moon_near_j2000() {
-        // Full moon near J2000.0: 2000-01-21 ~04:41 UT → JD ~2451563.69
-        let fm = find_next_full_moon(J2000).unwrap();
-        assert!(
-            (fm - 2_451_563.7).abs() < 1.0,
-            "full moon JD = {fm}, expected ~2451563.7"
-        );
-    }
 
     #[test]
     fn next_solar_eclipse_after_j2000() {
@@ -695,5 +602,127 @@ mod tests {
             "gamma out of expected range: {}",
             eclipse.gamma
         );
+    }
+
+    /// (search start JD, expected type, JD of greatest eclipse (TT), γ, magnitude)
+    /// — NASA/Espenak values, Meeus Ex. 54.a/b.
+    type Case = (f64, EclipseType, f64, f64, f64);
+
+    fn check(cases: &[Case], solar: bool) {
+        for &(start, ty, jd, gamma, mag) in cases {
+            let e = if solar {
+                next_solar_eclipse(start)
+            } else {
+                next_lunar_eclipse(start)
+            }
+            .unwrap();
+            assert_eq!(e.eclipse_type, ty, "JD {jd}: {e}");
+            assert!((e.jd_max - jd).abs() < 10.0 / 1440.0, "JD {jd}: {e}");
+            assert!((e.gamma - gamma).abs() < 0.01, "JD {jd}: {e}");
+            assert!((e.magnitude - mag).abs() < 0.015, "JD {jd}: {e}");
+        }
+    }
+
+    #[test]
+    fn meeus_54a_partial_solar_1993() {
+        // JDE 2449129.0979, γ = 1.1348, u = 0.0097, magnitude 0.740.
+        let e = next_solar_eclipse(2_449_108.5).unwrap();
+        assert_eq!(e.eclipse_type, EclipseType::SolarPartial);
+        assert!((e.jd_max - 2_449_129.097_9).abs() < 1e-3, "{e}");
+        assert!((e.gamma - 1.1348).abs() < 1e-4, "{e}");
+        assert!((e.magnitude - 0.740).abs() < 1e-3, "{e}");
+    }
+
+    #[test]
+    fn meeus_54b_penumbral_lunar_1973() {
+        // 1973 June 15: penumbral, γ = −1.3249, penumbral magnitude 0.4625.
+        let e = next_lunar_eclipse(2_441_840.5).unwrap();
+        assert_eq!(e.eclipse_type, EclipseType::LunarPenumbral);
+        assert!((e.jd_max - 2_441_849.368_7).abs() < 1e-3, "{e}");
+        assert!((e.gamma + 1.3249).abs() < 1e-3, "{e}");
+        assert!((e.magnitude - 0.4625).abs() < 1e-3, "{e}");
+    }
+
+    #[test]
+    fn solar_eclipses_match_nasa() {
+        use EclipseType::*;
+        check(
+            &[
+                (2_460_400.5, SolarTotal, 2_460_409.263, 0.3431, 1.0566), // 2024-04-08
+                (2_457_970.5, SolarTotal, 2_457_987.269, 0.4367, 1.0306), // 2017-08-21
+                (2_460_220.5, SolarAnnular, 2_460_232.251, 0.3753, 0.9520), // 2023-10-14
+                // Hybrids — the old 0.5″ diameter test called these annular.
+                (2_460_040.5, SolarHybrid, 2_460_054.679, -0.3952, 1.0132), // 2023-04-20
+                (2_453_460.5, SolarHybrid, 2_453_469.359, -0.3473, 1.0074), // 2005-04-08
+                (2_463_180.5, SolarHybrid, 2_463_185.380, 0.3080, 1.0106),  // 2031-11-14
+                // Non-central — the old code called these partial.
+                (2_456_770.5, SolarAnnular, 2_456_776.753, -1.0000, 0.9868), // 2014-04-29
+                (2_467_330.5, SolarTotal, 2_467_349.290, 1.0003, 1.0095),    // 2043-04-09
+                (2_459_870.5, SolarPartial, 2_459_877.959, 1.0701, 0.8619),  // 2022-10-25
+            ],
+            true,
+        );
+    }
+
+    #[test]
+    fn lunar_eclipses_match_nasa() {
+        use EclipseType::*;
+        check(
+            &[
+                (2_459_880.5, LunarTotal, 2_459_891.959, 0.2570, 1.3589), // 2022-11-08
+                (2_460_740.5, LunarTotal, 2_460_748.792, 0.3485, 1.1784), // 2025-03-14
+                (2_460_560.5, LunarPartial, 2_460_571.615, -0.9792, 0.0849), // 2024-09-18
+                (2_460_060.5, LunarPenumbral, 2_460_070.225, -1.0347, 0.9636), // 2023-05-05
+            ],
+            false,
+        );
+    }
+
+    #[test]
+    fn low_latitude_cut_no_longer_drops_partials() {
+        // Partial eclipses with the Moon 1.5–1.6° from the ecliptic near
+        // perigee, which the old fixed 1.5° latitude cut discarded.
+        for (y, m, d) in [
+            (1917, 7, 19),
+            (1928, 6, 17),
+            (1942, 8, 12),
+            (1971, 7, 22),
+            (2083, 7, 15),
+        ] {
+            let start = crate::calendar::gregorian_to_jd(y, m, d, 0, 0, 0.0).unwrap() - 3.0;
+            let e = next_solar_eclipse(start).unwrap();
+            assert_eq!(
+                e.eclipse_type,
+                EclipseType::SolarPartial,
+                "{y}-{m}-{d}: {e}"
+            );
+            assert!((e.jd_max - start - 3.0).abs() < 1.5, "{y}-{m}-{d}: {e}");
+        }
+    }
+
+    #[test]
+    fn eclipses_in_1935() {
+        // 1935 had five solar eclipses, but Jan 5 was a grazing partial of
+        // magnitude 0.0013 (γ = −1.5381) — below Meeus Ch. 54's ~0.002
+        // precision in γ, which places it just outside the limit. The other
+        // four, and both total lunar eclipses, are found.
+        let es = eclipses_in_year(1935).unwrap();
+        let solar = es
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e.eclipse_type,
+                    EclipseType::SolarPartial | EclipseType::SolarAnnular
+                )
+            })
+            .count();
+        assert_eq!(solar, 4, "{es:?}");
+        assert_eq!(es.len(), 6, "{es:?}");
+    }
+
+    #[test]
+    fn non_finite_input_errors() {
+        assert!(next_solar_eclipse(f64::NAN).is_err());
+        assert!(next_lunar_eclipse(f64::INFINITY).is_err());
     }
 }

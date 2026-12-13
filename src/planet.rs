@@ -62,12 +62,16 @@ pub struct PlanetaryPosition {
     pub latitude_deg: f64,
     /// Distance from the observer in astronomical units.
     pub distance_au: f64,
-    /// Unix timestamp (seconds since epoch) of the observation.
+    /// Unix timestamp (seconds since epoch, UTC) of the observation.
+    ///
+    /// Positions are computed from a TT Julian Date; the library's
+    /// constructors convert it to civil time by removing ΔT.
     pub timestamp: i64,
 }
 
 impl PlanetaryPosition {
     /// Create a new planetary position.
+    #[must_use]
     pub fn new(
         planet: Planet,
         longitude_deg: f64,

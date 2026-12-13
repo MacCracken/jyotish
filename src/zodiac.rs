@@ -62,6 +62,8 @@ pub const SIGNS: [Sign; 12] = [
 
 impl Sign {
     /// The zero-based index of this sign (Aries = 0, Pisces = 11).
+    #[must_use]
+    #[inline]
     pub fn index(self) -> usize {
         match self {
             Self::Aries => 0,
@@ -80,11 +82,15 @@ impl Sign {
     }
 
     /// The ecliptic longitude where this sign begins (tropical, in degrees).
+    #[must_use]
+    #[inline]
     pub fn cusp_longitude(self) -> f64 {
         self.index() as f64 * 30.0
     }
 
     /// The element associated with this sign.
+    #[must_use]
+    #[inline]
     pub fn element(self) -> Element {
         match self.index() % 4 {
             0 => Element::Fire,
@@ -95,6 +101,8 @@ impl Sign {
     }
 
     /// The modality (quality) of this sign.
+    #[must_use]
+    #[inline]
     pub fn modality(self) -> Modality {
         match self.index() % 3 {
             0 => Modality::Cardinal,
@@ -196,6 +204,8 @@ pub struct SignPosition {
 /// assert_eq!(pos.sign, Sign::Taurus);
 /// assert!((pos.degrees_in_sign - 15.0).abs() < 1e-10);
 /// ```
+#[must_use]
+#[inline]
 pub fn tropical_sign(longitude_deg: f64) -> SignPosition {
     let lon = normalize_degrees(longitude_deg);
     let index = (lon / 30.0) as usize;
@@ -218,6 +228,8 @@ pub fn tropical_sign(longitude_deg: f64) -> SignPosition {
 /// let pos = sidereal_sign(45.0, 2_451_545.0);
 /// assert_eq!(pos.sign, Sign::Aries);
 /// ```
+#[must_use]
+#[inline]
 pub fn sidereal_sign(longitude_deg: f64, jd: f64) -> SignPosition {
     let sidereal_lon = normalize_degrees(longitude_deg - lahiri_ayanamsa(jd));
     tropical_sign(sidereal_lon)
@@ -243,6 +255,8 @@ pub fn sidereal_sign(longitude_deg: f64, jd: f64) -> SignPosition {
 /// let aya = lahiri_ayanamsa(2_451_545.0); // J2000.0
 /// assert!((aya - 23.85).abs() < 0.1, "got {aya}");
 /// ```
+#[must_use]
+#[inline]
 pub fn lahiri_ayanamsa(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     // Lahiri ayanamsa: polynomial fit to official values
@@ -251,11 +265,15 @@ pub fn lahiri_ayanamsa(jd: f64) -> f64 {
 }
 
 /// Convert a tropical ecliptic longitude to sidereal at a given epoch.
+#[must_use]
+#[inline]
 pub fn tropical_to_sidereal(longitude_deg: f64, jd: f64) -> f64 {
     normalize_degrees(longitude_deg - lahiri_ayanamsa(jd))
 }
 
 /// Convert a sidereal ecliptic longitude to tropical at a given epoch.
+#[must_use]
+#[inline]
 pub fn sidereal_to_tropical(longitude_deg: f64, jd: f64) -> f64 {
     normalize_degrees(longitude_deg + lahiri_ayanamsa(jd))
 }
@@ -355,5 +373,13 @@ mod tests {
         let json = serde_json::to_string(&sign).unwrap();
         let restored: Sign = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, sign);
+    }
+
+    #[test]
+    fn tiny_negative_longitude_is_aries_zero() {
+        // normalize_degrees(-1e-15) used to return 360.0 → Pisces 30°.
+        let pos = tropical_sign(-1e-15);
+        assert_eq!(pos.sign, Sign::Aries);
+        assert!(pos.degrees_in_sign < 1e-9);
     }
 }

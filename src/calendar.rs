@@ -24,6 +24,19 @@ pub const JD_UNIX_EPOCH: f64 = 2_440_587.5;
 /// Days per Julian century.
 pub const DAYS_PER_JULIAN_CENTURY: f64 = 36_525.0;
 
+/// Largest Julian Day Number magnitude accepted by the JDN → calendar
+/// conversions (≈ ±2.1 billion years); larger values are clamped so the
+/// resulting year fits in `i32` and the intermediate arithmetic cannot overflow.
+const MAX_JDN: i64 = 780_000_000_000;
+
+/// Whole Gregorian 400-year cycles (146 097 days each) added before dividing,
+/// so every intermediate is non-negative for any `i32` year / clamped JDN and
+/// plain unsigned division is floor division (cheaper than `div_euclid`).
+const GREGORIAN_CYCLES: i64 = 6_000_000;
+
+/// Whole Julian 4-year cycles (1461 days each), for the same purpose.
+const JULIAN_CYCLES: i64 = 600_000_000;
+
 /// JDN of the Gregorian calendar reform date (October 15, 1582).
 pub const GREGORIAN_REFORM_JDN: i64 = 2_299_161;
 
@@ -50,14 +63,21 @@ pub const GREGORIAN_REFORM_JDN: i64 = 2_299_161;
 /// // Unix epoch: 1970-01-01
 /// assert_eq!(gregorian_to_jdn(1970, 1, 1).unwrap(), 2_440_588);
 /// ```
+#[inline]
 pub fn gregorian_to_jdn(year: i32, month: u32, day: u32) -> Result<i64> {
-    validate_date_parts(year, month, day)?;
+    validate_date_parts(year, month, day, is_gregorian_leap_year)?;
 
     let a = (14 - month as i64) / 12;
     let y = year as i64 + 4800 - a;
     let m = month as i64 + 12 * a - 3;
 
-    let jdn = day as i64 + (153 * m + 2) / 5 + 365 * y + y / 4 - y / 100 + y / 400 - 32045;
+    // Floor division: `y` is negative before March −4800, where truncating
+    // `/` would round the leap-day counts the wrong way. Shifting by whole
+    // 400-year cycles keeps it non-negative (⌊y/4⌋ − ⌊y/100⌋ + ⌊y/400⌋ grows
+    // by exactly 97 per cycle).
+    let ys = (y + 400 * GREGORIAN_CYCLES) as u64;
+    let leap_days = (ys / 4) as i64 - (ys / 100) as i64 + (ys / 400) as i64 - 97 * GREGORIAN_CYCLES;
+    let jdn = day as i64 + (153 * m + 2) / 5 + 365 * y + leap_days - 32045;
 
     Ok(jdn)
 }
@@ -65,7 +85,8 @@ pub fn gregorian_to_jdn(year: i32, month: u32, day: u32) -> Result<i64> {
 /// Convert a Julian Day Number to a Gregorian calendar date.
 ///
 /// Returns `(year, month, day)`. Works for any JDN (proleptic Gregorian
-/// for dates before the reform).
+/// for dates before the reform). JDNs beyond ±7.8 × 10¹¹ (about ±2.1 billion
+/// years) are clamped so the year always fits in `i32`.
 ///
 /// # Examples
 ///
@@ -74,18 +95,23 @@ pub fn gregorian_to_jdn(year: i32, month: u32, day: u32) -> Result<i64> {
 /// assert_eq!(jdn_to_gregorian(2_451_545), (2000, 1, 1));
 /// assert_eq!(jdn_to_gregorian(2_440_588), (1970, 1, 1));
 /// ```
+#[must_use]
+#[inline]
 pub fn jdn_to_gregorian(jdn: i64) -> (i32, u32, u32) {
-    // Richards algorithm
-    let a = jdn + 32044;
-    let b = (4 * a + 3) / 146097;
-    let c = a - 146097 * b / 4;
+    // Richards algorithm. Shifting by whole 400-year cycles keeps every
+    // intermediate non-negative (valid before March −4800, where truncating
+    // division used to give day 0 or wrap), then the shift is removed from
+    // the year.
+    let a = (jdn.clamp(-MAX_JDN, MAX_JDN) + 32044 + 146_097 * GREGORIAN_CYCLES) as u64;
+    let b = (4 * a + 3) / 146_097;
+    let c = a - 146_097 * b / 4;
     let d = (4 * c + 3) / 1461;
     let e = c - 1461 * d / 4;
     let m = (5 * e + 2) / 153;
 
     let day = (e - (153 * m + 2) / 5 + 1) as u32;
     let month = (m + 3 - 12 * (m / 10)) as u32;
-    let year = (100 * b + d - 4800 + m / 10) as i32;
+    let year = ((100 * b + d + m / 10) as i64 - 4800 - 400 * GREGORIAN_CYCLES) as i32;
 
     (year, month, day)
 }
@@ -108,21 +134,23 @@ pub fn jdn_to_gregorian(jdn: i64) -> (i32, u32, u32) {
 /// // October 4, 1582 (last day of Julian calendar) → JDN 2_299_160
 /// assert_eq!(julian_to_jdn(1582, 10, 4).unwrap(), 2_299_160);
 /// ```
+#[inline]
 pub fn julian_to_jdn(year: i32, month: u32, day: u32) -> Result<i64> {
-    validate_date_parts(year, month, day)?;
+    validate_date_parts(year, month, day, is_julian_leap_year)?;
 
     let a = (14 - month as i64) / 12;
     let y = year as i64 + 4800 - a;
     let m = month as i64 + 12 * a - 3;
 
-    let jdn = day as i64 + (153 * m + 2) / 5 + 365 * y + y / 4 - 32083;
+    let ys = (y + 4 * JULIAN_CYCLES) as u64;
+    let jdn = day as i64 + (153 * m + 2) / 5 + 365 * y + (ys / 4) as i64 - JULIAN_CYCLES - 32083;
 
     Ok(jdn)
 }
 
 /// Convert a Julian Day Number to a Julian calendar date.
 ///
-/// Returns `(year, month, day)`.
+/// Returns `(year, month, day)`. JDNs beyond ±7.8 × 10¹¹ are clamped.
 ///
 /// # Examples
 ///
@@ -130,16 +158,17 @@ pub fn julian_to_jdn(year: i32, month: u32, day: u32) -> Result<i64> {
 /// # use jyotish::calendar::jdn_to_julian;
 /// assert_eq!(jdn_to_julian(2_299_160), (1582, 10, 4));
 /// ```
+#[must_use]
+#[inline]
 pub fn jdn_to_julian(jdn: i64) -> (i32, u32, u32) {
-    let b = 0_i64;
-    let c = jdn + 32082;
+    let c = (jdn.clamp(-MAX_JDN, MAX_JDN) + 32082 + 1461 * JULIAN_CYCLES) as u64;
     let d = (4 * c + 3) / 1461;
     let e = c - 1461 * d / 4;
     let m = (5 * e + 2) / 153;
 
     let day = (e - (153 * m + 2) / 5 + 1) as u32;
     let month = (m + 3 - 12 * (m / 10)) as u32;
-    let year = (100 * b + d - 4800 + m / 10) as i32;
+    let year = ((d + m / 10) as i64 - 4800 - 4 * JULIAN_CYCLES) as i32;
 
     (year, month, day)
 }
@@ -157,22 +186,34 @@ pub fn jdn_to_julian(jdn: i64) -> (i32, u32, u32) {
 /// let jd = unix_to_jd(0);
 /// assert!((jd - 2_440_587.5).abs() < 1e-10);
 /// ```
+#[must_use]
+#[inline]
 pub fn unix_to_jd(timestamp: i64) -> f64 {
     JD_UNIX_EPOCH + (timestamp as f64) / 86_400.0
 }
 
 /// Convert a Julian Date to a Unix timestamp (seconds since 1970-01-01T00:00:00 UTC).
 ///
-/// Fractional seconds are truncated.
+/// Fractional seconds are floored (toward −∞, so instants before 1970 do
+/// not round toward the epoch). Values within 1 ms of a whole second snap
+/// to it first, which absorbs the ~40 µs floating-point resolution of a
+/// modern JD and makes `jd_to_unix(unix_to_jd(t)) == t` for every integer `t`.
+/// Non-finite input saturates (NaN → 0).
 ///
 /// # Examples
 ///
 /// ```
-/// # use jyotish::calendar::jd_to_unix;
+/// # use jyotish::calendar::{jd_to_unix, unix_to_jd};
 /// assert_eq!(jd_to_unix(2_440_587.5), 0);
+/// assert_eq!(jd_to_unix(unix_to_jd(1_700_015_838)), 1_700_015_838);
+/// assert_eq!(jd_to_unix(2_440_587.5 - 0.5 / 86_400.0), -1);
 /// ```
+#[must_use]
+#[inline]
 pub fn jd_to_unix(jd: f64) -> i64 {
-    ((jd - JD_UNIX_EPOCH) * 86_400.0) as i64
+    let s = (jd - JD_UNIX_EPOCH) * 86_400.0;
+    let r = s.round();
+    (if (s - r).abs() < 1e-3 { r } else { s.floor() }) as i64
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +255,10 @@ pub fn gregorian_to_jd(
 ///
 /// Returns `(year, month, day, hour, minute, second)`.
 ///
+/// Non-finite or out-of-range input (|JD| beyond ±7.8 × 10¹¹) does not
+/// panic: it yields a clamped date with `hour = minute = 0` and a NaN
+/// `second`, so check `jd.is_finite()` first if the input is untrusted.
+///
 /// # Examples
 ///
 /// ```
@@ -222,9 +267,17 @@ pub fn gregorian_to_jd(
 /// assert_eq!((y, m, d, h, min), (2000, 1, 1, 12, 0));
 /// assert!(s.abs() < 1e-6);
 /// ```
+#[must_use]
 pub fn jd_to_gregorian(jd: f64) -> (i32, u32, u32, u32, u32, f64) {
-    let jdn = (jd + 0.5).floor() as i64;
-    let day_fraction = jd + 0.5 - jdn as f64;
+    let shifted = jd + 0.5;
+    let jdn_f = shifted.floor();
+    let day_fraction = if jdn_f.abs() <= MAX_JDN as f64 {
+        shifted - jdn_f
+    } else {
+        f64::NAN
+    };
+    // Saturating cast (NaN → 0); `jdn_to_gregorian` clamps the rest.
+    let jdn = jdn_f as i64;
 
     let (year, month, day) = jdn_to_gregorian(jdn);
     let (hour, minute, second) = day_fraction_to_time(day_fraction);
@@ -247,6 +300,8 @@ pub fn jd_to_gregorian(jd: f64) -> (i32, u32, u32, u32, u32, f64) {
 /// assert!((julian_centuries(J2000_0)).abs() < 1e-15);
 /// assert!((julian_centuries(J2000_0 + 36525.0) - 1.0).abs() < 1e-15);
 /// ```
+#[must_use]
+#[inline]
 pub fn julian_centuries(jd: f64) -> f64 {
     (jd - J2000_0) / DAYS_PER_JULIAN_CENTURY
 }
@@ -273,6 +328,8 @@ pub fn julian_centuries(jd: f64) -> f64 {
 /// let gmst = gmst_degrees(jd);
 /// assert!((gmst - 197.693).abs() < 0.01, "got {gmst}");
 /// ```
+#[must_use]
+#[inline]
 pub fn gmst_degrees(jd_ut1: f64) -> f64 {
     let t = julian_centuries(jd_ut1);
 
@@ -297,6 +354,8 @@ pub fn gmst_degrees(jd_ut1: f64) -> f64 {
 /// let gmst = gmst_degrees_tt(jd_tt);
 /// assert!(gmst >= 0.0 && gmst < 360.0);
 /// ```
+#[must_use]
+#[inline]
 pub fn gmst_degrees_tt(jd_tt: f64) -> f64 {
     let jd_ut1 = crate::delta_t::tt_to_ut1(jd_tt);
     gmst_degrees(jd_ut1)
@@ -312,6 +371,8 @@ pub fn gmst_degrees_tt(jd_tt: f64) -> f64 {
 /// let hours = gmst_hours(jd);
 /// assert!((hours - 13.1795).abs() < 0.001, "got {hours}");
 /// ```
+#[must_use]
+#[inline]
 pub fn gmst_hours(jd_ut1: f64) -> f64 {
     gmst_degrees(jd_ut1) / 15.0
 }
@@ -329,6 +390,8 @@ pub fn gmst_hours(jd_ut1: f64) -> f64 {
 /// let expected = (197.693 - 71.0583 + 360.0) % 360.0;
 /// assert!((lst - expected).abs() < 0.01, "got {lst}");
 /// ```
+#[must_use]
+#[inline]
 pub fn local_sidereal_time(jd_ut1: f64, longitude_deg: f64) -> f64 {
     normalize_degrees(gmst_degrees(jd_ut1) + longitude_deg)
 }
@@ -336,6 +399,8 @@ pub fn local_sidereal_time(jd_ut1: f64, longitude_deg: f64) -> f64 {
 /// Local Sidereal Time in degrees, accepting a TT Julian Date.
 ///
 /// Converts TT → UT1 via Delta T before computing LST.
+#[must_use]
+#[inline]
 pub fn local_sidereal_time_tt(jd_tt: f64, longitude_deg: f64) -> f64 {
     let jd_ut1 = crate::delta_t::tt_to_ut1(jd_tt);
     local_sidereal_time(jd_ut1, longitude_deg)
@@ -356,6 +421,8 @@ pub fn local_sidereal_time_tt(jd_tt: f64, longitude_deg: f64) -> f64 {
 /// assert!(is_gregorian_leap_year(2024));
 /// assert!(!is_gregorian_leap_year(2023));
 /// ```
+#[must_use]
+#[inline]
 pub fn is_gregorian_leap_year(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
@@ -369,6 +436,8 @@ pub fn is_gregorian_leap_year(year: i32) -> bool {
 /// assert!(is_julian_leap_year(4));
 /// assert!(!is_julian_leap_year(3));
 /// ```
+#[must_use]
+#[inline]
 pub fn is_julian_leap_year(year: i32) -> bool {
     year % 4 == 0
 }
@@ -388,6 +457,8 @@ pub fn is_julian_leap_year(year: i32) -> bool {
 /// // 2000-01-01 was a Saturday (5)
 /// assert_eq!(day_of_week(gregorian_to_jdn(2000, 1, 1).unwrap()), 5);
 /// ```
+#[must_use]
+#[inline]
 pub fn day_of_week(jdn: i64) -> u32 {
     (jdn.rem_euclid(7)) as u32
 }
@@ -410,7 +481,12 @@ fn day_fraction_to_time(frac: f64) -> (u32, u32, f64) {
     (hour, minute, second)
 }
 
-fn validate_date_parts(year: i32, month: u32, day: u32) -> Result<()> {
+fn validate_date_parts(
+    year: i32,
+    month: u32,
+    day: u32,
+    is_leap_year: fn(i32) -> bool,
+) -> Result<()> {
     if !(1..=12).contains(&month) {
         return Err(JyotishError::InvalidParameter(format!(
             "month {month} not in 1..=12"
@@ -420,7 +496,7 @@ fn validate_date_parts(year: i32, month: u32, day: u32) -> Result<()> {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
         2 => {
-            if is_gregorian_leap_year(year) {
+            if is_leap_year(year) {
                 29
             } else {
                 28
@@ -449,7 +525,7 @@ fn validate_time_parts(hour: u32, minute: u32, second: f64) -> Result<()> {
     }
     if !(0.0..=60.0).contains(&second) {
         return Err(JyotishError::InvalidParameter(format!(
-            "second {second} not in 0.0..60.0"
+            "second {second} not in 0.0..=60.0"
         )));
     }
     Ok(())
@@ -655,5 +731,76 @@ mod tests {
         // 60.0 is now valid (leap second); 61.0 is not
         assert!(gregorian_to_jd(2000, 1, 1, 0, 0, 60.0).is_ok());
         assert!(gregorian_to_jd(2000, 1, 1, 0, 0, 61.0).is_err());
+    }
+
+    #[test]
+    fn julian_calendar_uses_julian_leap_rule() {
+        // 1500, 1900 and −100 are leap years in the Julian calendar only.
+        // Julian 1900-02-29 = Gregorian 1900-03-13.
+        assert_eq!(julian_to_jdn(1900, 2, 29).unwrap(), 2_415_092);
+        assert_eq!(gregorian_to_jdn(1900, 3, 13).unwrap(), 2_415_092);
+        assert!(julian_to_jdn(1500, 2, 29).is_ok());
+        assert!(julian_to_jdn(-100, 2, 29).is_ok());
+        assert!(julian_to_jdn(1901, 2, 29).is_err());
+        // …and the Gregorian side still rejects them.
+        assert!(gregorian_to_jdn(1900, 2, 29).is_err());
+    }
+
+    #[test]
+    fn jdn_roundtrip_far_past() {
+        // Truncating division used to break dates before March −4800.
+        for jdn in (-3_000_000_i64..3_000_000).step_by(997) {
+            let (y, m, d) = jdn_to_gregorian(jdn);
+            assert_eq!(gregorian_to_jdn(y, m, d).unwrap(), jdn, "gregorian {jdn}");
+            let (y, m, d) = jdn_to_julian(jdn);
+            assert_eq!(julian_to_jdn(y, m, d).unwrap(), jdn, "julian {jdn}");
+        }
+        // Year −4800 is divisible by 400, so it is a Gregorian leap year;
+        // year −4801 is not. (The old code returned (−4800, 3, 0) here.)
+        assert_eq!(jdn_to_gregorian(-32045), (-4800, 2, 29));
+        let feb28 = gregorian_to_jdn(-4801, 2, 28).unwrap();
+        assert_eq!(gregorian_to_jdn(-4801, 3, 1).unwrap() - feb28, 1);
+        assert_eq!(jdn_to_gregorian(feb28 + 1), (-4801, 3, 1));
+    }
+
+    #[test]
+    fn jd_to_unix_roundtrips_and_floors() {
+        for t in (1_000_000_000_i64..1_800_000_000).step_by(7_919) {
+            assert_eq!(jd_to_unix(unix_to_jd(t)), t);
+        }
+        for t in [-86_401_i64, -1, 0, 1] {
+            assert_eq!(jd_to_unix(unix_to_jd(t)), t);
+        }
+        // Half a second before the epoch floors to −1, not 0.
+        assert_eq!(jd_to_unix(JD_UNIX_EPOCH - 0.5 / 86_400.0), -1);
+    }
+
+    #[test]
+    fn non_finite_jd_does_not_panic() {
+        for jd in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 1e300, -1e300] {
+            let (_, m, d, h, min, s) = jd_to_gregorian(jd);
+            assert!((1..=12).contains(&m) && (1..=31).contains(&d));
+            assert_eq!((h, min), (0, 0));
+            assert!(s.is_nan());
+        }
+        let _ = jdn_to_gregorian(i64::MAX);
+        let _ = jdn_to_julian(i64::MIN);
+    }
+
+    #[test]
+    fn jdn_roundtrip_at_range_extremes() {
+        // The unsigned-shift arithmetic must stay exact out to ±7e11 days
+        // (±1.9 billion years).
+        for jdn in [
+            -700_000_000_000_i64,
+            -1_000_000_007,
+            1_000_000_007,
+            700_000_000_000,
+        ] {
+            let (y, m, d) = jdn_to_gregorian(jdn);
+            assert_eq!(gregorian_to_jdn(y, m, d).unwrap(), jdn, "gregorian {jdn}");
+            let (y, m, d) = jdn_to_julian(jdn);
+            assert_eq!(julian_to_jdn(y, m, d).unwrap(), jdn, "julian {jdn}");
+        }
     }
 }

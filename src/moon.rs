@@ -231,8 +231,9 @@ fn e_power(e: f64, m_mult: i32) -> f64 {
 /// // Meeus example 47.a: 1992-04-12 at 0h TD
 /// // JD = 2448724.5
 /// let lon = lunar_longitude(2_448_724.5);
-/// assert!((lon - 133.162).abs() < 0.01, "got {lon}");
+/// assert!((lon - 133.162_655).abs() < 1e-5, "got {lon}");
 /// ```
+#[must_use]
 pub fn lunar_longitude(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     let lp = mean_longitude(t);
@@ -248,10 +249,11 @@ pub fn lunar_longitude(jd: f64) -> f64 {
         sigma_l.add(sin_coeff as f64 * e_power(e, m_m) * arg.sin());
     }
 
-    // Additional correction terms (Meeus) — normalize arguments for large t
+    // Additive terms (Meeus Ch. 47): +3958 sin A1 + 1962 sin(L′ − F) + 318 sin A2
+    // (Venus, Earth flattening, Jupiter). Arguments normalized for large t.
     let a1 = normalize_radians(deg_to_rad(119.75 + 131.849 * t));
     let a2 = normalize_radians(deg_to_rad(53.09 + 479_264.290 * t));
-    sigma_l.add(3958.0 * a1.sin() + 1962.0 * a2.sin() + 318.0 * deg_to_rad(lp).sin());
+    sigma_l.add(3958.0 * a1.sin() + 1962.0 * (deg_to_rad(lp) - f).sin() + 318.0 * a2.sin());
 
     // Convert from 0.000001 degrees to degrees and add to mean longitude
     normalize_degrees(lp + sigma_l.sum() / 1_000_000.0)
@@ -266,6 +268,7 @@ pub fn lunar_longitude(jd: f64) -> f64 {
 /// let lat = lunar_latitude(2_448_724.5);
 /// assert!((lat - (-3.229)).abs() < 0.01, "got {lat}");
 /// ```
+#[must_use]
 pub fn lunar_latitude(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     let lp = mean_longitude(t);
@@ -306,6 +309,7 @@ pub fn lunar_latitude(jd: f64) -> f64 {
 /// let dist = lunar_distance_km(2_448_724.5);
 /// assert!((dist - 368_409.7).abs() < 5.0, "got {dist}");
 /// ```
+#[must_use]
 pub fn lunar_distance_km(jd: f64) -> f64 {
     let t = julian_centuries(jd);
     let d = deg_to_rad(mean_elongation(t));
@@ -325,6 +329,7 @@ pub fn lunar_distance_km(jd: f64) -> f64 {
 }
 
 /// Compute the Moon's distance from Earth in AU for a given Julian Date (TT/TDB).
+#[must_use]
 pub fn lunar_distance_au(jd: f64) -> f64 {
     lunar_distance_km(jd) / 149_597_870.7
 }
@@ -339,13 +344,14 @@ pub fn lunar_distance_au(jd: f64) -> f64 {
 /// let pos = lunar_position(2_448_724.5);
 /// assert_eq!(pos.planet, Planet::Moon);
 /// ```
+#[must_use]
 pub fn lunar_position(jd: f64) -> PlanetaryPosition {
     PlanetaryPosition::new(
         Planet::Moon,
         lunar_longitude(jd),
         lunar_latitude(jd),
         lunar_distance_au(jd),
-        crate::calendar::jd_to_unix(jd),
+        crate::delta_t::tt_to_unix(jd),
     )
 }
 

@@ -58,12 +58,30 @@ pub struct Ingress {
 // Longitude function abstraction
 // ---------------------------------------------------------------------------
 
-/// Get the ecliptic longitude of a body at a given JD.
+/// Apparent ecliptic longitude of a body (true equinox of date) at a JD (TT).
+///
+/// Ingresses and stations are conventionally timed on apparent positions —
+/// what published ephemerides list. For slow planets the light-time and
+/// aberration offset (up to ~30″) shifts an ingress by days, and for the Sun
+/// the ~20″ aberration + nutation shifts it by ~10 minutes.
 fn longitude_at(planet: Planet, jd: f64) -> Result<f64> {
+    crate::apparent::apparent_longitude(planet, jd)
+}
+
+/// Speed (°/day) below which a planet counts as stationary: ~5% of its
+/// maximum geocentric direct speed. A single fixed threshold cannot work —
+/// Neptune and Pluto never move faster than ~0.04°/day, so 0.05°/day made
+/// them "stationary" all year.
+fn station_threshold(planet: Planet) -> f64 {
     match planet {
-        Planet::Sun => Ok(crate::sun::solar_longitude(jd)),
-        Planet::Moon => Ok(crate::moon::lunar_longitude(jd)),
-        _ => Ok(crate::planetary::compute_position(planet, jd)?.longitude_deg),
+        Planet::Mercury => 0.10,
+        Planet::Venus => 0.06,
+        Planet::Mars => 0.04,
+        Planet::Jupiter => 0.012,
+        Planet::Saturn => 0.007,
+        Planet::Uranus => 0.003,
+        Planet::Neptune | Planet::Pluto => 0.002,
+        Planet::Sun | Planet::Moon => 0.0,
     }
 }
 
@@ -113,8 +131,9 @@ pub fn daily_motion(planet: Planet, jd: f64) -> Result<f64> {
 
 /// Determine the motion state of a planet at a given Julian Date.
 ///
-/// A planet is considered "stationary" if its daily motion is below
-/// the threshold (0.05°/day for planets, not applicable to Sun/Moon).
+/// A planet is considered "stationary" if its speed is below ~5% of its
+/// maximum direct speed (0.10°/day for Mercury down to 0.002°/day for
+/// Neptune and Pluto). The Sun and Moon are always direct.
 ///
 /// # Errors
 ///
@@ -136,9 +155,7 @@ pub fn motion_state(planet: Planet, jd: f64) -> Result<MotionState> {
         return Ok(MotionState::Direct);
     }
 
-    let station_threshold = 0.05; // degrees/day
-
-    if motion.abs() < station_threshold {
+    if motion.abs() < station_threshold(planet) {
         // Check which direction it's turning
         let motion_before = daily_motion(planet, jd - 5.0)?;
         if motion_before > 0.0 {
@@ -159,13 +176,14 @@ pub fn motion_state(planet: Planet, jd: f64) -> Result<MotionState> {
 
 /// Find the next sign ingress for a planet after the given Julian Date.
 ///
-/// Searches forward in time using the planet's typical daily motion to
-/// estimate when the next sign boundary will be crossed, then refines
-/// with bisection.
+/// Steps forward on apparent longitude until the tropical sign changes, then
+/// bisects. The step is small enough to catch brief retrograde dips across a
+/// cusp, and the search window covers the longest sign transit of each body
+/// (Pluto can stay ~31 years in one sign).
 ///
 /// # Errors
 ///
-/// Returns an error if the search fails to converge within 1000 days.
+/// Returns an error if no ingress is found within that window.
 ///
 /// # Examples
 ///
@@ -175,60 +193,60 @@ pub fn motion_state(planet: Planet, jd: f64) -> Result<MotionState> {
 /// let ingress = next_ingress(Planet::Sun, 2_451_545.0).unwrap();
 /// assert!(ingress.jd > 2_451_545.0);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?planet, jd))]
 pub fn next_ingress(planet: Planet, jd: f64) -> Result<Ingress> {
     let start_lon = longitude_at(planet, jd)?;
     let start_sign = tropical_sign(start_lon).sign;
 
-    // Step forward until the sign changes
-    let step = match planet {
-        Planet::Moon => 0.5,
-        Planet::Sun | Planet::Mercury | Planet::Venus => 1.0,
-        _ => 2.0,
+    // (step in days, search window in days)
+    let (step, window) = match planet {
+        Planet::Moon => (0.25, 5.0),
+        Planet::Sun => (1.0, 40.0),
+        Planet::Mercury | Planet::Venus | Planet::Mars => (1.0, 800.0),
+        Planet::Jupiter => (2.0, 1_200.0),
+        Planet::Saturn => (3.0, 3_000.0),
+        Planet::Uranus => (5.0, 4_500.0),
+        Planet::Neptune => (5.0, 6_500.0),
+        Planet::Pluto => (5.0, 12_500.0),
     };
 
     let mut jd_a = jd;
     let mut jd_b = jd;
-
-    for _ in 0..2000 {
-        jd_b += step;
-        let lon_b = longitude_at(planet, jd_b)?;
-        let sign_b = tropical_sign(lon_b).sign;
+    let mut entered = None;
+    while jd_b - jd < window {
+        jd_b = jd_a + step;
+        let sign_b = tropical_sign(longitude_at(planet, jd_b)?).sign;
         if sign_b != start_sign {
+            entered = Some(sign_b);
             break;
         }
         jd_a = jd_b;
     }
 
-    if jd_b - jd > step * 2000.0 {
-        return Err(JyotishError::InvalidParameter(
-            "ingress search did not converge".into(),
-        ));
-    }
+    // Previously the loop fell through after its last step and reported a
+    // bogus "ingress" into the starting sign (seen for Neptune and Pluto).
+    let Some(entered) = entered else {
+        return Err(JyotishError::InvalidParameter(format!(
+            "no {planet} ingress within {window} days"
+        )));
+    };
 
-    // Bisect to find the exact ingress time
-    for _ in 0..60 {
-        let jd_mid = (jd_a + jd_b) / 2.0;
-        let lon_mid = longitude_at(planet, jd_mid)?;
-        let sign_mid = tropical_sign(lon_mid).sign;
-
-        if sign_mid == start_sign {
-            jd_a = jd_mid;
-        } else {
-            jd_b = jd_mid;
-        }
-
-        if (jd_b - jd_a) < 1e-8 {
-            break;
-        }
-    }
-
-    let ingress_lon = longitude_at(planet, jd_b)?;
-    let ingress_sign = tropical_sign(ingress_lon).sign;
+    // The cusp crossed: the entered sign's start when moving forward, the
+    // starting sign's own start when retrograding back into the previous one.
+    let cusp = if entered.index() == (start_sign.index() + 1) % 12 {
+        entered.cusp_longitude()
+    } else {
+        start_sign.cusp_longitude()
+    };
+    let offset = |t: f64| -> Result<f64> {
+        Ok((longitude_at(planet, t)? - cusp + 540.0).rem_euclid(360.0) - 180.0)
+    };
+    let ingress_jd = crate::num::find_root(offset, jd_a, jd_b, offset(jd_a)?, offset(jd_b)?, 1e-8)?;
 
     Ok(Ingress {
         planet,
-        sign: ingress_sign,
-        jd: jd_b,
+        sign: entered,
+        jd: ingress_jd,
     })
 }
 
@@ -241,6 +259,7 @@ pub fn next_ingress(planet: Planet, jd: f64) -> Result<Ingress> {
 ///
 /// Returns an error for Sun/Moon (always direct) or if the search
 /// doesn't converge within the search window.
+#[tracing::instrument(level = "debug", skip_all, fields(?planet, jd))]
 pub fn next_retrograde_station(planet: Planet, jd: f64) -> Result<f64> {
     if matches!(planet, Planet::Sun | Planet::Moon) {
         return Err(JyotishError::InvalidParameter(
@@ -271,24 +290,18 @@ pub fn next_retrograde_station(planet: Planet, jd: f64) -> Result<f64> {
         jd_b += step;
         let motion_b = daily_motion(planet, jd_b)?;
         if motion_b < 0.0 {
-            // Bisect to find the zero-crossing
-            let mut lo = jd_a;
-            let mut hi = jd_b;
-            for _ in 0..60 {
-                let mid = (lo + hi) / 2.0;
-                let m = daily_motion(planet, mid)?;
-                if m > 0.0 {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-                if (hi - lo) < 1e-6 {
-                    break;
-                }
-            }
-            return Ok((lo + hi) / 2.0);
+            // Solve for the zero of the (smooth) daily motion.
+            return crate::num::find_root(
+                |t| daily_motion(planet, t),
+                jd_a,
+                jd_b,
+                motion_a,
+                motion_b,
+                1e-6,
+            );
         }
         jd_a = jd_b;
+        motion_a = motion_b;
     }
 
     Err(JyotishError::InvalidParameter(
@@ -393,5 +406,61 @@ mod tests {
         let json = serde_json::to_string(&state).unwrap();
         let restored: MotionState = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, state);
+    }
+
+    #[test]
+    fn slow_planet_ingress_is_a_real_sign_change() {
+        // Pluto entered Aquarius for good on 2024-11-19; from 2025-01-01 the
+        // next ingress (into Pisces) is decades away, and must not be a fake
+        // "ingress" into the starting sign after the old 4000-day cap.
+        let jd = 2_460_676.5; // 2025-01-01
+        let start = tropical_sign(longitude_at(Planet::Pluto, jd).unwrap()).sign;
+        match next_ingress(Planet::Pluto, jd) {
+            Ok(ing) => {
+                assert_ne!(ing.sign, start);
+                assert!(ing.jd - jd > 4_000.0, "{ing:?}");
+            }
+            Err(e) => panic!("{e}"),
+        }
+        let jd = 2_461_192.5; // 2026-06-01
+        let start = tropical_sign(longitude_at(Planet::Neptune, jd).unwrap()).sign;
+        let ing = next_ingress(Planet::Neptune, jd).unwrap();
+        assert_ne!(ing.sign, start);
+    }
+
+    #[test]
+    fn sun_aries_ingress_2024_matches_equinox() {
+        // The apparent Sun crosses 0° Aries at the March equinox,
+        // 2024-03-20 03:06 UT ≈ 03:07:30 TT (JD 2460389.6302).
+        let ing = next_ingress(Planet::Sun, 2_460_380.5).unwrap();
+        assert_eq!(ing.sign, Sign::Aries);
+        assert!(
+            (ing.jd - 2_460_389.630_2).abs() < 2.0 / 1440.0,
+            "{}",
+            ing.jd
+        );
+    }
+
+    #[test]
+    fn slow_planets_are_not_always_stationary() {
+        // Over 2024, Neptune and Pluto each station twice; they must be
+        // Direct or Retrograde most of the year (they were "stationary" on
+        // 365/365 days with the old fixed 0.05°/day threshold).
+        for planet in [Planet::Uranus, Planet::Neptune, Planet::Pluto] {
+            let mut stationary = 0;
+            for day in (0..365).step_by(5) {
+                let state = motion_state(planet, 2_460_310.5 + day as f64).unwrap();
+                if matches!(
+                    state,
+                    MotionState::StationaryDirect | MotionState::StationaryRetrograde
+                ) {
+                    stationary += 1;
+                }
+            }
+            assert!(
+                stationary < 20,
+                "{planet}: stationary on {stationary}/73 samples"
+            );
+        }
     }
 }

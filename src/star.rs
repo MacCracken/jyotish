@@ -99,6 +99,7 @@ impl Star {
     /// // 50 years of proper motion should shift the position noticeably
     /// assert!((ra - sirius.ra_j2000).abs() > 0.001);
     /// ```
+    #[must_use]
     pub fn position_at(&self, jd: f64) -> (f64, f64) {
         let years = (jd - J2000_0) / 365.25;
         let cos_dec = deg_to_rad(self.dec_j2000).cos();
@@ -201,6 +202,7 @@ pub static NAVIGATIONAL_STARS: &[Star] = &[
 /// assert!(find_star("VEGA").is_some());
 /// assert!(find_star("nonexistent").is_none());
 /// ```
+#[must_use]
 pub fn find_star(name: &str) -> Option<&'static Star> {
     let needle = name.to_ascii_lowercase();
     NAVIGATIONAL_STARS
@@ -222,13 +224,10 @@ pub fn find_star(name: &str) -> Option<&'static Star> {
 /// assert_eq!(top5[0].name, "Sirius");
 /// assert!(top5[0].magnitude < top5[4].magnitude);
 /// ```
+#[must_use]
 pub fn brightest_stars(n: usize) -> Vec<&'static Star> {
     let mut stars: Vec<&Star> = NAVIGATIONAL_STARS.iter().collect();
-    stars.sort_by(|a, b| {
-        a.magnitude
-            .partial_cmp(&b.magnitude)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    stars.sort_by(|a, b| a.magnitude.total_cmp(&b.magnitude));
     stars.truncate(n);
     stars
 }

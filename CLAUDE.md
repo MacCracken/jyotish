@@ -6,8 +6,8 @@
 
 - **Type**: Flat library crate
 - **License**: GPL-3.0-only
-- **MSRV**: 1.89
-- **Version**: SemVer 1.0.0
+- **MSRV**: 1.100
+- **Version**: SemVer 1.0.1
 
 ## Consumers
 

@@ -2,8 +2,9 @@
 //!
 //! This module provides enhanced planetary position computation using falak's
 //! Kepler solver, state vector conversions, and reference frame transforms.
-//! It offers higher accuracy than the built-in analytical series for bodies
-//! where precise orbital elements are known.
+//! Positions use two-body Keplerian mean elements, so they are much less
+//! accurate than the built-in VSOP87D series; the module's value is the
+//! state-vector (position + velocity) machinery.
 //!
 //! Requires the `orbital` feature.
 //!
@@ -13,13 +14,13 @@
 //!   convergence for high-eccentricity orbits like Pluto and comets)
 //! - Provides full 3D state vectors (position + velocity) in addition
 //!   to ecliptic coordinates
-//! - Supports hyperbolic orbits (e > 1) for comets and interstellar objects
 //! - Reference frame conversions (ECI ↔ ECEF ↔ perifocal)
 
 use crate::calendar::julian_centuries;
 use crate::coords::{normalize_degrees, rad_to_deg};
 use crate::error::{JyotishError, Result};
 use crate::planet::{Planet, PlanetaryPosition};
+use crate::planetary::MeanElements;
 
 use falak::kepler::{elements_to_state, mean_to_true_anomaly};
 use falak::orbit::OrbitalElements;
@@ -66,100 +67,12 @@ pub struct HeliocentricState {
 }
 
 // ---------------------------------------------------------------------------
-// Orbital elements for planets (J2000.0 ecliptic, heliocentric)
-// ---------------------------------------------------------------------------
-
-/// Orbital elements at J2000.0 and their rates per Julian century.
-/// (a_AU, e, i_deg, Ω_deg, ϖ_deg, L_deg) and rates.
-struct MeanElements {
-    a: (f64, f64),
-    e: (f64, f64),
-    i: (f64, f64),
-    node: (f64, f64),
-    peri: (f64, f64),
-    l: (f64, f64),
-}
-
-fn planet_mean_elements(planet: Planet) -> Result<MeanElements> {
-    // Same elements as planetary.rs but used with falak's solver
-    match planet {
-        Planet::Mercury => Ok(MeanElements {
-            a: (0.387_098_93, 0.0),
-            e: (0.205_631_75, 0.000_020_406),
-            i: (7.004_986, 0.001_821_5),
-            node: (48.330_893, 1.186_124_4),
-            peri: (77.456_45, 1.556_511_1),
-            l: (252.250_32, 149_472.674_11),
-        }),
-        Planet::Venus => Ok(MeanElements {
-            a: (0.723_331_99, 0.0),
-            e: (0.006_773_23, -0.000_047_766),
-            i: (3.394_662, 0.001_003_7),
-            node: (76.679_920, 0.901_120_6),
-            peri: (131.563_70, 1.402_123_9),
-            l: (181.979_73, 58_517.815_39),
-        }),
-        Planet::Mars => Ok(MeanElements {
-            a: (1.523_662_31, 0.000_001_97),
-            e: (0.093_412_33, 0.000_090_48),
-            i: (1.849_726, -0.000_601_1),
-            node: (49.558_093, 0.772_095_9),
-            peri: (336.060_23, 1.840_758_4),
-            l: (355.433_30, 19_140.299_34),
-        }),
-        Planet::Jupiter => Ok(MeanElements {
-            a: (5.202_603_2, 0.000_019_13),
-            e: (0.048_497_65, 0.000_163_14),
-            i: (1.303_270, -0.001_987_2),
-            node: (100.464_44, 0.176_450_5),
-            peri: (14.331_09, 0.215_520_9),
-            l: (34.351_48, 3_034.905_67),
-        }),
-        Planet::Saturn => Ok(MeanElements {
-            a: (9.554_909_6, -0.000_021_39),
-            e: (0.055_508_62, -0.000_346_64),
-            i: (2.488_878, 0.002_551_5),
-            node: (113.665_24, 0.877_191_6),
-            peri: (93.056_78, 0.565_320_6),
-            l: (50.077_44, 1_222.113_79),
-        }),
-        Planet::Uranus => Ok(MeanElements {
-            a: (19.218_143_4, -0.000_003_72),
-            e: (0.046_295_11, -0.000_027_29),
-            i: (0.773_196, 0.000_673_9),
-            node: (74.005_947, 0.074_146_1),
-            peri: (173.005_56, 0.089_321_2),
-            l: (314.055_01, 428.466_77),
-        }),
-        Planet::Neptune => Ok(MeanElements {
-            a: (30.110_386_9, 0.000_012_63),
-            e: (0.008_994_83, 0.000_006_91),
-            i: (1.769_952, -0.009_308_2),
-            node: (131.784_06, 1.010_304_4),
-            peri: (48.123_69, 0.029_158_7),
-            l: (304.348_67, 218.486_28),
-        }),
-        Planet::Pluto => Ok(MeanElements {
-            a: (39.481_686_77, 0.0),
-            e: (0.248_808_6, 0.000_060_16),
-            i: (17.141_75, 0.003_075),
-            node: (110.303_47, -0.010_139_6),
-            peri: (224.066_76, -0.003_442_5),
-            l: (238.928_81, 145.205_26),
-        }),
-        Planet::Sun | Planet::Moon => Err(JyotishError::InvalidParameter(
-            "use sun/moon modules for Sun/Moon positions".into(),
-        )),
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Falak-backed Kepler solver
 // ---------------------------------------------------------------------------
 
 /// Solve Kepler's equation using falak's high-fidelity solver.
 ///
-/// Supports both elliptical (e < 1) and hyperbolic (e > 1) orbits.
+/// Elliptical orbits only (0 ≤ e < 1): falak rejects e ≥ 1 with an error.
 /// Uses the Danby starter with Newton-Raphson refinement for better
 /// convergence than a simple Newton-Raphson approach.
 ///
@@ -207,28 +120,38 @@ pub fn solve_kepler(mean_anomaly: f64, eccentricity: f64) -> Result<f64> {
 /// assert!(r > 1.0 && r < 2.0, "r = {r} AU");
 /// ```
 pub fn heliocentric_state(planet: Planet, jd: f64) -> Result<HeliocentricState> {
-    let t = julian_centuries(jd);
-    let me = planet_mean_elements(planet)?;
+    let me = crate::planetary::mean_elements_j2000(planet).ok_or_else(|| {
+        JyotishError::InvalidParameter("use sun/moon modules for Sun/Moon positions".into())
+    })?;
+    state_from_elements(&me, julian_centuries(jd))
+}
 
+/// Heliocentric J2000.0 ecliptic state vector from mean elements via falak.
+fn state_from_elements(me: &MeanElements, t: f64) -> Result<HeliocentricState> {
     let a = me.a.0 + me.a.1 * t;
     let e = me.e.0 + me.e.1 * t;
-    let i = (me.i.0 + me.i.1 * t).to_radians();
-    let node = (me.node.0 + me.node.1 * t).to_radians();
+    let i_deg = me.i.0 + me.i.1 * t;
+    let node_deg = me.node.0 + me.node.1 * t;
     let peri_lon = me.peri.0 + me.peri.1 * t;
     let l = me.l.0 + me.l.1 * t;
 
-    let arg_peri = (peri_lon - rad_to_deg(node)).to_radians();
-    let mean_anomaly = (l - peri_lon).to_radians();
+    // falak takes a non-negative inclination; a tiny negative one (the
+    // Earth–Moon barycentre's) is the same plane with the node turned 180°.
+    let (i_deg, node_deg) = if i_deg < 0.0 {
+        (-i_deg, node_deg + 180.0)
+    } else {
+        (i_deg, node_deg)
+    };
+    let (i, node) = (i_deg.to_radians(), node_deg.to_radians());
+    let arg_peri = (peri_lon - node_deg).to_radians();
+    let mean_anomaly = normalize_degrees(l - peri_lon).to_radians();
 
     // Use falak's anomaly solver
     let true_anom = mean_to_true_anomaly(mean_anomaly, e)
         .map_err(|err| JyotishError::MathError(format!("Kepler solver: {err}")))?;
 
-    // Build OrbitalElements for falak
-    // falak expects semi_major_axis in metres, but we want AU
-    // Convert to SI for elements_to_state, then convert result back
-    let a_m = a * AU_METRES;
-    let elements = OrbitalElements::new(a_m, e, i, node, arg_peri, true_anom)
+    // falak works in SI: semi-major axis in metres; convert the result back.
+    let elements = OrbitalElements::new(a * AU_METRES, e, i, node, arg_peri, true_anom)
         .map_err(|err| JyotishError::InvalidParameter(format!("orbital elements: {err}")))?;
 
     let state = elements_to_state(&elements, MU_SUN_SI)
@@ -243,9 +166,12 @@ pub fn heliocentric_state(planet: Planet, jd: f64) -> Result<HeliocentricState> 
 
 /// Compute geocentric ecliptic position using falak's orbital mechanics.
 ///
-/// This provides the same output as [`crate::planetary::compute_position`]
-/// but uses falak's Kepler solver for better accuracy, especially for
-/// high-eccentricity orbits.
+/// Builds heliocentric state vectors for the planet and the Earth–Moon
+/// barycentre from J2000.0 mean elements, differences them, and precesses
+/// the geocentric direction to the mean ecliptic and equinox of date — the
+/// same frame as [`crate::planetary::compute_position`]. Being a two-body
+/// Keplerian model it is far less accurate than VSOP87D (arcminutes; up to
+/// ~10′ for Jupiter and Saturn); its value is the state-vector machinery.
 ///
 /// # Errors
 ///
@@ -260,10 +186,11 @@ pub fn heliocentric_state(planet: Planet, jd: f64) -> Result<HeliocentricState> 
 /// assert!(pos.longitude_deg >= 0.0 && pos.longitude_deg < 360.0);
 /// ```
 pub fn compute_position(planet: Planet, jd: f64) -> Result<PlanetaryPosition> {
+    let t = julian_centuries(jd);
     let planet_state = heliocentric_state(planet, jd)?;
-    let earth_state = earth_heliocentric_state(jd)?;
+    let earth_state = state_from_elements(&crate::planetary::EARTH_ELEMENTS, t)?;
 
-    // Geocentric position = planet - Earth
+    // Geocentric position = planet - Earth (J2000.0 ecliptic)
     let x = planet_state.position[0] - earth_state.position[0];
     let y = planet_state.position[1] - earth_state.position[1];
     let z = planet_state.position[2] - earth_state.position[2];
@@ -271,39 +198,15 @@ pub fn compute_position(planet: Planet, jd: f64) -> Result<PlanetaryPosition> {
     let dist = (x * x + y * y + z * z).sqrt();
     let lon = normalize_degrees(rad_to_deg(y.atan2(x)));
     let lat = rad_to_deg(z.atan2((x * x + y * y).sqrt()));
+    let (lon, lat) = crate::nutation::precess_ecliptic_from_j2000(lon, lat, t);
 
     Ok(PlanetaryPosition::new(
         planet,
         lon,
         lat,
         dist,
-        crate::calendar::jd_to_unix(jd),
+        crate::delta_t::tt_to_unix(jd),
     ))
-}
-
-/// Earth's heliocentric state vector.
-fn earth_heliocentric_state(jd: f64) -> Result<HeliocentricState> {
-    let t = julian_centuries(jd);
-
-    let a = 1.000_001_018;
-    let e = 0.016_708_634 - 0.000_042_037 * t - 0.000_000_126_7 * t * t;
-    let i: f64 = 0.0;
-    let node: f64 = 0.0;
-    let peri = (102.937_35 + 1.719_526_9 * t).to_radians();
-    let l = 100.466_49 + 35_999.372_75 * t;
-    let mean_anomaly = (l - rad_to_deg(peri)).to_radians();
-
-    let true_anom = mean_to_true_anomaly(mean_anomaly, e)
-        .map_err(|err| JyotishError::MathError(format!("Earth Kepler: {err}")))?;
-
-    let a_m = a * AU_METRES;
-    let elements = OrbitalElements::new(a_m, e, i, node, peri, true_anom)
-        .map_err(|err| JyotishError::InvalidParameter(format!("Earth elements: {err}")))?;
-
-    let state = elements_to_state(&elements, MU_SUN_SI)
-        .map_err(|err| JyotishError::MathError(format!("Earth state: {err}")))?;
-
-    Ok(state_to_au(&state))
 }
 
 // ---------------------------------------------------------------------------
@@ -321,6 +224,7 @@ fn earth_heliocentric_state(jd: f64) -> Result<HeliocentricState> {
 /// let period = orbital_period_days(1.0); // Earth
 /// assert!((period - 365.25).abs() < 0.1, "got {period}");
 /// ```
+#[must_use]
 pub fn orbital_period_days(semi_major_axis_au: f64) -> f64 {
     365.256_363 * semi_major_axis_au.powf(1.5)
 }
@@ -337,6 +241,7 @@ pub fn orbital_period_days(semi_major_axis_au: f64) -> f64 {
 /// let v = orbital_velocity_km_s(1.0, 1.0); // Earth at 1 AU, a=1 AU
 /// assert!((v - 29.78).abs() < 0.5, "got {v}");
 /// ```
+#[must_use]
 pub fn orbital_velocity_km_s(distance_au: f64, semi_major_axis_au: f64) -> f64 {
     let r = distance_au * AU_METRES;
     let a = semi_major_axis_au * AU_METRES;
@@ -476,5 +381,28 @@ mod tests {
         let v = orbital_velocity_km_s(1.0, 1.0);
         // Earth's orbital velocity ≈ 29.78 km/s
         assert!((v - 29.78).abs() < 0.5, "got {v}");
+    }
+
+    #[test]
+    fn same_frame_as_planetary_away_from_j2000() {
+        // Before 1.0.1 orbital::compute_position was J2000-ecliptic while
+        // planetary::compute_position is of-date, so they drifted apart by
+        // the accumulated precession (−0.4° in 2026, −1.6° in 2100).
+        for jd in [2_461_041.5, 2_488_069.5] {
+            for (planet, tol) in [
+                (Planet::Mercury, 0.1),
+                (Planet::Venus, 0.1),
+                (Planet::Mars, 0.1),
+                (Planet::Jupiter, 0.35),
+                (Planet::Saturn, 0.35),
+                (Planet::Uranus, 0.1),
+                (Planet::Neptune, 0.1),
+            ] {
+                let a = compute_position(planet, jd).unwrap();
+                let b = crate::planetary::compute_position(planet, jd).unwrap();
+                let d = crate::aspect::angular_separation(a.longitude_deg, b.longitude_deg);
+                assert!(d < tol, "{planet} at JD {jd}: Δλ = {d}°");
+            }
+        }
     }
 }

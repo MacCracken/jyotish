@@ -3,12 +3,13 @@
 //! Converts geometric (raw ephemeris) positions into apparent positions
 //! by applying corrections:
 //!
-//! 1. **Annual aberration** — Earth's orbital velocity effect (~20.5")
-//! 2. **Nutation** — short-period axis oscillation (~9" max)
+//! 1. **Light-time** — the planet is taken where it was when the light left
+//!    it (up to ~40″ for Mercury)
+//! 2. **Annual aberration** — Earth's orbital velocity effect (~20.5")
+//! 3. **Nutation** — short-period axis oscillation (~9" max)
 //!
-//! Light-time correction is available separately via
-//! [`crate::aberration::light_time_correction`] for use cases that need
-//! heliocentric position functions as input.
+//! The Sun's and Moon's corrections are folded into their dedicated
+//! functions (see [`apparent_sun`] and [`apparent_moon`]).
 //!
 //! The result is the position where the body actually appears on the sky.
 
@@ -51,8 +52,10 @@ pub struct TypedPosition {
 
 /// Compute the apparent ecliptic position of a planet.
 ///
-/// Applies aberration and nutation corrections to the geometric position.
-/// This is the position where the body actually appears on the sky.
+/// Applies light-time, annual aberration and nutation in longitude to the
+/// geometric position (Meeus Ch. 33). This is the position where the body
+/// actually appears on the sky, referred to the true ecliptic and equinox of
+/// date. `distance_au` is the light-time-corrected geocentric distance.
 ///
 /// # Errors
 ///
@@ -74,43 +77,66 @@ pub fn apparent_position(planet: Planet, jd: f64) -> Result<TypedPosition> {
         ));
     }
 
-    // Step 1: Geometric position (already includes basic geocentric conversion)
-    let geometric = crate::planetary::compute_position(planet, jd)?;
-    let mut lon = geometric.longitude_deg;
-    let mut lat = geometric.latitude_deg;
-    let dist = geometric.distance_au;
-
-    // Step 2: Annual aberration
-    let t = julian_centuries(jd);
-    let sun_lon = crate::sun::solar_longitude(jd);
-    let eps = mean_obliquity(t);
-    let (ab_lon, ab_lat) = apply_aberration(lon, lat, sun_lon, eps);
-    lon = ab_lon;
-    lat = ab_lat;
+    // Steps 1–2: light-time and annual aberration.
+    let (lon, lat, dist) = planet_aberrated(planet, jd)?;
 
     // Step 3: Nutation in longitude
-    lon = normalize_degrees(lon + nutation_longitude(jd));
+    let lon = normalize_degrees(lon + nutation_longitude(jd));
 
     Ok(TypedPosition {
-        position: PlanetaryPosition::new(planet, lon, lat, dist, crate::calendar::jd_to_unix(jd)),
+        position: PlanetaryPosition::new(planet, lon, lat, dist, crate::delta_t::tt_to_unix(jd)),
         position_type: PositionType::Apparent,
     })
+}
+
+/// A planet's geocentric `(λ, β, Δ)` with light-time and annual aberration
+/// applied but not nutation — i.e. apparent position referred to the mean
+/// equinox of date.
+fn planet_aberrated(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
+    // Light-time: iterate the planet's heliocentric position back to the
+    // instant the light left it, with Earth fixed at `jd`.
+    let (e_lon, e_lat, e_r) = crate::vsop87::earth_heliocentric(jd);
+    let mut tau = 0.0;
+    let (mut lon, mut lat, mut dist) = (0.0, 0.0, 0.0);
+    for _ in 0..5 {
+        let (h_lon, h_lat, h_r) = crate::planetary::heliocentric(planet, jd - tau)?;
+        (lon, lat, dist) =
+            crate::planetary::heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, e_lat, e_r);
+        let new_tau = crate::aberration::light_time(dist);
+        // 1e-6 day (~0.09 s) moves even Mercury by < 0.01″; reached on
+        // the second pass.
+        let converged = (new_tau - tau).abs() < 1e-6;
+        tau = new_tau;
+        if converged {
+            break;
+        }
+    }
+
+    // Annual aberration (the Sun's geometric longitude is Earth's + 180°)
+    let sun_lon = normalize_degrees(e_lon + 180.0);
+    let eps = mean_obliquity(julian_centuries(jd));
+    let (lon, lat) = apply_aberration(lon, lat, sun_lon, eps);
+    Ok((lon, lat, dist))
+}
+
+/// The Sun's geocentric `(λ, β, R)` with aberration (−20.4898″/R, Meeus
+/// 25.10) but not nutation.
+fn sun_aberrated(jd: f64) -> (f64, f64, f64) {
+    let (e_lon, e_lat, r) = crate::vsop87::earth_heliocentric(jd);
+    let lon = normalize_degrees(e_lon + 180.0 - 20.4898 / (3600.0 * r));
+    (lon, -e_lat, r)
 }
 
 /// Compute the apparent ecliptic longitude of the Sun.
 ///
 /// Applies solar aberration (−20.4898″/R) and nutation in longitude to
 /// the geometric position from VSOP87.
+#[must_use]
 pub fn apparent_sun(jd: f64) -> TypedPosition {
-    let mut lon = crate::sun::solar_longitude(jd);
-    let lat = crate::sun::solar_latitude(jd);
-    let dist = crate::sun::solar_distance_au(jd);
-
-    // Solar aberration: −20.4898″ / R (Meeus eq. 25.10)
-    lon -= 20.4898 / (3600.0 * dist);
-
+    // Geometric position + solar aberration (−20.4898″/R, Meeus eq. 25.10)
+    let (lon, lat, dist) = sun_aberrated(jd);
     // Nutation in longitude
-    lon = normalize_degrees(lon + nutation_longitude(jd));
+    let lon = normalize_degrees(lon + nutation_longitude(jd));
 
     TypedPosition {
         position: PlanetaryPosition::new(
@@ -118,7 +144,7 @@ pub fn apparent_sun(jd: f64) -> TypedPosition {
             lon,
             lat,
             dist,
-            crate::calendar::jd_to_unix(jd),
+            crate::delta_t::tt_to_unix(jd),
         ),
         position_type: PositionType::Apparent,
     }
@@ -126,19 +152,16 @@ pub fn apparent_sun(jd: f64) -> TypedPosition {
 
 /// Compute the apparent ecliptic position of the Moon.
 ///
-/// Applies aberration (~0.2") and nutation (~9") corrections.
+/// Applies nutation in longitude (~9″). Annual aberration is *not* applied:
+/// the Moon shares the Earth's orbital motion, so its net aberration is only
+/// ~0.7″, and the Meeus/ELP mean longitude already absorbs it (Meeus Ch. 47:
+/// apparent λ = λ + Δψ). Applying the solar ~20.5″ term here, as releases
+/// before 1.0.1 did, was wrong.
+#[must_use]
 pub fn apparent_moon(jd: f64) -> TypedPosition {
-    let mut lon = crate::moon::lunar_longitude(jd);
-    let mut lat = crate::moon::lunar_latitude(jd);
+    let lon = crate::moon::lunar_longitude(jd);
+    let lat = crate::moon::lunar_latitude(jd);
     let dist = crate::moon::lunar_distance_au(jd);
-
-    // Aberration (small but non-negligible for precision work)
-    let t = julian_centuries(jd);
-    let sun_lon = crate::sun::solar_longitude(jd);
-    let eps = mean_obliquity(t);
-    let (ab_lon, ab_lat) = apply_aberration(lon, lat, sun_lon, eps);
-    lon = ab_lon;
-    lat = ab_lat;
 
     // Apply nutation to lunar longitude
     let apparent_lon = normalize_degrees(lon + nutation_longitude(jd));
@@ -149,10 +172,48 @@ pub fn apparent_moon(jd: f64) -> TypedPosition {
             apparent_lon,
             lat,
             dist,
-            crate::calendar::jd_to_unix(jd),
+            crate::delta_t::tt_to_unix(jd),
         ),
         position_type: PositionType::Apparent,
     }
+}
+
+/// Apparent ecliptic longitude and latitude (degrees) of any body — Sun,
+/// Moon or planet — on the true ecliptic and equinox of date.
+///
+/// Event searches (equinoxes, ingresses, conjunctions, phases, …) are timed
+/// on apparent positions, as published ephemerides are.
+pub(crate) fn apparent_lon_lat(planet: Planet, jd: f64) -> Result<(f64, f64)> {
+    let (lon, lat) = aberrated_lon_lat(planet, jd)?;
+    Ok((normalize_degrees(lon + nutation_longitude(jd)), lat))
+}
+
+/// Apparent `(λ, β)` referred to the *mean* equinox of date: light-time and
+/// aberration applied, nutation not. Nutation in longitude shifts every body
+/// equally, so differences between bodies (elongations, conjunctions,
+/// phases) are identical to the fully apparent ones — and skipping it saves
+/// two 77-term series per evaluation in those searches.
+pub(crate) fn aberrated_lon_lat(planet: Planet, jd: f64) -> Result<(f64, f64)> {
+    Ok(match planet {
+        Planet::Sun => {
+            let (lon, lat, _) = sun_aberrated(jd);
+            (lon, lat)
+        }
+        // The Moon's ~0.7″ net aberration is already in the Meeus series.
+        Planet::Moon => (
+            crate::moon::lunar_longitude(jd),
+            crate::moon::lunar_latitude(jd),
+        ),
+        _ => {
+            let (lon, lat, _) = planet_aberrated(planet, jd)?;
+            (lon, lat)
+        }
+    })
+}
+
+/// Apparent ecliptic longitude (degrees) of any body; see [`apparent_lon_lat`].
+pub(crate) fn apparent_longitude(planet: Planet, jd: f64) -> Result<f64> {
+    Ok(apparent_lon_lat(planet, jd)?.0)
 }
 
 /// Compute the geometric (uncorrected) position of a planet.
@@ -238,5 +299,31 @@ mod tests {
         let json = serde_json::to_string(&pt).unwrap();
         let restored: PositionType = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, pt);
+    }
+
+    #[test]
+    fn timestamps_are_utc_not_tt() {
+        // J2000.0 is 12:00 TT = 11:58:56 UTC (ΔT ≈ 63.8 s), Unix 946_727_936.
+        for ts in [
+            apparent_sun(JD_J2000).position.timestamp,
+            apparent_moon(JD_J2000).position.timestamp,
+            apparent_position(Planet::Mars, JD_J2000)
+                .unwrap()
+                .position
+                .timestamp,
+            crate::planetary::compute_position(Planet::Venus, JD_J2000)
+                .unwrap()
+                .timestamp,
+        ] {
+            assert!((ts - 946_727_936).abs() <= 1, "timestamp {ts}");
+        }
+    }
+
+    #[test]
+    fn moon_gets_no_solar_aberration() {
+        // Apparent Moon = geometric + nutation only (Meeus Ex. 47.a:
+        // λ = 133.162655° + Δψ 0.004610° = 133.167265°).
+        let app = apparent_moon(2_448_724.5).position.longitude_deg;
+        assert!((app - 133.167_265).abs() < 2e-5, "{app}");
     }
 }

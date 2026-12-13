@@ -32,6 +32,7 @@ const ABERRATION_CONSTANT: f64 = 20.495_52;
 /// let lt = light_time(1.0);
 /// assert!((lt - 0.005_776).abs() < 0.001, "got {lt}");
 /// ```
+#[must_use]
 pub fn light_time(distance_au: f64) -> f64 {
     distance_au / C_AU_DAY
 }
@@ -51,11 +52,11 @@ where
     F: Fn(f64) -> (f64, f64, f64),
     G: Fn(f64) -> (f64, f64, f64),
 {
-    let (e_lon, _e_lat, e_r) = earth_at_jd(jd);
+    let (e_lon, e_lat, e_r) = earth_at_jd(jd);
 
     // Initial position (no correction)
     let (mut p_lon, mut p_lat, mut p_r) = planet_at_jd(jd);
-    let mut dist = geocentric_distance(p_lon, p_lat, p_r, e_lon, e_r);
+    let mut dist = geocentric_vector(p_lon, p_lat, p_r, e_lon, e_lat, e_r).3;
     let mut tau = light_time(dist);
 
     // Iterate: recompute planet position at jd - tau
@@ -64,36 +65,38 @@ where
         p_lon = lon;
         p_lat = lat;
         p_r = r;
-        dist = geocentric_distance(p_lon, p_lat, p_r, e_lon, e_r);
+        dist = geocentric_vector(p_lon, p_lat, p_r, e_lon, e_lat, e_r).3;
         tau = light_time(dist);
     }
 
     // Geocentric ecliptic coordinates
-    let p_lon_r = deg_to_rad(p_lon);
-    let p_lat_r = deg_to_rad(p_lat);
-    let e_lon_r = deg_to_rad(e_lon);
-
-    let x = p_r * p_lat_r.cos() * p_lon_r.cos() - e_r * e_lon_r.cos();
-    let y = p_r * p_lat_r.cos() * p_lon_r.sin() - e_r * e_lon_r.sin();
-    let z = p_r * p_lat_r.sin();
-
+    let (x, y, z, dist) = geocentric_vector(p_lon, p_lat, p_r, e_lon, e_lat, e_r);
     let geo_lon = normalize_degrees(rad_to_deg(y.atan2(x)));
     let geo_lat = rad_to_deg(z.atan2((x * x + y * y).sqrt()));
 
     (geo_lon, geo_lat, dist, tau)
 }
 
-/// Geocentric distance from heliocentric coordinates.
-fn geocentric_distance(p_lon: f64, p_lat: f64, p_r: f64, e_lon: f64, e_r: f64) -> f64 {
-    let p_lon_r = deg_to_rad(p_lon);
-    let p_lat_r = deg_to_rad(p_lat);
-    let e_lon_r = deg_to_rad(e_lon);
+/// Geocentric rectangular vector `(x, y, z, |r|)` from heliocentric planet
+/// and Earth coordinates (both spherical, degrees/AU). Earth's latitude is
+/// small (≲1″) but not zero, and dropping it costs up to ~3″ in a nearby
+/// planet's latitude.
+fn geocentric_vector(
+    p_lon: f64,
+    p_lat: f64,
+    p_r: f64,
+    e_lon: f64,
+    e_lat: f64,
+    e_r: f64,
+) -> (f64, f64, f64, f64) {
+    let (p_lon_r, p_lat_r) = (deg_to_rad(p_lon), deg_to_rad(p_lat));
+    let (e_lon_r, e_lat_r) = (deg_to_rad(e_lon), deg_to_rad(e_lat));
 
-    let x = p_r * p_lat_r.cos() * p_lon_r.cos() - e_r * e_lon_r.cos();
-    let y = p_r * p_lat_r.cos() * p_lon_r.sin() - e_r * e_lon_r.sin();
-    let z = p_r * p_lat_r.sin();
+    let x = p_r * p_lat_r.cos() * p_lon_r.cos() - e_r * e_lat_r.cos() * e_lon_r.cos();
+    let y = p_r * p_lat_r.cos() * p_lon_r.sin() - e_r * e_lat_r.cos() * e_lon_r.sin();
+    let z = p_r * p_lat_r.sin() - e_r * e_lat_r.sin();
 
-    (x * x + y * y + z * z).sqrt()
+    (x, y, z, (x * x + y * y + z * z).sqrt())
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +123,7 @@ fn geocentric_distance(p_lon: f64, p_lat: f64, p_r: f64, e_lon: f64, e_r: f64) -
 /// assert!(dlon.abs() < 0.01, "dlon = {dlon}");
 /// assert!(dlat.abs() < 0.01, "dlat = {dlat}");
 /// ```
+#[must_use]
 pub fn annual_aberration(sun_lon: f64, obj_lon: f64, obj_lat: f64, obliquity: f64) -> (f64, f64) {
     let sun_r = deg_to_rad(sun_lon);
     let lon_r = deg_to_rad(obj_lon);
@@ -154,6 +158,7 @@ pub fn annual_aberration(sun_lon: f64, obj_lon: f64, obj_lat: f64, obliquity: f6
 /// `obliquity` is the obliquity of the ecliptic.
 ///
 /// Returns `(apparent_lon, apparent_lat)` in degrees.
+#[must_use]
 pub fn apply_aberration(geo_lon: f64, geo_lat: f64, sun_lon: f64, obliquity: f64) -> (f64, f64) {
     let (dlon, dlat) = annual_aberration(sun_lon, geo_lon, geo_lat, obliquity);
     (normalize_degrees(geo_lon + dlon), geo_lat + dlat)

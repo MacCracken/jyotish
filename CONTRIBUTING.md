@@ -11,7 +11,9 @@ cargo test --all-features
 ## Guidelines
 
 - All astronomical functions must validate inputs (JD ranges, coordinate bounds) and return `Result` for fallible operations.
-- Use `crate::constants` for astronomical constants — never define them locally.
+- Reuse existing astronomical constants (`calendar::J2000_0`, `calendar::DAYS_PER_JULIAN_CENTURY`, …) rather than repeating literals; where a module needs its own, cite the source and keep the value consistent with the rest of the crate.
+- Generated data (`src/vsop87/*.rs`) is produced by `scripts/gen-vsop87.py` — regenerate, never hand-edit.
+- Validate against independent references: every accuracy claim needs a test (see `tests/accuracy.rs` for the JPL Horizons/DE441 regression set).
 - Periodic term tables (nutation, lunar, planetary) must cite their source (e.g., Meeus table number, IAU reference).
 - Use Kahan compensated summation (`crate::num`) for all multi-term series evaluations.
 - Angles must be normalized to their expected range before return (0..360 for longitude, -90..90 for latitude).

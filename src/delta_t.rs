@@ -34,9 +34,17 @@
 /// let dt = delta_t(1000.0);
 /// assert!((dt - 1574.0).abs() < 50.0, "got {dt}");
 /// ```
+#[must_use]
 pub fn delta_t(year: f64) -> f64 {
     // Espenak & Meeus (2006), "Five Millennium Canon of Solar Eclipses"
     // NASA/TP-2006-214141. Horner form: c0 + t*(c1 + t*(c2 + ...))
+    if !(-500.0..2150.0).contains(&year) {
+        // Hot path (every position's timestamp): debug, not warn.
+        tracing::debug!(
+            year,
+            "ΔT extrapolated outside −500…2150 (uncertainty grows ~quadratically)"
+        );
+    }
     if year < -500.0 {
         let u = (year - 1820.0) / 100.0;
         -20.0 + 32.0 * u * u
@@ -109,6 +117,8 @@ pub fn delta_t(year: f64) -> f64 {
 /// let dt = delta_t_jd(2_451_545.0); // J2000.0 = 2000-01-01
 /// assert!((dt - 63.8).abs() < 1.0, "got {dt}");
 /// ```
+#[must_use]
+#[inline]
 pub fn delta_t_jd(jd: f64) -> f64 {
     let year = jd_to_decimal_year(jd);
     delta_t(year)
@@ -119,6 +129,8 @@ pub fn delta_t_jd(jd: f64) -> f64 {
 /// Returns TT = UT1 + ΔT. Note: roundtrip conversion (UT1→TT→UT1) has
 /// sub-microsecond error due to the polynomial fit evaluating at slightly
 /// different JD values.
+#[must_use]
+#[inline]
 pub fn ut1_to_tt(jd_ut1: f64) -> f64 {
     jd_ut1 + delta_t_jd(jd_ut1) / 86_400.0
 }
@@ -126,8 +138,21 @@ pub fn ut1_to_tt(jd_ut1: f64) -> f64 {
 /// Convert a TT Julian Date to UT1 using Delta T.
 ///
 /// Returns UT1 = TT − ΔT. See [`ut1_to_tt`] for roundtrip accuracy note.
+#[must_use]
+#[inline]
 pub fn tt_to_ut1(jd_tt: f64) -> f64 {
     jd_tt - delta_t_jd(jd_tt) / 86_400.0
+}
+
+/// Unix timestamp of the instant given as a TT Julian Date.
+///
+/// Positions are computed from TT, but [`crate::planet::PlanetaryPosition`]
+/// records civil (UTC ≈ UT1) Unix time, so the ΔT offset (~69 s today)
+/// must be removed first.
+#[must_use]
+#[inline]
+pub(crate) fn tt_to_unix(jd_tt: f64) -> i64 {
+    crate::calendar::jd_to_unix(tt_to_ut1(jd_tt))
 }
 
 /// Convert a Julian Date to a decimal year (e.g., 2000.0 for J2000.0).

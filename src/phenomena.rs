@@ -7,10 +7,10 @@
 //! All functions accept Julian Dates in TT/TDB and search forward in time
 //! from the given epoch.
 
+use crate::apparent::aberrated_lon_lat;
 use crate::coords::normalize_degrees;
 use crate::error::{JyotishError, Result};
 use crate::planet::Planet;
-use crate::sun::solar_longitude;
 use crate::transit::daily_motion;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -25,7 +25,7 @@ const MAX_SEARCH_STEPS: usize = 500;
 /// Bisection convergence tolerance in Julian days (~0.1 seconds).
 const BISECT_TOL: f64 = 1e-6;
 
-/// Maximum bisection iterations.
+/// Maximum golden-section iterations for greatest-elongation refinement.
 const BISECT_ITERS: usize = 60;
 
 // ---------------------------------------------------------------------------
@@ -138,13 +138,16 @@ fn is_outer_planet(planet: Planet) -> bool {
     )
 }
 
-/// Get the ecliptic longitude of a planet at a given JD.
+/// Apparent ecliptic longitude of a body at a given JD (TT), referred to
+/// the mean equinox: every quantity here is a difference from the Sun, in
+/// which nutation cancels.
 fn longitude_at(planet: Planet, jd: f64) -> Result<f64> {
-    match planet {
-        Planet::Sun => Ok(solar_longitude(jd)),
-        Planet::Moon => Ok(crate::moon::lunar_longitude(jd)),
-        _ => Ok(crate::planetary::compute_position(planet, jd)?.longitude_deg),
-    }
+    Ok(aberrated_lon_lat(planet, jd)?.0)
+}
+
+/// Sun's apparent ecliptic longitude (mean equinox; see [`longitude_at`]).
+fn solar_longitude(jd: f64) -> f64 {
+    aberrated_lon_lat(Planet::Sun, jd).map_or(f64::NAN, |(lon, _)| lon)
 }
 
 // ---------------------------------------------------------------------------
@@ -153,9 +156,13 @@ fn longitude_at(planet: Planet, jd: f64) -> Result<f64> {
 
 /// Compute the signed elongation of a planet from the Sun in degrees.
 ///
-/// Returns a value in the range (-180, 180]. Positive values indicate eastern
-/// elongation (planet east of the Sun — visible in the evening), negative
-/// values indicate western elongation (visible in the morning).
+/// The magnitude is the true angular separation from the Sun,
+/// `cos ψ = sin β sin β☉ + cos β cos β☉ cos(λ − λ☉)`, using apparent
+/// positions; the sign is that of `λ − λ☉`. Returns a value in [−180, 180].
+/// Positive values indicate eastern elongation (planet east of the Sun —
+/// visible in the evening), negative values western (morning). Releases
+/// before 1.0.1 returned only the longitude difference, which ignores the
+/// planet's latitude and shifts greatest elongations by hours.
 ///
 /// # Errors
 ///
@@ -177,16 +184,15 @@ pub fn elongation_from_sun(planet: Planet, jd: f64) -> Result<f64> {
         ));
     }
 
-    let sun_lon = solar_longitude(jd);
-    let planet_lon = longitude_at(planet, jd)?;
+    let (sun_lon, sun_lat) = aberrated_lon_lat(Planet::Sun, jd)?;
+    let (lon, lat) = aberrated_lon_lat(planet, jd)?;
 
-    // Signed difference: planet_lon - sun_lon, normalized to (-180, 180]
-    let mut diff = normalize_degrees(planet_lon - sun_lon);
-    if diff > 180.0 {
-        diff -= 360.0;
-    }
+    let (b, b0) = (lat.to_radians(), sun_lat.to_radians());
+    let dlon = normalize_degrees(lon - sun_lon);
+    let cos_psi = b.sin() * b0.sin() + b.cos() * b0.cos() * dlon.to_radians().cos();
+    let psi = cos_psi.clamp(-1.0, 1.0).acos().to_degrees();
 
-    Ok(diff)
+    Ok(if dlon > 180.0 { -psi } else { psi })
 }
 
 // ---------------------------------------------------------------------------
@@ -217,6 +223,7 @@ pub fn elongation_from_sun(planet: Planet, jd: f64) -> Result<f64> {
 /// assert!(evt.elongation.abs() >= 17.0 && evt.elongation.abs() <= 28.5,
 ///     "Mercury elongation {} out of expected range", evt.elongation);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?planet, jd))]
 pub fn next_greatest_elongation(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
     if !is_inner_planet(planet) {
         return Err(JyotishError::InvalidParameter(format!(
@@ -226,8 +233,11 @@ pub fn next_greatest_elongation(planet: Planet, jd: f64) -> Result<PhenomenonEve
 
     let step = 1.0; // 1-day steps for inner planets
 
-    let mut prev_abs = elongation_from_sun(planet, jd)?.abs();
-    let mut curr_jd = jd + step;
+    // Start one step *before* `jd` so a peak just after `jd` has a left
+    // neighbour (it used to be skipped, jumping to the next elongation);
+    // peaks that refine to ≤ `jd` are passed over.
+    let mut prev_abs = elongation_from_sun(planet, jd - step)?.abs();
+    let mut curr_jd = jd;
     let mut curr_abs = elongation_from_sun(planet, curr_jd)?.abs();
 
     // Walk forward looking for a peak: prev_abs < curr_abs > next_abs
@@ -241,6 +251,12 @@ pub fn next_greatest_elongation(planet: Planet, jd: f64) -> Result<PhenomenonEve
             let peak_jd = golden_section_max(curr_jd - step, curr_jd + step, |t| {
                 elongation_from_sun(planet, t).map(|e| e.abs())
             })?;
+            if peak_jd <= jd {
+                prev_abs = curr_abs;
+                curr_abs = next_abs;
+                curr_jd = next_jd;
+                continue;
+            }
 
             let elong = elongation_from_sun(planet, peak_jd)?;
             let phenomenon = if elong > 0.0 {
@@ -274,23 +290,27 @@ fn golden_section_max(mut a: f64, mut b: f64, f: impl Fn(f64) -> Result<f64>) ->
     let gr = 0.618_033_988_749_895; // (sqrt(5) - 1) / 2
     let mut c = b - gr * (b - a);
     let mut d = a + gr * (b - a);
+    // One new evaluation per iteration: the surviving interior point's value
+    // is carried over (the old loop recomputed both, doubling the cost).
+    let mut fc = f(c)?;
+    let mut fd = f(d)?;
 
     for _ in 0..BISECT_ITERS {
         if (b - a).abs() < BISECT_TOL {
             break;
         }
-
-        let fc = f(c)?;
-        let fd = f(d)?;
-
         if fc < fd {
             a = c;
             c = d;
+            fc = fd;
             d = a + gr * (b - a);
+            fd = f(d)?;
         } else {
             b = d;
             d = c;
+            fd = fc;
             c = b - gr * (b - a);
+            fc = f(c)?;
         }
     }
 
@@ -321,6 +341,7 @@ fn golden_section_max(mut a: f64, mut b: f64, f: impl Fn(f64) -> Result<f64>) ->
 /// assert!(evt.jd > 2_451_545.0);
 /// assert!(evt.elongation.abs() <= 180.0);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?planet, jd))]
 pub fn next_station(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
     if matches!(planet, Planet::Sun | Planet::Moon) {
         return Err(JyotishError::InvalidParameter(
@@ -338,23 +359,14 @@ pub fn next_station(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
 
         // Sign change means daily motion crossed zero
         if motion_a.signum() != motion_b.signum() {
-            // Bisect to refine
-            let mut lo = jd_a;
-            let mut hi = jd_b;
-            for _ in 0..BISECT_ITERS {
-                let mid = (lo + hi) / 2.0;
-                let m = daily_motion(planet, mid)?;
-                if m.signum() == motion_a.signum() {
-                    lo = mid;
-                } else {
-                    hi = mid;
-                }
-                if (hi - lo) < BISECT_TOL {
-                    break;
-                }
-            }
-
-            let station_jd = (lo + hi) / 2.0;
+            let station_jd = crate::num::find_root(
+                |t| daily_motion(planet, t),
+                jd_a,
+                jd_b,
+                motion_a,
+                motion_b,
+                BISECT_TOL,
+            )?;
             let elong = elongation_from_sun(planet, station_jd)?;
 
             return Ok(PhenomenonEvent {
@@ -399,6 +411,7 @@ pub fn next_station(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
 /// assert!((evt.elongation.abs() - 180.0).abs() < 1.0,
 ///     "elongation at opposition: {}", evt.elongation);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?planet, jd))]
 pub fn next_opposition(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
     if !is_outer_planet(planet) {
         return Err(JyotishError::InvalidParameter(format!(
@@ -430,25 +443,14 @@ pub fn next_opposition(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
         // elongation near opposition will be close to 180, so |ea| and |eb|
         // should both be small (< 90) near a genuine opposition crossing.
         if ea.signum() != eb.signum() && ea.abs() < 90.0 && eb.abs() < 90.0 {
-            let mut lo = jd_a;
-            let mut hi = jd_b;
-            let mut val_lo = ea;
-
-            for _ in 0..BISECT_ITERS {
-                let mid = (lo + hi) / 2.0;
-                let vm = raw_elong(mid)? - 180.0;
-                if vm.signum() == val_lo.signum() {
-                    lo = mid;
-                    val_lo = vm;
-                } else {
-                    hi = mid;
-                }
-                if (hi - lo) < BISECT_TOL {
-                    break;
-                }
-            }
-
-            let opp_jd = (lo + hi) / 2.0;
+            let opp_jd = crate::num::find_root(
+                |t| Ok(raw_elong(t)? - 180.0),
+                jd_a,
+                jd_b,
+                ea,
+                eb,
+                BISECT_TOL,
+            )?;
             let elong = elongation_from_sun(planet, opp_jd)?;
 
             return Ok(PhenomenonEvent {
@@ -492,6 +494,7 @@ pub fn next_opposition(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
 /// assert!(evt.elongation.abs() < 5.0,
 ///     "elongation at conjunction: {}", evt.elongation);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?planet, jd))]
 pub fn next_conjunction(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
     if matches!(planet, Planet::Sun | Planet::Moon) {
         return Err(JyotishError::InvalidParameter(
@@ -515,25 +518,15 @@ pub fn next_conjunction(planet: Planet, jd: f64) -> Result<PhenomenonEvent> {
         // Near conjunction (0°), both |ea| and |eb| are small (< 90).
         // Near opposition (180°), both are large (> 90).
         if ea.signum() != eb.signum() && ea.abs() < 90.0 && eb.abs() < 90.0 {
-            let mut lo = jd_a;
-            let mut hi = jd_b;
-            let mut val_lo = ea;
-
-            for _ in 0..BISECT_ITERS {
-                let mid = (lo + hi) / 2.0;
-                let vm = elongation_from_sun(planet, mid)?;
-                if vm.signum() == val_lo.signum() {
-                    lo = mid;
-                    val_lo = vm;
-                } else {
-                    hi = mid;
-                }
-                if (hi - lo) < BISECT_TOL {
-                    break;
-                }
-            }
-
-            let conj_jd = (lo + hi) / 2.0;
+            // Conjunction is equality of longitude; solve on the (smooth)
+            // longitude difference rather than the true elongation, which
+            // jumps from +|Δβ| to −|Δβ| at the crossing.
+            let dlon = |t: f64| -> Result<f64> {
+                let d = normalize_degrees(longitude_at(planet, t)? - solar_longitude(t));
+                Ok(if d > 180.0 { d - 360.0 } else { d })
+            };
+            let conj_jd =
+                crate::num::find_root(dlon, jd_a, jd_b, dlon(jd_a)?, dlon(jd_b)?, BISECT_TOL)?;
             let elong = elongation_from_sun(planet, conj_jd)?;
 
             return Ok(PhenomenonEvent {
@@ -798,5 +791,42 @@ mod tests {
         assert_eq!(restored.planet, Planet::Jupiter);
         assert_eq!(restored.phenomenon, Phenomenon::Opposition);
         assert!((restored.jd - 2_451_800.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn greatest_elongation_just_after_start_is_found() {
+        // Mercury's greatest eastern elongation 2024-03-24 ~22:00 UT
+        // (JD ≈ 2460394.42). Starting 0.4 d before it used to skip to May.
+        let peak = next_greatest_elongation(Planet::Mercury, 2_460_380.0).unwrap();
+        for lead in [0.4, 0.1, 2.0] {
+            let evt = next_greatest_elongation(Planet::Mercury, peak.jd - lead).unwrap();
+            assert!(
+                (evt.jd - peak.jd).abs() < 1e-3,
+                "lead {lead}: {} vs {}",
+                evt.jd,
+                peak.jd
+            );
+        }
+        assert!((peak.jd - 2_460_394.42).abs() < 0.25, "{}", peak.jd);
+        assert_eq!(peak.phenomenon, Phenomenon::GreatestElongationEast);
+        // Starting just after the peak finds the next one.
+        let next = next_greatest_elongation(Planet::Mercury, peak.jd + 0.01).unwrap();
+        assert!(next.jd > peak.jd + 30.0);
+    }
+
+    #[test]
+    fn venus_greatest_elongation_2023_uses_true_elongation() {
+        // Venus greatest eastern elongation 2023-06-04 ~11 UT, 45.4°. The
+        // longitude-only "elongation" peaked ~5 h later at 45.34°.
+        let evt = next_greatest_elongation(Planet::Venus, 2_460_090.5).unwrap();
+        assert!((evt.elongation - 45.40).abs() < 0.02, "{}", evt.elongation);
+        assert!((evt.jd - 2_460_100.0).abs() < 0.3, "{}", evt.jd);
+    }
+
+    #[test]
+    fn mars_opposition_2020() {
+        // Mars opposition 2020-10-13 23:20 UT (JD 2459136.47).
+        let evt = next_opposition(Planet::Mars, 2_459_100.5).unwrap();
+        assert!((evt.jd - 2_459_136.473).abs() < 0.02, "{}", evt.jd);
     }
 }

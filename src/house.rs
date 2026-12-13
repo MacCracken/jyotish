@@ -57,19 +57,29 @@ pub struct HouseCusps {
 /// `lat_deg` is the observer's geographic latitude in degrees (positive north).
 /// `obliquity_deg` is the obliquity of the ecliptic in degrees.
 ///
+/// The ascendant is the ecliptic point rising on the *eastern* horizon:
+/// `λ = atan2(cos θ, −(sin θ cos ε + tan φ sin ε))` with θ the local
+/// sidereal time (RAMC). Releases before 1.0.1 had the signs swapped and
+/// returned the descendant (180° off) for every house system.
+///
 /// # Examples
 ///
 /// ```
 /// # use jyotish::house::ascendant;
-/// let asc = ascendant(0.0, 51.5, 23.44);
-/// assert!((0.0..360.0).contains(&asc));
+/// // London (51°32′ N) at sidereal time 0h: Raphael's tables give
+/// // Cancer 26°36′ = 116.6°.
+/// let asc = ascendant(0.0, 51.533, 23.44);
+/// assert!((asc - 116.6).abs() < 0.1, "ASC = {asc}");
 /// ```
+#[must_use]
 pub fn ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64) -> f64 {
     let lst = deg_to_rad(lst_deg);
     let lat = deg_to_rad(lat_deg);
     let eps = deg_to_rad(obliquity_deg);
 
-    let asc = (-lst.cos()).atan2(lst.sin() * eps.cos() + lat.tan() * eps.sin());
+    let asc = lst
+        .cos()
+        .atan2(-(lst.sin() * eps.cos() + lat.tan() * eps.sin()));
 
     normalize_degrees(rad_to_deg(asc))
 }
@@ -86,20 +96,12 @@ pub fn ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64) -> f64 {
 /// let mc = midheaven(0.0, 23.44);
 /// assert!((0.0..360.0).contains(&mc));
 /// ```
+#[must_use]
 pub fn midheaven(lst_deg: f64, obliquity_deg: f64) -> f64 {
     let lst = deg_to_rad(lst_deg);
     let eps = deg_to_rad(obliquity_deg);
-
-    let mc = lst.tan().atan2(eps.cos());
-
-    // Ensure MC is in the correct quadrant (should be near LST)
-    let mut mc_deg = normalize_degrees(rad_to_deg(mc));
-    // MC should be in the same half of the sky as LST
-    let lst_norm = normalize_degrees(lst_deg);
-    if (mc_deg - lst_norm).abs() > 90.0 && (mc_deg - lst_norm).abs() < 270.0 {
-        mc_deg = normalize_degrees(mc_deg + 180.0);
-    }
-    mc_deg
+    // λ = atan2(sin θ, cos θ cos ε) lands in the same quadrant as θ directly.
+    normalize_degrees(rad_to_deg(lst.sin().atan2(lst.cos() * eps.cos())))
 }
 
 // ---------------------------------------------------------------------------
@@ -126,6 +128,7 @@ pub fn midheaven(lst_deg: f64, obliquity_deg: f64) -> f64 {
 /// let houses = compute_houses(HouseSystem::Equal, 0.0, 51.5, 23.44).unwrap();
 /// assert_eq!(houses.cusps.len(), 12);
 /// ```
+#[tracing::instrument(level = "debug", skip_all, fields(?system, lst_deg, lat_deg))]
 pub fn compute_houses(
     system: HouseSystem,
     lst_deg: f64,
@@ -197,85 +200,94 @@ fn porphyry_houses(asc: f64, mc: f64) -> [f64; 12] {
     cusps
 }
 
-/// Placidus houses: time-based semi-arc division.
+/// Placidus houses: trisection of each point's own semi-arc.
 ///
-/// Uses iterative computation for intermediate cusps.
+/// Cusps 11 and 12 are the ecliptic points whose right ascension exceeds the
+/// RAMC by ⅓ and ⅔ of their own diurnal semi-arc; cusps 3 and 2 lie ⅓ and
+/// ⅔ of their nocturnal semi-arc before the IC. Opposite cusps differ by
+/// 180°. Each cusp is found by fixed-point iteration on right ascension.
 fn placidus_houses(
     asc: f64,
     mc: f64,
-    _lst_deg: f64,
+    lst_deg: f64,
     lat_deg: f64,
     obliquity_deg: f64,
 ) -> Result<[f64; 12]> {
+    // Undefined once some ecliptic points never rise or set: |φ| ≥ 90° − ε.
+    if lat_deg.abs() >= 90.0 - obliquity_deg.abs() {
+        return Err(JyotishError::InvalidParameter(format!(
+            "Placidus houses undefined at latitude {lat_deg}° (|φ| must be < {:.2}°)",
+            90.0 - obliquity_deg.abs()
+        )));
+    }
+
+    let ramc = deg_to_rad(lst_deg);
     let lat = deg_to_rad(lat_deg);
     let eps = deg_to_rad(obliquity_deg);
 
-    // Placidus fails near the poles where circumpolar objects never rise/set
-    if lat_deg.abs() > 66.0 {
-        return Err(JyotishError::InvalidParameter(
-            "Placidus houses undefined for latitudes above ±66°".into(),
-        ));
-    }
-
-    let dsc = normalize_degrees(asc + 180.0);
-    let ic = normalize_degrees(mc + 180.0);
-
     let mut cusps = [0.0; 12];
     cusps[0] = asc;
-    cusps[3] = ic;
-    cusps[6] = dsc;
+    cusps[3] = normalize_degrees(mc + 180.0);
+    cusps[6] = normalize_degrees(asc + 180.0);
     cusps[9] = mc;
 
-    // Compute intermediate cusps by iterating on the Placidus formula.
-    // Cusp N divides the semi-arc in the ratio N/3.
-    for (house_idx, fraction) in [(1, 1.0 / 3.0), (2, 2.0 / 3.0)] {
-        cusps[house_idx] = placidus_cusp(mc, fraction, lat, eps, false);
-        cusps[house_idx + 6] = normalize_degrees(cusps[house_idx] + 180.0);
-    }
-    for (house_idx, fraction) in [(4, 1.0 / 3.0), (5, 2.0 / 3.0)] {
-        cusps[house_idx] = placidus_cusp(mc, fraction, lat, eps, true);
-        cusps[house_idx + 6] = normalize_degrees(cusps[house_idx] + 180.0);
+    for (idx, fraction, above) in [
+        (10, 1.0 / 3.0, true), // 11th
+        (11, 2.0 / 3.0, true), // 12th
+        (1, 2.0 / 3.0, false), // 2nd
+        (2, 1.0 / 3.0, false), // 3rd
+    ] {
+        let cusp = placidus_cusp(ramc, fraction, above, lat, eps).ok_or_else(|| {
+            tracing::error!(
+                cusp = idx + 1,
+                lst_deg,
+                lat_deg,
+                "Placidus iteration did not converge"
+            );
+            JyotishError::MathError(format!(
+                "Placidus cusp {} did not converge (latitude {lat_deg}°)",
+                idx + 1
+            ))
+        })?;
+        cusps[idx] = cusp;
+        cusps[(idx + 6) % 12] = normalize_degrees(cusp + 180.0);
     }
 
     Ok(cusps)
 }
 
-/// Compute a single Placidus cusp by iteration.
-fn placidus_cusp(mc: f64, fraction: f64, lat: f64, eps: f64, below_horizon: bool) -> f64 {
-    let mc_rad = deg_to_rad(mc);
-    let mut cusp = if below_horizon {
-        mc_rad + PI * fraction
-    } else {
-        mc_rad + PI + PI * fraction
+/// One Placidus cusp (ecliptic longitude, degrees) by iterating
+/// `RA = RAMC + f·DSA` (above the horizon) or `RA = RAMC + 180° − f·NSA`
+/// (below), where the semi-arcs belong to the cusp point itself.
+fn placidus_cusp(ramc: f64, fraction: f64, above: bool, lat: f64, eps: f64) -> Option<f64> {
+    let (sin_eps, cos_eps) = eps.sin_cos();
+    let lon_from_ra = |ra: f64| ra.sin().atan2(ra.cos() * cos_eps);
+    let target = |ra: f64| {
+        let dec = (sin_eps * lon_from_ra(ra).sin()).asin();
+        // |tan φ tan δ| < 1 is guaranteed by the latitude check; the clamp
+        // only guards rounding at the boundary.
+        let dsa = PI / 2.0 + (lat.tan() * dec.tan()).clamp(-1.0, 1.0).asin();
+        if above {
+            ramc + fraction * dsa
+        } else {
+            ramc + PI - fraction * (PI - dsa)
+        }
     };
 
-    // Iterate to convergence
-    for _ in 0..50 {
-        let dec = (eps.sin() * cusp.sin()).asin();
-        let ad_arg = lat.tan() * dec.tan();
-        // Guard: if |ad_arg| >= 1 the body is circumpolar at this declination;
-        // clamp to avoid NaN from asin.
-        let ad = ad_arg.clamp(-0.999_999, 0.999_999).asin();
-        let sa = PI / 2.0 + ad;
-        let dsa = if below_horizon { PI - sa } else { sa };
-
-        let new_cusp = mc_rad + (cusp - mc_rad).rem_euclid(2.0 * PI);
-        let ra_fraction = fraction * dsa;
-        let target_ra = if below_horizon {
-            mc_rad + PI + ra_fraction
-        } else {
-            mc_rad + PI + sa + ra_fraction
-        };
-
-        let diff = target_ra - new_cusp;
-        if diff.abs() < 1e-10 {
-            break;
+    // Start from the equal-semi-arc guess (DSA = NSA = 90°).
+    let mut ra = if above {
+        ramc + fraction * PI / 2.0
+    } else {
+        ramc + PI - fraction * PI / 2.0
+    };
+    for _ in 0..200 {
+        let next = target(ra);
+        if (next - ra).abs() < 1e-12 {
+            return Some(normalize_degrees(rad_to_deg(lon_from_ra(next))));
         }
-        cusp += diff * 0.5;
+        ra = next;
     }
-
-    // Convert RAMC to ecliptic longitude
-    normalize_degrees(rad_to_deg(cusp))
+    None
 }
 
 /// Arc between two ecliptic longitudes going counter-clockwise.
@@ -363,11 +375,93 @@ mod tests {
 
     #[test]
     fn placidus_fails_at_poles() {
+        // Undefined at |φ| ≥ 90° − ε = 66.56°.
         assert!(compute_houses(HouseSystem::Placidus, LST, 80.0, EPS).is_err());
-        assert!(compute_houses(HouseSystem::Placidus, LST, 66.1, EPS).is_err());
-        assert!(compute_houses(HouseSystem::Placidus, LST, -66.1, EPS).is_err());
-        // Just under the limit should succeed
-        assert!(compute_houses(HouseSystem::Placidus, LST, 65.9, EPS).is_ok());
+        assert!(compute_houses(HouseSystem::Placidus, LST, 66.6, EPS).is_err());
+        assert!(compute_houses(HouseSystem::Placidus, LST, -66.6, EPS).is_err());
+        // Just under the limit it must still converge, at every RAMC.
+        for ramc in (0..360).step_by(5) {
+            for lat in [66.5, -66.5, 66.1, -66.1] {
+                assert!(
+                    compute_houses(HouseSystem::Placidus, ramc as f64, lat, EPS).is_ok(),
+                    "RAMC {ramc} lat {lat}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn raphael_london_ramc_zero() {
+        // Raphael's Tables of Houses for London (51°32′ N), sidereal time
+        // 0h 0m 0s: 10 ♈0, 11 ♉9, 12 ♊22, Asc ♋26°36′, 2 ♌12, 3 ♍3.
+        // The tables print intermediate cusps to whole degrees; the semi-arc
+        // test below checks the definition exactly.
+        let h = compute_houses(HouseSystem::Placidus, 0.0, 51.533, 23.45).unwrap();
+        let expect = [
+            (0, 116.6, 0.1),
+            (9, 0.0, 0.01),
+            (10, 39.0, 0.7),
+            (11, 82.0, 0.7),
+            (1, 132.0, 0.7),
+            (2, 153.0, 0.7),
+        ];
+        for (i, lon, tol) in expect {
+            let d = crate::aspect::angular_separation(h.cusps[i], lon);
+            assert!(d < tol, "cusp {}: {} vs {lon}", i + 1, h.cusps[i]);
+        }
+    }
+
+    #[test]
+    fn ascendant_rises_in_the_east() {
+        // The ascendant's hour angle must be negative (east of the meridian)
+        // and its altitude zero, for every RAMC and latitude.
+        let eps = deg_to_rad(EPS);
+        for ramc in (0..360).step_by(15) {
+            for lat_deg in [-60.0, -33.9, 0.0, 20.0, 51.5, 60.0] {
+                let asc = deg_to_rad(ascendant(ramc as f64, lat_deg, EPS));
+                let ra = (asc.sin() * eps.cos()).atan2(asc.cos());
+                let dec = (eps.sin() * asc.sin()).asin();
+                let ha = normalize_degrees(ramc as f64 - rad_to_deg(ra));
+                let lat = deg_to_rad(lat_deg);
+                let alt =
+                    (lat.sin() * dec.sin() + lat.cos() * dec.cos() * deg_to_rad(ha).cos()).asin();
+                assert!(rad_to_deg(alt).abs() < 1e-9, "alt {ramc} {lat_deg}");
+                assert!(ha > 180.0, "ASC west of meridian: RAMC {ramc} φ {lat_deg}");
+            }
+        }
+    }
+
+    #[test]
+    fn placidus_cusps_trisect_semi_arcs() {
+        // Check the defining property directly on the output: for cusp 11/12
+        // the meridian distance RA − RAMC equals ⅓/⅔ of the point's DSA.
+        let eps = deg_to_rad(EPS);
+        for (ramc, lat_deg) in [(197.693, 51.5), (100.0, 40.0), (10.0, -33.9), (300.0, 20.0)] {
+            let h = compute_houses(HouseSystem::Placidus, ramc, lat_deg, EPS).unwrap();
+            let lat = deg_to_rad(lat_deg);
+            for (idx, f, above) in [
+                (10, 1.0 / 3.0, true),
+                (11, 2.0 / 3.0, true),
+                (2, 1.0 / 3.0, false),
+                (1, 2.0 / 3.0, false),
+            ] {
+                let lam = deg_to_rad(h.cusps[idx]);
+                let ra = rad_to_deg((lam.sin() * eps.cos()).atan2(lam.cos()));
+                let dec = (eps.sin() * lam.sin()).asin();
+                let dsa = 90.0 + rad_to_deg((lat.tan() * dec.tan()).asin());
+                let md = normalize_degrees(ra - ramc);
+                let want = if above {
+                    f * dsa
+                } else {
+                    180.0 - f * (180.0 - dsa)
+                };
+                assert!(
+                    (md - want).abs() < 1e-6,
+                    "cusp {} at RAMC {ramc}: {md} vs {want}",
+                    idx + 1
+                );
+            }
+        }
     }
 
     #[test]
