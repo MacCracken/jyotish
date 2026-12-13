@@ -227,9 +227,8 @@ pub fn correct_lunar_position(
     jd_tt: f64,
     observer: &Observer,
 ) -> crate::error::Result<TopocentricCorrection> {
-    let lon = crate::moon::lunar_longitude(jd_tt);
-    let lat = crate::moon::lunar_latitude(jd_tt);
-    let dist = crate::moon::lunar_distance_km(jd_tt);
+    // One pass of the lunar series for all three coordinates.
+    let (lon, lat, dist) = crate::elp2000::lunar_coordinates(jd_tt);
     let lst = crate::calendar::local_sidereal_time_tt(jd_tt, observer.longitude_deg);
     let eps = crate::nutation::true_obliquity(jd_tt);
 

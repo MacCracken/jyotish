@@ -96,11 +96,19 @@ fn bench_nutation(c: &mut Criterion) {
     c.bench_function("true_obliquity", |b| {
         b.iter(|| nutation::true_obliquity(black_box(JD)))
     });
+    c.bench_function("nutation_components_2006a", |b| {
+        b.iter(|| nutation::nutation_components_2006a(black_box(JD)))
+    });
 }
 
 fn bench_vsop87(c: &mut Criterion) {
     c.bench_function("vsop87_earth", |b| {
         b.iter(|| jyotish::vsop87::earth_heliocentric(black_box(JD)))
+    });
+    c.bench_function("top2013_saturn", |b| {
+        b.iter(|| {
+            jyotish::top2013::planet_heliocentric(black_box(Planet::Saturn), black_box(JD)).unwrap()
+        })
     });
     c.bench_function("vsop87_jupiter", |b| {
         b.iter(|| {
@@ -252,6 +260,12 @@ fn bench_star(c: &mut Criterion) {
     });
 }
 
+fn bench_frames(c: &mut Criterion) {
+    c.bench_function("icrs_to_mean_ecliptic_matrix", |b| {
+        b.iter(|| jyotish::frames::icrs_to_mean_ecliptic_matrix(black_box(JD)))
+    });
+}
+
 fn bench_astrology(c: &mut Criterion) {
     c.bench_function("sidereal_sign", |b| {
         b.iter(|| jyotish::zodiac::sidereal_sign(black_box(123.456), black_box(JD)))
@@ -293,5 +307,6 @@ criterion_group!(
     bench_star,
     bench_astrology,
     bench_transit,
+    bench_frames,
 );
 criterion_main!(benches);

@@ -9,7 +9,7 @@
 
 use crate::coords::deg_to_rad;
 use crate::error::{JyotishError, Result};
-use crate::moon::{lunar_distance_km, lunar_latitude, lunar_longitude};
+use crate::moon::lunar_distance_km;
 use crate::planet::Planet;
 use crate::planetary::compute_position;
 use crate::sun::{solar_distance_au, solar_latitude, solar_longitude};
@@ -217,7 +217,10 @@ pub fn elongation(planet: Planet, jd: f64) -> Result<f64> {
     let (sun_lon, sun_lat) = (solar_longitude(jd), solar_latitude(jd));
 
     let (body_lon, body_lat) = match planet {
-        Planet::Moon => (lunar_longitude(jd), lunar_latitude(jd)),
+        Planet::Moon => {
+            let (lon, lat, _) = crate::elp2000::lunar_coordinates(jd);
+            (lon, lat)
+        }
         _ => {
             let pos = compute_position(planet, jd)?;
             (pos.longitude_deg, pos.latitude_deg)
@@ -520,7 +523,7 @@ mod tests {
         // the true separation equals its latitude, not 0.
         let jd = 2_453_558.0;
         let e = elongation(Planet::Moon, jd).unwrap();
-        let lat = lunar_latitude(jd).abs();
+        let lat = crate::moon::lunar_latitude(jd).abs();
         assert!(e >= lat - 0.01, "ψ = {e}, |β| = {lat}");
     }
 

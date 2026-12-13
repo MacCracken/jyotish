@@ -49,10 +49,10 @@ fn standard_altitude(planet: Planet) -> f64 {
 fn equatorial_position(planet: Planet, jd: f64) -> Result<(f64, f64)> {
     let (lon, lat) = match planet {
         Planet::Sun => (crate::sun::solar_longitude(jd), 0.0),
-        Planet::Moon => (
-            crate::moon::lunar_longitude(jd),
-            crate::moon::lunar_latitude(jd),
-        ),
+        Planet::Moon => {
+            let (lon, lat, _) = crate::elp2000::lunar_coordinates(jd);
+            (lon, lat)
+        }
         _ => {
             let pos = crate::planetary::compute_position(planet, jd)?;
             (pos.longitude_deg, pos.latitude_deg)

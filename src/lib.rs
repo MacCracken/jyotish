@@ -13,6 +13,8 @@
 //! - **`orbital`** — high-fidelity orbital mechanics integration via
 //!   [falak](https://crates.io/crates/falak).
 //! - **`logging`** — tracing-subscriber initialization via `JYOTISH_LOG` env var.
+//! - **`jpl`** — JPL DE ephemerides (DE440/DE441) read from NAIF SPK kernels
+//!   (`.bsp`), for milliarcsecond apparent positions; no extra dependencies.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -47,11 +49,17 @@ pub mod planetary;
 /// Nutation and precession corrections.
 pub mod nutation;
 
-/// ELP2000-82 lunar theory — high-precision geocentric lunar coordinates.
+/// Reference-frame ties: ICRS, FK5, mean J2000.0, and the mean equator/ecliptic of date.
+pub mod frames;
+
+/// ELP/MPP02 lunar theory (Chapront & Francou 2003) — high-precision geocentric lunar coordinates.
 pub mod elp2000;
 
 /// VSOP87D planetary theory — heliocentric ecliptic coordinates (J2000.0).
 pub mod vsop87;
+
+/// TOP2013 theory of the outer planets — heliocentric coordinates of Jupiter–Pluto.
+pub mod top2013;
 
 /// Annual aberration and light-time correction.
 pub mod aberration;
@@ -105,6 +113,11 @@ pub mod orbital;
 #[cfg(feature = "logging")]
 /// Logging initialization for the jyotish crate.
 pub mod logging;
+
+#[cfg(feature = "jpl")]
+/// JPL DE ephemerides from NAIF SPK (`.bsp`) kernels — state vectors and
+/// apparent positions.
+pub mod jpl;
 
 // --- Core re-exports ---
 pub use apparent::{

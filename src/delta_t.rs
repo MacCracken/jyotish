@@ -17,18 +17,72 @@
 //! - **UT1**: Earth rotation angle. UT1 = TT − ΔT.
 //! - **UTC**: civil time. |UTC − UT1| < 0.9s by definition.
 
+mod observed;
+
+use observed::OBSERVED;
+
+/// Year at which the post-observation prediction joins the long-term
+/// Morrison & Stephenson parabola.
+const LONG_TERM_JOIN: f64 = 2150.0;
+
+/// Morrison & Stephenson (2004) long-term parabola, as used by Espenak &
+/// Meeus outside −500…2150.
+#[inline]
+fn long_term_parabola(year: f64) -> f64 {
+    let u = (year - 1820.0) / 100.0;
+    -20.0 + 32.0 * u * u
+}
+
+/// Linear interpolation in the observed table (`year` must be in range).
+fn observed_delta_t(year: f64) -> f64 {
+    let i = OBSERVED
+        .partition_point(|&(y, _)| y <= year)
+        .clamp(1, OBSERVED.len() - 1);
+    let (y0, d0) = OBSERVED[i - 1];
+    let (y1, d1) = OBSERVED[i];
+    d0 + (d1 - d0) * (year - y0) / (y1 - y0)
+}
+
+/// Prediction after the last observation: a cubic Hermite curve from the
+/// last observed value and its two-year trend to the long-term parabola's
+/// value and slope at 2150, so ΔT and its rate stay continuous.
+fn predicted_delta_t(year: f64) -> f64 {
+    let (y0, p0) = OBSERVED[OBSERVED.len() - 1];
+    let m0 = (p0 - observed_delta_t(y0 - 2.0)) / 2.0;
+    let y1 = LONG_TERM_JOIN;
+    let p1 = long_term_parabola(y1);
+    let m1 = 0.64 * (y1 - 1820.0) / 100.0; // d/dy of the parabola
+    let h = y1 - y0;
+    let s = (year - y0) / h;
+    let (s2, s3) = (s * s, s * s * s);
+    (2.0 * s3 - 3.0 * s2 + 1.0) * p0
+        + (s3 - 2.0 * s2 + s) * h * m0
+        + (-2.0 * s3 + 3.0 * s2) * p1
+        + (s3 - s2) * h * m1
+}
+
 /// Compute Delta T (TT − UT1) in seconds for a given decimal year.
 ///
-/// Uses Espenak & Meeus polynomial expressions for −500 to 2150 CE,
-/// with Morrison & Stephenson parabolic extrapolation outside that range.
+/// - **1955.0 → last observation** (currently 2026-10): the U.S. Naval
+///   Observatory's observed values (half-yearly to 1973, then monthly),
+///   linearly interpolated — accurate to a few milliseconds.
+/// - **After the last observation**: a cubic Hermite prediction joining the
+///   observed value and trend to the long-term parabola at 2150 (≈ 69.9 s in
+///   2030, ≈ 87 s in 2050). Any ΔT prediction is uncertain by seconds within
+///   decades.
+/// - **Before 1955**: Espenak & Meeus (2006) polynomials back to −500, and
+///   the Morrison & Stephenson parabola before that (and after 2150).
+///
+/// Releases before 1.1.0 used Espenak & Meeus's 2005–2050 extrapolation,
+/// which over-predicted 2024 by ~4.7 s.
 ///
 /// # Examples
 ///
 /// ```
 /// # use jyotish::delta_t::delta_t;
-/// // Delta T for year 2000.0 ≈ 63.8 seconds
-/// let dt = delta_t(2000.0);
-/// assert!((dt - 63.8).abs() < 1.0, "got {dt}");
+/// // Observed: 2000.0 → 63.83 s, 2024.5 → 69.19 s
+/// assert!((delta_t(2000.0) - 63.83).abs() < 0.01);
+/// assert!((delta_t(2024.5) - 69.19).abs() < 0.02);
 ///
 /// // Historical: year 1000 CE ≈ 1574 seconds
 /// let dt = delta_t(1000.0);
@@ -36,18 +90,25 @@
 /// ```
 #[must_use]
 pub fn delta_t(year: f64) -> f64 {
-    // Espenak & Meeus (2006), "Five Millennium Canon of Solar Eclipses"
-    // NASA/TP-2006-214141. Horner form: c0 + t*(c1 + t*(c2 + ...))
-    if !(-500.0..2150.0).contains(&year) {
+    let first = OBSERVED[0].0;
+    let last = OBSERVED[OBSERVED.len() - 1].0;
+    if (first..=last).contains(&year) {
+        return observed_delta_t(year);
+    }
+    if year > last && year < LONG_TERM_JOIN {
+        return predicted_delta_t(year);
+    }
+    if !(-500.0..LONG_TERM_JOIN).contains(&year) {
         // Hot path (every position's timestamp): debug, not warn.
         tracing::debug!(
             year,
             "ΔT extrapolated outside −500…2150 (uncertainty grows ~quadratically)"
         );
     }
+    // Espenak & Meeus (2006), "Five Millennium Canon of Solar Eclipses",
+    // NASA/TP-2006-214141. Horner form: c0 + t*(c1 + t*(c2 + ...))
     if year < -500.0 {
-        let u = (year - 1820.0) / 100.0;
-        -20.0 + 32.0 * u * u
+        long_term_parabola(year)
     } else if year < 500.0 {
         let u = year / 100.0;
         10583.6
@@ -84,25 +145,13 @@ pub fn delta_t(year: f64) -> f64 {
     } else if year < 1941.0 {
         let t = year - 1920.0;
         21.20 + t * (0.84493 + t * (-0.076100 + t * 0.0020936))
-    } else if year < 1961.0 {
+    } else if year < first {
+        // 1941–1955 (the observed table takes over from 1955.0)
         let t = year - 1950.0;
         29.07 + t * (0.407 + t * (-1.0 / 233.0 + t / 2547.0))
-    } else if year < 1986.0 {
-        let t = year - 1975.0;
-        45.45 + t * (1.067 + t * (-1.0 / 260.0 - t / 718.0))
-    } else if year < 2005.0 {
-        let t = year - 2000.0;
-        63.86
-            + t * (0.3345
-                + t * (-0.060374 + t * (0.0017275 + t * (0.000651814 + t * 0.00002373599))))
-    } else if year < 2050.0 {
-        let t = year - 2000.0;
-        62.92 + t * (0.32217 + t * 0.005589)
-    } else if year < 2150.0 {
-        -20.0 + 32.0 * ((year - 1820.0) / 100.0).powi(2) - 0.5628 * (2150.0 - year)
     } else {
-        let u = (year - 1820.0) / 100.0;
-        -20.0 + 32.0 * u * u
+        // year ≥ 2150 (or NaN)
+        long_term_parabola(year)
     }
 }
 
@@ -193,11 +242,39 @@ mod tests {
     }
 
     #[test]
-    fn delta_t_2024() {
-        let dt = delta_t(2024.0);
-        // Espenak polynomial gives ~74s for 2024 (actual observed ~69.4s)
-        // Polynomial extrapolation diverges slightly from observations
-        assert!((dt - 69.0).abs() < 6.0, "got {dt}");
+    fn delta_t_matches_usno_observations() {
+        // USNO deltat.data / historic_deltat.data values.
+        for (year, expected) in [
+            (1956.0, 31.349),
+            (1970.0, 40.182),
+            (1990.0, 56.86),
+            (2000.0, 63.83),
+            (2024.5, 69.19),
+        ] {
+            let dt = delta_t(year);
+            assert!((dt - expected).abs() < 0.02, "{year}: {dt} vs {expected}");
+        }
+        // Espenak–Meeus's 2005–2050 polynomial gave ~74 s for 2024.
+        assert!((delta_t(2024.0) - 69.175).abs() < 0.01);
+    }
+
+    #[test]
+    fn prediction_is_continuous_and_smooth() {
+        let (last, value) = OBSERVED[OBSERVED.len() - 1];
+        // Value continuous at the end of the observations…
+        assert!((delta_t(last + 1e-6) - value).abs() < 1e-4);
+        // …and the rate continuous (two-year trend, a fraction of a s/yr).
+        let rate_obs = (value - delta_t(last - 2.0)) / 2.0;
+        let rate_pred = (delta_t(last + 0.01) - value) / 0.01;
+        assert!(
+            (rate_obs - rate_pred).abs() < 0.05,
+            "{rate_obs} vs {rate_pred}"
+        );
+        // Joins the long-term parabola at 2150 in value.
+        assert!((delta_t(2149.999) - delta_t(2150.001)).abs() < 0.01);
+        // Plausible decades ahead (Espenak–Meeus: 93 s in 2050).
+        let dt_2050 = delta_t(2050.0);
+        assert!((80.0..95.0).contains(&dt_2050), "{dt_2050}");
     }
 
     #[test]
@@ -244,8 +321,7 @@ mod tests {
         // Espenak polynomials have small discontinuities at segment boundaries
         // (inherent in piecewise fitting). Verify they're not catastrophic.
         let boundaries = [
-            -500.0, 500.0, 1600.0, 1700.0, 1800.0, 1860.0, 1900.0, 1920.0, 1941.0, 1961.0, 1986.0,
-            2005.0, 2050.0, 2150.0,
+            -500.0, 500.0, 1600.0, 1700.0, 1800.0, 1860.0, 1900.0, 1920.0, 1941.0, 1955.0, 2150.0,
         ];
         for &b in &boundaries {
             let dt_before = delta_t(b - 0.001);

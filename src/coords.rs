@@ -47,15 +47,34 @@ pub fn normalize_radians(rad: f64) -> f64 {
     if r >= 2.0 * PI { 0.0 } else { r }
 }
 
-/// Mean obliquity of the ecliptic (Meeus eq. 22.2).
+/// Mean obliquity of the ecliptic, IAU 2006 (Hilton et al. 2006; IERS
+/// Conventions 2010 eq. 5.40):
 ///
-/// `t` is Julian centuries from J2000.0.
-/// Returns the obliquity in degrees.
+/// ```text
+/// ε_A = 84381.406″ − 46.836769″ t − 0.0001831″ t² + 0.00200340″ t³
+///       − 0.000000576″ t⁴ − 0.0000000434″ t⁵
+/// ```
+///
+/// `t` is Julian centuries (TT) from J2000.0. Returns degrees. This is the
+/// obliquity consistent with the crate's IAU 2006 precession; releases
+/// before 1.1.0 used the IAU 1980 expression (Meeus eq. 22.2), 0.042″
+/// larger at J2000.
+///
+/// # Examples
+///
+/// ```
+/// # use jyotish::coords::mean_obliquity;
+/// // 84381.406″ at J2000.0
+/// assert!((mean_obliquity(0.0) * 3600.0 - 84_381.406).abs() < 1e-9);
+/// ```
 #[must_use]
 #[inline]
 pub fn mean_obliquity(t: f64) -> f64 {
-    // Horner's method: ((c3*t + c2)*t + c1)*t + c0
-    ((5.036_11e-7 * t - 1.638_89e-7) * t - 0.013_004_167) * t + 23.439_291_11
+    (((((-0.000_000_043_4 * t - 0.000_000_576) * t + 0.002_003_40) * t - 0.000_183_1) * t
+        - 46.836_769)
+        * t
+        + 84_381.406)
+        / 3600.0
 }
 
 /// Convert ecliptic coordinates to equatorial coordinates.
@@ -137,6 +156,11 @@ mod tests {
     fn mean_obliquity_j2000() {
         let eps = mean_obliquity(0.0);
         assert!((eps - 23.4393).abs() < 0.001, "got {eps}");
+        // Meeus Ex. 22.a epoch (1987 Apr 10, T = −0.127296): IAU 1980 gives
+        // 23°26′27.407″; IAU 2006 is 0.039″ smaller.
+        let t = (2_446_895.5 - 2_451_545.0) / 36_525.0;
+        let arcsec = (mean_obliquity(t) - 23.0) * 3600.0 - 26.0 * 60.0;
+        assert!((arcsec - 27.368).abs() < 0.002, "got 23°26′{arcsec}″");
     }
 
     #[test]

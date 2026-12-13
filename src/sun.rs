@@ -4,7 +4,12 @@
 //! for Earth's heliocentric coordinates (Bretagnon & Francou 1988). The Sun's
 //! geocentric position is the antipode of Earth's heliocentric position.
 //!
-//! Accuracy: <1 arcsecond for dates within ±4000 years of J2000.0.
+//! The VSOP87D values are brought onto the crate's common frame (FK5-tied,
+//! IAU 2006 mean ecliptic and equinox of date) with
+//! [`crate::frames::vsop87d_to_iau2006`].
+//!
+//! Accuracy: 0.04″ rms / 0.13″ max for the apparent Sun against JPL DE441
+//! over 1968–2024 (`tests/accuracy.rs`).
 //!
 //! Functions in this module return **geometric** positions (no aberration or
 //! nutation applied). For apparent (observed) positions, use
@@ -32,7 +37,10 @@ use crate::planet::{Planet, PlanetaryPosition};
 /// ```
 #[must_use]
 pub fn solar_longitude(jd: f64) -> f64 {
-    normalize_degrees(crate::vsop87::earth_longitude(jd) + 180.0)
+    // Earth's latitude (< 1″) only enters the FK5 correction through
+    // tan β, so the longitude series alone suffices.
+    let (lon, _) = crate::frames::vsop87d_to_iau2006(crate::vsop87::earth_longitude(jd), 0.0, jd);
+    normalize_degrees(lon + 180.0)
 }
 
 /// Compute the Sun's distance from Earth in AU for a given Julian Date.
@@ -55,7 +63,9 @@ pub fn solar_distance_au(jd: f64) -> f64 {
 /// Sun's geocentric latitude is the negation of that — a small but nonzero value.
 #[must_use]
 pub fn solar_latitude(jd: f64) -> f64 {
-    -crate::vsop87::earth_latitude(jd)
+    let lon = crate::vsop87::earth_longitude(jd);
+    let (_, lat) = crate::frames::vsop87d_to_iau2006(lon, crate::vsop87::earth_latitude(jd), jd);
+    -lat
 }
 
 /// Compute the Sun's position as a [`PlanetaryPosition`].
@@ -75,7 +85,7 @@ pub fn solar_latitude(jd: f64) -> f64 {
 pub fn solar_position(jd: f64) -> PlanetaryPosition {
     // One evaluation of each Earth series (the three accessors used to
     // evaluate all of L, B and R every time).
-    let (e_lon, e_lat, r) = crate::vsop87::earth_heliocentric(jd);
+    let (e_lon, e_lat, r) = crate::planetary::earth_heliocentric(jd);
     PlanetaryPosition::new(
         Planet::Sun,
         normalize_degrees(e_lon + 180.0),

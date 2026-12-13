@@ -1,20 +1,29 @@
 //! Planetary position computation for Mercury through Pluto.
 //!
-//! Uses VSOP87D theory (Bretagnon & Francou 1988) for Mercury through Neptune,
-//! referred to the mean ecliptic and equinox of date (sub-arcsecond over
-//! 1500–2500 CE). Pluto uses JPL (Standish) J2000.0 Keplerian elements
-//! precessed to date (arcminute-level accuracy, 1800–2050).
+//! Heliocentric positions come from two IMCCE theories, both referred to the
+//! mean ecliptic and equinox of date:
+//!
+//! - **Mercury–Mars** (and the Earth): VSOP87D (Bretagnon & Francou 1988),
+//!   truncated at 0.1″ ([`crate::vsop87`]).
+//! - **Jupiter–Pluto**: TOP2013 (Simon, Francou, Fienga & Manche 2013),
+//!   truncated at 0.05″ (Uranus 0.1″, Pluto 0.5″) and rotated from its
+//!   ICRF-tied J2000.0 frame with the IAU 2006 precession
+//!   ([`crate::top2013`]). Against DE441 (heliocentric, 1960–2030) the
+//!   theory is ≈ 0.01″ for Jupiter and Saturn, ≈ 0.1″ for Uranus and
+//!   Neptune and ≈ 0.4″ for Pluto (VSOP87: 0.1–0.8″; the Keplerian elements
+//!   used for Pluto before 1.1.0: ≈ 30″).
 //!
 //! All positions are **geometric** (no aberration or nutation corrections).
 //! For apparent positions, use [`crate::apparent::apparent_position`].
 
+#[cfg(feature = "meeus")]
 use crate::calendar::julian_centuries;
 use crate::coords::{deg_to_rad, normalize_degrees, rad_to_deg};
 use crate::error::{JyotishError, Result};
 use crate::planet::{Planet, PlanetaryPosition};
 
 // ---------------------------------------------------------------------------
-// Geocentric conversion (shared by VSOP87 and Keplerian paths)
+// Geocentric conversion (shared by the series and Keplerian paths)
 // ---------------------------------------------------------------------------
 
 /// Convert heliocentric positions of a planet and Earth to geocentric ecliptic
@@ -46,7 +55,7 @@ pub(crate) fn heliocentric_to_geocentric(
 }
 
 // ---------------------------------------------------------------------------
-// Keplerian mean elements (J2000.0 ecliptic)
+// Keplerian mean elements (J2000.0 ecliptic) — `meeus` / `orbital` features
 // ---------------------------------------------------------------------------
 
 /// Keplerian mean elements referred to the mean ecliptic and equinox of
@@ -56,6 +65,11 @@ pub(crate) fn heliocentric_to_geocentric(
 /// of the Major Planets", Table 1 (fit to DE405 over 1800–2050). All rates
 /// are in the fixed J2000.0 frame — mixing them with of-date rates (as Meeus
 /// Table 31.A uses) makes the mean anomaly drift by ~1.4°/century.
+///
+/// Used only by the two-body paths ([`compute_position_meeus`] and the
+/// `orbital` feature); [`compute_position`] uses VSOP87D/TOP2013 for every
+/// planet, Pluto included (before 1.1.0 Pluto came from these elements).
+#[cfg(any(feature = "meeus", feature = "orbital"))]
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct MeanElements {
     /// Semi-major axis (AU).
@@ -84,6 +98,7 @@ pub(crate) const EARTH_ELEMENTS: MeanElements = MeanElements {
 };
 
 /// J2000.0 mean elements for a planet, or `None` for the Sun and Moon.
+#[cfg(any(feature = "meeus", feature = "orbital"))]
 pub(crate) fn mean_elements_j2000(planet: Planet) -> Option<MeanElements> {
     let el = |a, e, i, l, peri, node| MeanElements {
         a,
@@ -164,6 +179,7 @@ pub(crate) fn mean_elements_j2000(planet: Planet) -> Option<MeanElements> {
 
 /// Heliocentric ecliptic `(lon_deg, lat_deg, r_au)` in the J2000.0 frame from
 /// mean elements, `t` Julian centuries after J2000.0.
+#[cfg(feature = "meeus")]
 pub(crate) fn kepler_heliocentric_j2000(el: &MeanElements, t: f64) -> (f64, f64, f64) {
     let at = |(x0, x1): (f64, f64)| x0 + x1 * t;
     let (a, e) = (at(el.a), at(el.e));
@@ -185,39 +201,44 @@ pub(crate) fn kepler_heliocentric_j2000(el: &MeanElements, t: f64) -> (f64, f64,
     (normalize_degrees(rad_to_deg(lon)), rad_to_deg(lat), r)
 }
 
-/// Pluto's heliocentric position on the mean ecliptic and equinox of date.
-///
-/// The elements are J2000.0; the result is precessed to date so it can be
-/// combined with the (of-date) VSOP87D Earth. Before 1.0.1 it was not, which
-/// put Pluto off by the accumulated precession (~0.36° in 2026).
-fn pluto_heliocentric(jd: f64) -> (f64, f64, f64) {
-    let t = julian_centuries(jd);
-    let el = mean_elements_j2000(Planet::Pluto).expect("Pluto has elements");
-    let (lon, lat, r) = kepler_heliocentric_j2000(&el, t);
-    let (lon, lat) = crate::nutation::precess_ecliptic_from_j2000(lon, lat, t);
-    (lon, lat, r)
-}
-
 /// Heliocentric ecliptic `(lon_deg, lat_deg, r_au)` of a planet on the mean
-/// ecliptic and equinox of date: VSOP87D for Mercury–Neptune, precessed
-/// Keplerian elements for Pluto.
+/// ecliptic and equinox of date: VSOP87D for Mercury–Mars, TOP2013 for
+/// Jupiter–Pluto.
 ///
 /// # Errors
 ///
-/// Returns [`JyotishError::InvalidParameter`] for the Sun and Moon.
+/// Returns [`JyotishError::InvalidParameter`] for the Sun and Moon (and, from
+/// TOP2013, for a non-finite `jd`).
 pub(crate) fn heliocentric(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
     match planet {
-        Planet::Pluto => Ok(pluto_heliocentric(jd)),
+        Planet::Jupiter | Planet::Saturn | Planet::Uranus | Planet::Neptune | Planet::Pluto => {
+            crate::top2013::planet_heliocentric(planet, jd)
+        }
         Planet::Sun | Planet::Moon => Err(JyotishError::InvalidParameter(
             "use sun/moon module for Sun/Moon positions".into(),
         )),
-        _ => crate::vsop87::planet_heliocentric(planet, jd),
+        Planet::Mercury | Planet::Venus | Planet::Mars => {
+            let (lon, lat, r) = crate::vsop87::planet_heliocentric(planet, jd)?;
+            let (lon, lat) = crate::frames::vsop87d_to_iau2006(lon, lat, jd);
+            Ok((lon, lat, r))
+        }
     }
+}
+
+/// The Earth's heliocentric `(λ°, β°, r AU)` from VSOP87D, brought onto the
+/// crate's frame (FK5-tied, IAU 2006 ecliptic of date) by
+/// [`crate::frames::vsop87d_to_iau2006`], so it can be combined with the
+/// TOP2013 planets and compared with ELP/MPP02 and JPL positions.
+pub(crate) fn earth_heliocentric(jd: f64) -> (f64, f64, f64) {
+    let (lon, lat, r) = crate::vsop87::earth_heliocentric(jd);
+    let (lon, lat) = crate::frames::vsop87d_to_iau2006(lon, lat, jd);
+    (lon, lat, r)
 }
 
 /// Solve Kepler's equation M = E - e*sin(E) for eccentric anomaly E.
 ///
 /// Uses Newton-Raphson iteration with convergence guard.
+#[cfg(feature = "meeus")]
 fn solve_kepler(m_rad: f64, e: f64) -> f64 {
     let mut ea = m_rad + e * m_rad.sin();
     for _ in 0..50 {
@@ -242,9 +263,9 @@ fn solve_kepler(m_rad: f64, e: f64) -> f64 {
 
 /// Compute the geocentric ecliptic position of a planet.
 ///
-/// Uses VSOP87D for Mercury–Neptune (sub-arcsecond) and precessed Keplerian
-/// elements for Pluto (arcminute-level). Coordinates are referred to the mean
-/// ecliptic and equinox of date.
+/// The planet's heliocentric position (VSOP87D for Mercury–Mars, TOP2013 for
+/// Jupiter–Pluto) minus the Earth's (VSOP87D); coordinates are referred to
+/// the mean ecliptic and equinox of date.
 ///
 /// `jd` should be in TT/TDB. Returns a geometric (uncorrected) position.
 /// For apparent positions with aberration and nutation, use
@@ -271,7 +292,7 @@ pub fn compute_position(planet: Planet, jd: f64) -> Result<PlanetaryPosition> {
     }
 
     // Earth's and the planet's heliocentric positions (ecliptic of date)
-    let (e_lon, e_lat, e_r) = crate::vsop87::earth_heliocentric(jd);
+    let (e_lon, e_lat, e_r) = earth_heliocentric(jd);
     let (h_lon, h_lat, h_r) = heliocentric(planet, jd)?;
 
     let (geo_lon, geo_lat, geo_dist) =
@@ -351,6 +372,7 @@ mod tests {
 
     const JD_J2000: f64 = 2_451_545.0;
 
+    #[cfg(feature = "meeus")]
     #[test]
     fn kepler_circular_orbit() {
         let m = 1.5;
@@ -358,6 +380,7 @@ mod tests {
         assert!((e - m).abs() < 1e-12);
     }
 
+    #[cfg(feature = "meeus")]
     #[test]
     fn kepler_small_eccentricity() {
         let m = 1.0;
@@ -366,6 +389,7 @@ mod tests {
         assert!(residual.abs() < 1e-12, "residual {residual}");
     }
 
+    #[cfg(feature = "meeus")]
     #[test]
     fn kepler_high_eccentricity() {
         let m = 0.5;
@@ -415,6 +439,32 @@ mod tests {
             "Pluto distance = {} AU",
             pos.distance_au
         );
+    }
+
+    #[test]
+    fn heliocentric_dispatch() {
+        // VSOP87D (frame-corrected) for Mercury–Mars, TOP2013 for Jupiter–Pluto.
+        for planet in [Planet::Mercury, Planet::Venus, Planet::Mars] {
+            let a = heliocentric(planet, JD_J2000).unwrap();
+            let (lon, lat, r) = crate::vsop87::planet_heliocentric(planet, JD_J2000).unwrap();
+            let (lon, lat) = crate::frames::vsop87d_to_iau2006(lon, lat, JD_J2000);
+            assert_eq!(a, (lon, lat, r), "{planet}");
+            // The correction is about a tenth of an arcsecond at J2000.0.
+            let raw = crate::vsop87::planet_heliocentric(planet, JD_J2000).unwrap();
+            assert!(((a.0 - raw.0) * 3600.0).abs() < 0.2, "{planet}");
+        }
+        for planet in [
+            Planet::Jupiter,
+            Planet::Saturn,
+            Planet::Uranus,
+            Planet::Neptune,
+            Planet::Pluto,
+        ] {
+            let a = heliocentric(planet, JD_J2000).unwrap();
+            let b = crate::top2013::planet_heliocentric(planet, JD_J2000).unwrap();
+            assert_eq!(a, b, "{planet}");
+        }
+        assert!(heliocentric(Planet::Pluto, f64::NAN).is_err());
     }
 
     #[test]

@@ -14,9 +14,37 @@
 //! **Note**: Results differ from the older IAU 1980 model used in Meeus's
 //! *Astronomical Algorithms* by up to ~0.5 arcseconds. IAU 2000B is the
 //! current IAU standard and should be preferred for all new work.
+//!
+//! ## Choosing a nutation model
+//!
+//! | Function | Model | Terms | Agreement with IAU 2000A |
+//! |---|---|---|---|
+//! | [`nutation_components`](crate::nutation::nutation_components) | IAU 2000B (SOFA `nut00b`) | 77 + offsets | pole ≤ 1 mas (Δψ ≤ 2.5 mas, Δε ≤ 0.94 mas), 1995–2050 |
+//! | [`nutation_components_2000a`](crate::nutation::nutation_components_2000a) | IAU 2000A (SOFA `nut00a`) | 678 + 687 | — |
+//! | [`nutation_components_2006a`](crate::nutation::nutation_components_2006a) | IAU 2006/2000A (SOFA `nut06a`) | 678 + 687 | ≤ 0.06 mas, 1900–2100 |
+//!
+//! - **IAU 2000B** is what the crate's apparent-position pipeline uses. Its
+//!   ~1 mas pole error is two orders of magnitude below the ~0.1″ accuracy
+//!   of the VSOP87/ELP positions it is applied to, and it is ~20× cheaper
+//!   than the full series. Use it for anything at the arcsecond to
+//!   milliarcsecond level.
+//! - **IAU 2006/2000A** is the IAU/IERS reference nutation to accompany IAU
+//!   2006 precession (which this crate uses, together with the IAU 2006 mean
+//!   obliquity). Use it when sub-milliarcsecond consistency matters:
+//!   reproducing SOFA/ERFA or IERS products, astrometric reductions of
+//!   catalogue-grade stars, or validating other software.
+//! - **IAU 2000A** (no 2006 adjustment) only for compatibility with IAU 2000
+//!   precession workflows (SOFA `nut00a`); it differs from 2006A by at most a
+//!   few tens of µas over 1900–2100.
+//!
+//! All three omit the free-core nutation, which is unpredictable and
+//! contributes a few hundred µas; only observed celestial-pole offsets (IERS
+//! bulletins) can supply it.
 
 use crate::calendar::julian_centuries;
 use crate::num::KahanSum;
+
+mod iau2000a;
 
 // ---------------------------------------------------------------------------
 // Fundamental Delaunay arguments (IAU 2003, IERS Conventions Ch. 5)
@@ -255,6 +283,99 @@ pub fn nutation_obliquity(jd: f64) -> f64 {
 #[must_use]
 pub fn true_obliquity(jd: f64) -> f64 {
     crate::coords::mean_obliquity(julian_centuries(jd)) + nutation_obliquity(jd)
+}
+
+// ---------------------------------------------------------------------------
+// Public API — Nutation, full IAU 2000A series
+// ---------------------------------------------------------------------------
+
+/// Nutation in longitude (Δψ) and obliquity (Δε) in arcseconds, **IAU 2000A**.
+///
+/// Full MHB2000 series (Mathews, Herring & Buffett 2002; IERS Conventions
+/// 2010 §5.5.2), free-core nutation omitted: 678 luni-solar terms with
+/// t-dependent and out-of-phase coefficients plus 687 planetary terms,
+///
+/// ```text
+/// Δψ = Σᵢ (Aᵢ + A′ᵢ t) sin φᵢ + A″ᵢ cos φᵢ
+/// Δε = Σᵢ (Bᵢ + B′ᵢ t) cos φᵢ + B″ᵢ sin φᵢ
+/// ```
+///
+/// where each argument φᵢ is an integer combination of the Delaunay
+/// arguments (l, l′, F, D, Ω), the mean longitudes of Mercury–Neptune and
+/// the general precession p_A. Reproduces SOFA/ERFA `nut00a` (agreement
+/// ≪ 1 µas). `jd` is a Julian Date in TT; `t` is counted in Julian centuries
+/// from J2000.0.
+///
+/// About 20× the cost of [`nutation_components`] (IAU 2000B), which stays
+/// within 1 mas of this model over 1995–2050. When combining with this
+/// crate's IAU 2006 precession, prefer [`nutation_components_2006a`]; see
+/// the [module documentation](crate::nutation) for guidance.
+///
+/// Returns `(delta_psi, delta_epsilon)` both in arcseconds.
+///
+/// # Examples
+///
+/// ```
+/// # use jyotish::nutation::nutation_components_2000a;
+/// // SOFA/ERFA test case: 2006-01-01 0h TT (MJD 53736)
+/// let (dpsi, deps) = nutation_components_2000a(2_453_736.5);
+/// assert!((dpsi - -1.986_517_601).abs() < 1e-8, "Δψ = {dpsi}");
+/// assert!((deps - 8.381_032_410).abs() < 1e-8, "Δε = {deps}");
+/// ```
+#[must_use]
+pub fn nutation_components_2000a(jd: f64) -> (f64, f64) {
+    iau2000a::nut00a(julian_centuries(jd))
+}
+
+/// Nutation in longitude (Δψ) and obliquity (Δε) in arcseconds,
+/// **IAU 2006/2000A** — the IAU 2000A series adjusted for consistency with
+/// IAU 2006 (P03) precession, as SOFA/ERFA `nut06a` and IERS Conventions
+/// 2010 Tables 5.3a/5.3b (Wallace & Capitaine 2006, eq. 5):
+///
+/// ```text
+/// Δψ = Δψ₂₀₀₀ₐ · (1 + 0.4697×10⁻⁶ − 2.7774×10⁻⁶ t)
+/// Δε = Δε₂₀₀₀ₐ · (1 − 2.7774×10⁻⁶ t)
+/// ```
+///
+/// The t-dependent factor accounts for the secular decrease of the Earth's
+/// dynamical form factor J₂, the constant one for the change of the J2000.0
+/// obliquity from 84381.448″ to 84381.406″. `jd` is a Julian Date in TT.
+///
+/// This is the nutation that matches the crate's IAU 2006 precession and
+/// [`mean_obliquity`](crate::coords::mean_obliquity). Returns
+/// `(delta_psi, delta_epsilon)` both in arcseconds.
+///
+/// # Examples
+///
+/// ```
+/// # use jyotish::nutation::nutation_components_2006a;
+/// // SOFA/ERFA test case: 2006-01-01 0h TT (MJD 53736)
+/// let (dpsi, deps) = nutation_components_2006a(2_453_736.5);
+/// assert!((dpsi - -1.986_518_203).abs() < 1e-8, "Δψ = {dpsi}");
+/// assert!((deps - 8.381_031_013).abs() < 1e-8, "Δε = {deps}");
+/// ```
+#[must_use]
+pub fn nutation_components_2006a(jd: f64) -> (f64, f64) {
+    iau2000a::nut06a(julian_centuries(jd))
+}
+
+/// True obliquity of the ecliptic in degrees on the IAU 2006/2000A model:
+/// ε = ε_A + Δε, with ε_A the IAU 2006 mean obliquity
+/// ([`mean_obliquity`](crate::coords::mean_obliquity), SOFA `obl06`) and Δε
+/// from [`nutation_components_2006a`] (as in SOFA `pn06a`). `jd` is TT.
+///
+/// Within ~1 mas of [`true_obliquity`] (IAU 2000B) but ~20× as costly.
+///
+/// # Examples
+///
+/// ```
+/// # use jyotish::nutation::{true_obliquity, true_obliquity_2006a};
+/// let jd = 2_446_895.5;
+/// assert!((true_obliquity_2006a(jd) - true_obliquity(jd)).abs() * 3600.0 < 1e-3);
+/// ```
+#[must_use]
+pub fn true_obliquity_2006a(jd: f64) -> f64 {
+    crate::coords::mean_obliquity(julian_centuries(jd)) + nutation_components_2006a(jd).1 / 3600.0
 }
 
 // ---------------------------------------------------------------------------

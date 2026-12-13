@@ -5,8 +5,10 @@
 //!
 //! 1. **Light-time** — the planet is taken where it was when the light left
 //!    it (up to ~40″ for Mercury)
-//! 2. **Annual aberration** — Earth's orbital velocity effect (~20.5")
-//! 3. **Nutation** — short-period axis oscillation (~9" max)
+//! 2. **Light deflection** — the Sun's gravity bends the light (1.75″ at the
+//!    limb, ~4 mas at quadrature)
+//! 3. **Annual aberration** — Earth's orbital velocity effect (~20.5")
+//! 4. **Nutation** — short-period axis oscillation (~9" max)
 //!
 //! The Sun's and Moon's corrections are folded into their dedicated
 //! functions (see [`apparent_sun`] and [`apparent_moon`]).
@@ -95,7 +97,7 @@ pub fn apparent_position(planet: Planet, jd: f64) -> Result<TypedPosition> {
 fn planet_aberrated(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
     // Light-time: iterate the planet's heliocentric position back to the
     // instant the light left it, with Earth fixed at `jd`.
-    let (e_lon, e_lat, e_r) = crate::vsop87::earth_heliocentric(jd);
+    let (e_lon, e_lat, e_r) = crate::planetary::earth_heliocentric(jd);
     let mut tau = 0.0;
     let (mut lon, mut lat, mut dist) = (0.0, 0.0, 0.0);
     for _ in 0..5 {
@@ -112,6 +114,22 @@ fn planet_aberrated(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
         }
     }
 
+    // Gravitational light deflection by the Sun (SOFA order: before
+    // aberration). Heliocentric vectors: planet at jd − τ, Earth at jd.
+    let (lon, lat) = {
+        use crate::frames::{to_cartesian, to_spherical};
+        let earth = to_cartesian(e_lon, e_lat, e_r);
+        let rho = to_cartesian(lon, lat, dist);
+        let planet = [earth[0] + rho[0], earth[1] + rho[1], earth[2] + rho[2]];
+        let unit = |v: [f64; 3]| {
+            let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+            [v[0] / n, v[1] / n, v[2] / n]
+        };
+        let p = crate::aberration::deflect_by_sun(unit(rho), unit(planet), unit(earth), e_r);
+        let (lon, lat, _) = to_spherical(p);
+        (lon, lat)
+    };
+
     // Annual aberration (the Sun's geometric longitude is Earth's + 180°)
     let sun_lon = normalize_degrees(e_lon + 180.0);
     let eps = mean_obliquity(julian_centuries(jd));
@@ -122,7 +140,7 @@ fn planet_aberrated(planet: Planet, jd: f64) -> Result<(f64, f64, f64)> {
 /// The Sun's geocentric `(λ, β, R)` with aberration (−20.4898″/R, Meeus
 /// 25.10) but not nutation.
 fn sun_aberrated(jd: f64) -> (f64, f64, f64) {
-    let (e_lon, e_lat, r) = crate::vsop87::earth_heliocentric(jd);
+    let (e_lon, e_lat, r) = crate::planetary::earth_heliocentric(jd);
     let lon = normalize_degrees(e_lon + 180.0 - 20.4898 / (3600.0 * r));
     (lon, -e_lat, r)
 }
@@ -150,18 +168,39 @@ pub fn apparent_sun(jd: f64) -> TypedPosition {
     }
 }
 
+/// The Moon's geometric `(λ°, β°, Δ AU)` at the retarded time `jd − Δ/c`.
+///
+/// Light-time is ≈ 1.3 s (≈ 0.7″ of lunar motion); the Moon's annual
+/// aberration cancels against the Earth's own motion over that interval, so
+/// this *is* its full planetary aberration. One ELP/MPP02 evaluation at the
+/// mean light-time τ̄ = 384 400 km / c, then a first-order correction with the
+/// mean lunar motion for the actual τ − τ̄ (≤ 0.09 s): the residual error is
+/// < 0.01″ in λ and < 0.005″ in β.
+fn moon_light_time_corrected(jd: f64) -> (f64, f64, f64) {
+    /// 384 400 km / c, in days.
+    const MEAN_TAU: f64 = 384_400.0 / 299_792.458 / 86_400.0;
+    /// Mean geocentric lunar motion, degrees per day.
+    const MEAN_MOTION: f64 = 13.176_358;
+    let (lon, lat, dist_km) = crate::elp2000::lunar_coordinates(jd - MEAN_TAU);
+    let dist = dist_km / 149_597_870.7;
+    let tau = crate::aberration::light_time(dist);
+    (
+        normalize_degrees(lon + MEAN_MOTION * (MEAN_TAU - tau)),
+        lat,
+        dist,
+    )
+}
+
 /// Compute the apparent ecliptic position of the Moon.
 ///
-/// Applies nutation in longitude (~9″). Annual aberration is *not* applied:
-/// the Moon shares the Earth's orbital motion, so its net aberration is only
-/// ~0.7″, and the Meeus/ELP mean longitude already absorbs it (Meeus Ch. 47:
-/// apparent λ = λ + Δψ). Applying the solar ~20.5″ term here, as releases
-/// before 1.0.1 did, was wrong.
+/// The geometric ELP/MPP02 position at the retarded time `jd − Δ/c`, plus
+/// nutation in longitude (~9″). The solar ~20.5″ annual aberration is *not*
+/// applied: the Moon shares the Earth's orbital motion, so its net effect is
+/// the ~0.7″ light-time displacement. (Releases before 1.0.1 applied the
+/// solar term; 1.0.1 relied on the Meeus series absorbing the light-time.)
 #[must_use]
 pub fn apparent_moon(jd: f64) -> TypedPosition {
-    let lon = crate::moon::lunar_longitude(jd);
-    let lat = crate::moon::lunar_latitude(jd);
-    let dist = crate::moon::lunar_distance_au(jd);
+    let (lon, lat, dist) = moon_light_time_corrected(jd);
 
     // Apply nutation to lunar longitude
     let apparent_lon = normalize_degrees(lon + nutation_longitude(jd));
@@ -199,11 +238,11 @@ pub(crate) fn aberrated_lon_lat(planet: Planet, jd: f64) -> Result<(f64, f64)> {
             let (lon, lat, _) = sun_aberrated(jd);
             (lon, lat)
         }
-        // The Moon's ~0.7″ net aberration is already in the Meeus series.
-        Planet::Moon => (
-            crate::moon::lunar_longitude(jd),
-            crate::moon::lunar_latitude(jd),
-        ),
+        // The Moon's net aberration is its ~0.7″ light-time displacement.
+        Planet::Moon => {
+            let (lon, lat, _) = moon_light_time_corrected(jd);
+            (lon, lat)
+        }
         _ => {
             let (lon, lat, _) = planet_aberrated(planet, jd)?;
             (lon, lat)
@@ -321,9 +360,34 @@ mod tests {
 
     #[test]
     fn moon_gets_no_solar_aberration() {
-        // Apparent Moon = geometric + nutation only (Meeus Ex. 47.a:
-        // λ = 133.162655° + Δψ 0.004610° = 133.167265°).
-        let app = apparent_moon(2_448_724.5).position.longitude_deg;
-        assert!((app - 133.167_265).abs() < 2e-5, "{app}");
+        // Apparent Moon = geometric at jd − Δ/c + nutation, without the 20.5″
+        // solar aberration. JPL Horizons (DE441) at 1992-04-12 0h TT (Meeus
+        // Ex. 47.a): λ = 133.1667103°, β = −3.2292008°.
+        let app = apparent_moon(2_448_724.5).position;
+        assert!(
+            ((app.longitude_deg - 133.166_710_3) * 3600.0).abs() < 0.1,
+            "{app:?}"
+        );
+        assert!(
+            ((app.latitude_deg + 3.229_200_8) * 3600.0).abs() < 0.1,
+            "{app:?}"
+        );
+    }
+
+    #[test]
+    fn moon_light_time_shortcut_matches_iteration() {
+        // The single-evaluation shortcut must agree with evaluating at the
+        // exact retarded time.
+        for k in 0..60 {
+            let jd = 2_451_545.0 + 61.7 * f64::from(k);
+            let (lon, lat, _) = moon_light_time_corrected(jd);
+            let tau = crate::aberration::light_time(crate::moon::lunar_distance_au(jd));
+            let (lon_ref, lat_ref, _) = crate::elp2000::lunar_coordinates(jd - tau);
+            let dlon = ((lon - lon_ref + 540.0) % 360.0 - 180.0) * 3600.0;
+            assert!(
+                dlon.abs() < 0.01 && ((lat - lat_ref) * 3600.0).abs() < 0.005,
+                "k={k}: {dlon}″"
+            );
+        }
     }
 }

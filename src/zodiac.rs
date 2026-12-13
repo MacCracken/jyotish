@@ -218,7 +218,9 @@ pub fn tropical_sign(longitude_deg: f64) -> SignPosition {
 
 /// Determine the sidereal zodiac sign for a given ecliptic longitude at a given Julian Date.
 ///
-/// Uses the Lahiri ayanamsa to convert from tropical to sidereal.
+/// `longitude_deg` is an *apparent* tropical longitude (true equinox of
+/// date, as returned by [`crate::apparent`]); it is converted with the true
+/// Lahiri ayanamsa — see [`tropical_to_sidereal`].
 ///
 /// # Examples
 ///
@@ -231,51 +233,94 @@ pub fn tropical_sign(longitude_deg: f64) -> SignPosition {
 #[must_use]
 #[inline]
 pub fn sidereal_sign(longitude_deg: f64, jd: f64) -> SignPosition {
-    let sidereal_lon = normalize_degrees(longitude_deg - lahiri_ayanamsa(jd));
-    tropical_sign(sidereal_lon)
+    tropical_sign(tropical_to_sidereal(longitude_deg, jd))
 }
 
 // ---------------------------------------------------------------------------
 // Ayanamsa
 // ---------------------------------------------------------------------------
 
-/// Lahiri ayanamsa in degrees for a given Julian Date.
+/// Reference epoch of the Lahiri ayanamsa: 1956 March 21, 0h TT.
+const LAHIRI_T0_JD: f64 = 2_435_553.5;
+
+/// Mean Lahiri ayanamsa at [`LAHIRI_T0_JD`]: the Indian Calendar Reform
+/// Committee / *Indian Astronomical Ephemeris* true value 23°15′00.658″
+/// minus that date's nutation in longitude (0.004658035°, Wahr 1980).
+const LAHIRI_MEAN_AT_T0: f64 = 23.250_182_778 - 0.004_658_035;
+
+/// Mean Lahiri (*Chitrapaksha*) ayanamsa in degrees for a Julian Date (TT).
 ///
-/// The ayanamsa is the angular difference between the tropical and sidereal
-/// zodiacs, caused by the precession of the equinoxes. The Lahiri ayanamsa
-/// is the standard used by the Indian government's *Rashtriya Panchang*.
+/// The ayanamsa is the tropical longitude of the sidereal zodiac's origin,
+/// which moves with the precession of the equinoxes. The Lahiri definition,
+/// used by the Indian government's *Rashtriya Panchang*, fixes its mean
+/// value at 23.245524743° on 1956 March 21 0h TT (the official true value
+/// 23°15′00.658″ less nutation). As in Swiss Ephemeris (`SE_SIDM_LAHIRI`)
+/// it is carried to J2000.0 with the IAU 1976 general precession the
+/// *Indian Astronomical Ephemeris* used, and from J2000.0 to the date with
+/// IAU 2006 general precession (p_A). This gives 23.857 09° (23°51′25.5″)
+/// at J2000.0. (Mixing the two precession models means the value carried
+/// back to 1956 differs from the anchor by 0.13″ — the same trade-off Swiss
+/// Ephemeris makes to reproduce the *Indian Astronomical Ephemeris*.)
 ///
-/// Uses the polynomial approximation:
-/// ψ = 23.85° + 0.013972° × (JD - J2000.0) / 365.25
+/// This is the *mean* ayanamsa, for longitudes referred to the mean
+/// equinox (e.g. geometric positions); for apparent (true-equinox)
+/// longitudes use [`lahiri_ayanamsa_true`]. Releases before 1.1.0 used a
+/// rounded 23.85° at J2000.0 (25″ low).
 ///
 /// # Examples
 ///
 /// ```
 /// # use jyotish::zodiac::lahiri_ayanamsa;
 /// let aya = lahiri_ayanamsa(2_451_545.0); // J2000.0
-/// assert!((aya - 23.85).abs() < 0.1, "got {aya}");
+/// assert!((aya - 23.857_09).abs() < 1e-5, "got {aya}"); // 23°51′25.5″
 /// ```
 #[must_use]
-#[inline]
 pub fn lahiri_ayanamsa(jd: f64) -> f64 {
-    let t = julian_centuries(jd);
-    // Lahiri ayanamsa: polynomial fit to official values
-    // At J2000.0: ~23.85°, rate: ~50.29"/year = ~0.013969°/year
-    23.85 + 1.396_971 * t + 0.000_308_6 * t * t
+    // IAU 1976 (Lieske) general precession from J2000.0 to the reference
+    // epoch (Meeus eq. 21.5 with T = 0); negated to run t0 → J2000.0.
+    let t0 = julian_centuries(LAHIRI_T0_JD);
+    let lieske_t0_to_j2000 = -((-0.000_006 * t0 + 1.111_13) * t0 + 5_029.096_6) * t0 / 3600.0;
+    LAHIRI_MEAN_AT_T0
+        + lieske_t0_to_j2000
+        + crate::nutation::precession_longitude(julian_centuries(jd))
 }
 
-/// Convert a tropical ecliptic longitude to sidereal at a given epoch.
+/// True Lahiri ayanamsa: [`lahiri_ayanamsa`] plus the nutation in longitude
+/// (IAU 2000B). Subtract this from apparent (true-equinox) longitudes.
+///
+/// # Examples
+///
+/// ```
+/// # use jyotish::zodiac::lahiri_ayanamsa_true;
+/// // Near the official 23°15′00.658″ at the 1956 reference epoch (see
+/// // `lahiri_ayanamsa` for the 0.13″ precession-model offset).
+/// let aya = lahiri_ayanamsa_true(2_435_553.5);
+/// assert!((aya - 23.250_182_778).abs() * 3600.0 < 0.25, "got {aya}");
+/// ```
+#[must_use]
+pub fn lahiri_ayanamsa_true(jd: f64) -> f64 {
+    lahiri_ayanamsa(jd) + crate::nutation::nutation_longitude(jd)
+}
+
+/// Convert an apparent tropical ecliptic longitude to sidereal (Lahiri).
+///
+/// `longitude_deg` is referred to the true equinox of date — what the
+/// crate's apparent-position functions return — so the true ayanamsa
+/// ([`lahiri_ayanamsa_true`]) is subtracted. For a mean-equinox (geometric)
+/// longitude, subtract [`lahiri_ayanamsa`] instead; the two differ by the
+/// nutation in longitude (≤ 17″).
 #[must_use]
 #[inline]
 pub fn tropical_to_sidereal(longitude_deg: f64, jd: f64) -> f64 {
-    normalize_degrees(longitude_deg - lahiri_ayanamsa(jd))
+    normalize_degrees(longitude_deg - lahiri_ayanamsa_true(jd))
 }
 
-/// Convert a sidereal ecliptic longitude to tropical at a given epoch.
+/// Convert a sidereal (Lahiri) longitude to an apparent tropical longitude;
+/// the inverse of [`tropical_to_sidereal`].
 #[must_use]
 #[inline]
 pub fn sidereal_to_tropical(longitude_deg: f64, jd: f64) -> f64 {
-    normalize_degrees(longitude_deg + lahiri_ayanamsa(jd))
+    normalize_degrees(longitude_deg + lahiri_ayanamsa_true(jd))
 }
 
 #[cfg(test)]
@@ -321,8 +366,26 @@ mod tests {
 
     #[test]
     fn lahiri_ayanamsa_j2000() {
+        // Anchor + IAU 1976 precession 1956 → J2000 (2201.643″):
+        // 23.245 524 743° + 0.611 567° = 23.857 092° (Swiss Ephemeris
+        // SE_SIDM_LAHIRI: 23°51′25.5″).
         let aya = lahiri_ayanamsa(2_451_545.0);
-        assert!((aya - 23.85).abs() < 0.1, "got {aya}");
+        assert!((aya - 23.857_092).abs() * 3600.0 < 0.01, "got {aya}");
+        // Carried back to 1956 with IAU 2006 it lands 0.13″ from the anchor
+        // (the difference between the IAU 1976 and 2006 precession rates).
+        let at_t0 = lahiri_ayanamsa(LAHIRI_T0_JD);
+        let off = (at_t0 - LAHIRI_MEAN_AT_T0) * 3600.0;
+        assert!((0.12..0.14).contains(&off), "offset {off}″");
+    }
+
+    #[test]
+    fn true_ayanamsa_is_mean_plus_nutation() {
+        let jd = 2_460_310.5;
+        let d = (lahiri_ayanamsa_true(jd) - lahiri_ayanamsa(jd)) * 3600.0;
+        assert!(d.abs() < 18.0 && d != 0.0, "{d}″");
+        // Round trip through the true ayanamsa.
+        let sid = tropical_to_sidereal(200.0, jd);
+        assert!((sidereal_to_tropical(sid, jd) - 200.0).abs() < 1e-10);
     }
 
     #[test]

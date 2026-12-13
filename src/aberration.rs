@@ -16,6 +16,33 @@ const C_AU_DAY: f64 = 173.144_632_72;
 /// Constant of aberration in arcseconds (κ).
 const ABERRATION_CONSTANT: f64 = 20.495_52;
 
+/// Schwarzschild radius of the Sun, 2GM☉/c², in AU (SOFA `SRS`).
+pub(crate) const SUN_SCHWARZSCHILD_AU: f64 = 1.974_125_743_36e-8;
+
+/// Gravitational light deflection by the Sun (SOFA `iauLd` with unit mass):
+/// `p′ = p + w · p × (e × q)`, `w = (2GM/c²) / (|E − S| (q · (q + e)))`.
+///
+/// `p` — unit vector observer → body; `q` — unit vector Sun → body; `e` —
+/// unit vector Sun → observer; `em` — Sun–observer distance (AU). Any
+/// Cartesian frame works (the formula is rotation-invariant). The effect is
+/// 1.75″ at the solar limb, ~4 mas at 90° elongation.
+#[must_use]
+pub(crate) fn deflect_by_sun(p: [f64; 3], q: [f64; 3], e: [f64; 3], em: f64) -> [f64; 3] {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let dlim = 1e-6 / (em * em).max(1.0);
+    let qpe = [q[0] + e[0], q[1] + e[1], q[2] + e[2]];
+    let w = SUN_SCHWARZSCHILD_AU / em / dot(q, qpe).max(dlim);
+    let peq = cross(p, cross(e, q));
+    [p[0] + w * peq[0], p[1] + w * peq[1], p[2] + w * peq[2]]
+}
+
 // ---------------------------------------------------------------------------
 // Light-time correction
 // ---------------------------------------------------------------------------
