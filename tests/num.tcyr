@@ -1,0 +1,144 @@
+# num.tcyr — Kahan's sum and the root finder: 1.1.0's tests, and what a refusal and a degenerate bracket do. Values are
+# parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+
+# A searched function's count of its calls, and where its step is.
+struct Counted { calls: i64; at: f64; }
+
+# The word p as a count.
+#must_use
+fn counted(p): *Counted {
+    return p;
+}
+
+# 1.1.0's test function: sin(x − 1.234567) + 0.1 (x − 1.234567), counting its calls.
+fn wavy(ctx, call): i64 {
+    var n: *Counted = counted(ctx);
+    var v: *JyotishRootCall = _jyotish_root_call(call);
+    n.calls = n.calls + 1;
+    var d: f64 = v.x - 1.234567;
+    var s: f64 = _jyotish_sin(d);
+    v.value = s + 0.1 * d;
+    return 0;
+}
+
+# A step from −1 to 1 at the context's `at`.
+fn step(ctx, call): i64 {
+    var n: *Counted = counted(ctx);
+    var v: *JyotishRootCall = _jyotish_root_call(call);
+    n.calls = n.calls + 1;
+    if (v.x < n.at) { v.value = -1.0; } else { v.value = 1.0; }
+    return 0;
+}
+
+# A function that refuses at its first call, with code 7.
+fn refuses(ctx, call): i64 {
+    var n: *Counted = counted(ctx);
+    n.calls = n.calls + 1;
+    return 7;
+}
+
+# rust src/num.rs: kahan_sum_basic
+fn kahan_sum_basic() {
+    test_group("Kahan: 1 + 2 + 3");
+    var k: JyotishKahanSum;
+    jyotish_kahan_sum_new(&k);
+    jyotish_kahan_sum_add(&k, 1.0);
+    jyotish_kahan_sum_add(&k, 2.0);
+    jyotish_kahan_sum_add(&k, 3.0);
+    var d: f64 = jyotish_kahan_sum_sum(&k) - 6.0;
+    assert(f64_abs(d) < 0.000000000000001, "the sum is 6");
+}
+
+# rust src/num.rs: kahan_vs_naive_precision
+fn kahan_vs_naive_precision() {
+    test_group("Kahan against a plain sum of 0.1, a million times");
+    var naive: f64 = 0.0;
+    var k: JyotishKahanSum;
+    jyotish_kahan_sum_new(&k);
+    var i = 0;
+    while (i < 1000000) {
+        naive = naive + 0.1;
+        jyotish_kahan_sum_add(&k, 0.1);
+        i = i + 1;
+    }
+    var expected: f64 = 1000000.0 * 0.1;
+    var naive_err: f64 = f64_abs(naive - expected);
+    var kahan_err: f64 = f64_abs(jyotish_kahan_sum_sum(&k) - expected);
+    assert(kahan_err < naive_err, "Kahan's error is the smaller");
+}
+
+# rust src/num.rs: find_root_converges_fast_and_stays_bracketed
+fn find_root_converges_fast_and_stays_bracketed() {
+    test_group("find_root: fast on a smooth function, and on a step");
+    var n: Counted;
+    n.calls = 0;
+    var m: f64 = -1.234567;
+    var sm: f64 = _jyotish_sin(m);
+    var fa: f64 = sm - 0.1234567;
+    var e: f64 = 3.0 - 1.234567;
+    var se: f64 = _jyotish_sin(e);
+    var fb: f64 = se + 0.1 * (3.0 - 1.234567);
+    var root: f64[1];
+    assert_eq(_jyotish_find_root(&wavy, &n, 0.0, 3.0, fa, fb, 0.0000000001, &root), 0, "the search succeeds");
+    var off: f64 = root[0] - 1.234567;
+    assert(f64_abs(off) < 0.000000001, "to 1e-9 of the root");
+    assert(n.calls < 15, "in fewer than 15 calls");
+    n.at = 0.3;
+    assert_eq(_jyotish_find_root(&step, &n, 0.0, 1.0, -1.0, 1.0, 0.000000001, &root), 0, "a step: the search succeeds");
+    var to_step: f64 = root[0] - 0.3;
+    assert(f64_abs(to_step) < 0.000001, "and halves its way to the step");
+}
+
+# A refusal comes back at once, with its code, and a zero at an end needs no call.
+fn refusals_and_ends() {
+    test_group("find_root: a refusal, and a root at an end");
+    var n: Counted;
+    n.calls = 0;
+    var root: f64[1];
+    root[0] = 5.0;
+    var code = _jyotish_find_root(&refuses, &n, 0.0, 1.0, -1.0, 1.0, 0.000000001, &root);
+    assert_eq(code, 7, "the function's code comes back");
+    assert_eq(n.calls, 1, "after its one call");
+    assert(root[0] == 5.0, "and nothing is written");
+    n.calls = 0;
+    assert_eq(_jyotish_find_root(&refuses, &n, 2.0, 3.0, 0.0, 1.0, 0.000000001, &root), 0, "fa = 0: a is the root");
+    assert(root[0] == 2.0 && n.calls == 0, "with no call");
+    assert_eq(_jyotish_find_root(&refuses, &n, 2.0, 3.0, 1.0, 0.0, 0.000000001, &root), 0, "fb = 0: b is the root");
+    assert(root[0] == 3.0 && n.calls == 0, "with no call");
+}
+
+# A bracket the wrong way round is searched as it is; one without a root still ends, inside it.
+fn odd_brackets() {
+    test_group("find_root: brackets the wrong way round, and without a root");
+    var n: Counted;
+    n.calls = 0;
+    n.at = 0.3;
+    var root: f64[1];
+    assert_eq(_jyotish_find_root(&step, &n, 1.0, 0.0, 1.0, -1.0, 0.000000001, &root), 0, "b < a");
+    var to_step: f64 = root[0] - 0.3;
+    assert(f64_abs(to_step) < 0.000001, "finds the step");
+    n.at = 5.0;
+    n.calls = 0;
+    assert_eq(_jyotish_find_root(&step, &n, 0.0, 1.0, -1.0, -1.0, 0.000000001, &root), 0, "no sign change");
+    assert(root[0] >= 0.0 && root[0] <= 1.0, "ends inside the bracket");
+    assert(n.calls <= 200, "within 200 calls");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    kahan_sum_basic();
+    kahan_vs_naive_precision();
+    find_root_converges_fast_and_stays_bracketed();
+    refusals_and_ends();
+    odd_brackets();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

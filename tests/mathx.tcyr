@@ -1,0 +1,108 @@
+# mathx.tcyr — what golden rows cannot say of src/mathx.cyr: that two ways of working out the same thing agree over many
+# arguments, and the special values Rust documents for each float method. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+
+# The bits of x.
+#must_use
+fn bits(x: f64): i64 {
+    return load64(&x);
+}
+
+# sin_cos is one call of ganita's sincos; sin and cos are two. Their results are the same bits.
+fn sin_cos_agrees() {
+    test_group("sin_cos against sin and cos");
+    var bad = 0;
+    var k = 0;
+    while (k < 20000) {
+        var x: f64 = f64_from(k - 10000) * 0.0123456789;
+        var s, c = _jyotish_sin_cos(x);
+        var s1: f64 = _jyotish_sin(x);
+        var c1: f64 = _jyotish_cos(x);
+        if (bits(s) != bits(s1) || bits(c) != bits(c1)) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "20,000 arguments, the same bits");
+}
+
+# The special values of the transcendentals: C99 Annex F's, as glibc's are.
+fn specials() {
+    test_group("special values of the transcendentals");
+    var nan: f64 = F64_NAN;
+    var inf: f64 = F64_INFINITY;
+    var z: f64 = -0.0;
+    assert_eq(_jyotish_is_nan(_jyotish_sin(nan)), 1, "sin(NaN) is a NaN");
+    assert_eq(_jyotish_is_nan(_jyotish_cos(inf)), 1, "cos(∞) is a NaN");
+    assert_eq(bits(_jyotish_sin(z)), bits(z), "sin(−0) is −0");
+    assert_eq(bits(_jyotish_atan2(0.0, z)), bits(_JYOTISH_PI), "atan2(0, −0) is π");
+    var minus_pi: f64 = -_JYOTISH_PI;
+    assert_eq(bits(_jyotish_atan2(z, z)), bits(minus_pi), "atan2(−0, −0) is −π");
+    assert_eq(bits(_jyotish_hypot(inf, nan)), bits(inf), "hypot(∞, NaN) is ∞");
+    assert_eq(_jyotish_is_nan(_jyotish_asin(1.0000000000000002)), 1, "asin past 1 is a NaN");
+    assert_eq(bits(_jyotish_acos(1.0)), bits(0.0), "acos(1) is +0");
+    assert_eq(bits(_jyotish_to_radians(180.0)), bits(_JYOTISH_PI), "180° is π");
+    assert_eq(bits(_jyotish_to_degrees(_JYOTISH_PI)), bits(180.0), "π is 180°");
+}
+
+# max, min and clamp: a NaN operand is ignored, equal operands give the second, and clamp keeps a zero's sign.
+fn max_min_clamp() {
+    test_group("max, min and clamp");
+    var nan: f64 = F64_NAN;
+    var z: f64 = -0.0;
+    assert_eq(bits(_jyotish_max(nan, 1.0)), bits(1.0), "max(NaN, 1) is 1");
+    assert_eq(bits(_jyotish_max(1.0, nan)), bits(1.0), "max(1, NaN) is 1");
+    assert_eq(bits(_jyotish_min(nan, 1.0)), bits(1.0), "min(NaN, 1) is 1");
+    assert_eq(_jyotish_is_nan(_jyotish_max(nan, nan)), 1, "max of two NaNs is a NaN");
+    assert_eq(bits(_jyotish_max(z, 0.0)), bits(0.0), "max(−0, 0) is the second, 0");
+    assert_eq(bits(_jyotish_max(0.0, z)), bits(z), "max(0, −0) is the second, −0");
+    assert_eq(bits(_jyotish_clamp(z, 0.0, 1.0)), bits(z), "clamp(−0, 0, 1) keeps −0");
+    assert_eq(_jyotish_is_nan(_jyotish_clamp(nan, 0.0, 1.0)), 1, "clamp passes a NaN through");
+    assert_eq(bits(_jyotish_clamp(1.5, -1.0, 1.0)), bits(1.0), "clamp(1.5, −1, 1) is 1");
+}
+
+# rem_euclid, round, fract, signum, copysign and total_cmp, at the values Rust's documentation names.
+fn rules() {
+    test_group("Rust's documented values");
+    var nan: f64 = F64_NAN;
+    var inf: f64 = F64_INFINITY;
+    var z: f64 = -0.0;
+    var tiny: f64 = -0.00000000000000000001;
+    assert_eq(bits(_jyotish_rem_euclid(tiny, 24.0)), bits(24.0), "rem_euclid(−1e-20, 24) is 24: the add rounds");
+    assert_eq(bits(_jyotish_rem_euclid(z, 360.0)), bits(z), "rem_euclid(−0, 360) is −0");
+    assert_eq(bits(_jyotish_rem_euclid(-1.0, inf)), bits(inf), "rem_euclid(−1, ∞) is ∞");
+    assert_eq(_jyotish_is_nan(_jyotish_rem_euclid(inf, 360.0)), 1, "rem_euclid(∞, 360) is a NaN");
+    assert_eq(bits(_jyotish_rem_euclid(-90.0, 360.0)), bits(270.0), "rem_euclid(−90, 360) is 270");
+    assert_eq(bits(_jyotish_round(0.5)), bits(1.0), "round(0.5) is 1");
+    assert_eq(bits(_jyotish_round(-2.5)), bits(-3.0), "round(−2.5) is −3: a half goes away from zero");
+    assert_eq(bits(_jyotish_round(0.49999999999999994)), bits(0.0), "round of the double below a half is 0");
+    assert_eq(bits(_jyotish_round(-0.25)), bits(z), "round(−0.25) is −0");
+    assert_eq(bits(_jyotish_fract(z)), bits(0.0), "fract(−0) is +0");
+    assert_eq(bits(_jyotish_fract(-1.25)), bits(-0.25), "fract(−1.25) is −0.25");
+    assert_eq(_jyotish_is_nan(_jyotish_fract(inf)), 1, "fract(∞) is a NaN");
+    assert_eq(bits(_jyotish_signum(z)), bits(-1.0), "signum(−0) is −1");
+    assert_eq(_jyotish_is_nan(_jyotish_signum(nan)), 1, "signum(NaN) is a NaN");
+    assert_eq(bits(_jyotish_copysign(2.0, z)), bits(-2.0), "copysign(2, −0) is −2");
+    assert_eq(_jyotish_total_cmp(z, 0.0), 0 - 1, "−0 comes before 0");
+    assert_eq(_jyotish_total_cmp(nan, inf), 1, "a positive NaN comes after ∞");
+    var minus_nan: f64 = -nan;
+    var minus_inf: f64 = -inf;
+    assert_eq(_jyotish_total_cmp(minus_nan, minus_inf), 0 - 1, "a negative NaN comes before −∞");
+    assert_eq(_jyotish_total_cmp(1.0, 1.0), 0, "a number is itself");
+    assert_eq(_jyotish_is_finite(inf), 0, "∞ is not finite");
+    assert_eq(_jyotish_is_finite(F64_MAX), 1, "the largest double is");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    sin_cos_agrees();
+    specials();
+    max_min_clamp();
+    rules();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

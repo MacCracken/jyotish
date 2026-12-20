@@ -27,6 +27,9 @@ release milestone.
   and the audit. With it come surface parity (373 items of 1.1.0, each with its Cyrius name or an ADR 002 row), the ledger of 1.1.0's 404 tests, 114
   documentation examples and 49 benches, the upstream ledger, and a check of every link.
 - `scripts/oracle/mutants.txt`, the record of the full mutant run: 636 literals of the models made wrong, 461 caught, every survivor explained.
+- **M1 part 1, the foundation's numbers**: `dist/jyotish.cyr`, the one bundle, with `src/mathx.cyr` (the 26 float methods 1.1.0 calls: ganita's correctly
+  rounded transcendentals and Rust's float rules), `src/num.cyr` (Kahan's sum and the root finder every search uses), `src/coords.cyr` and the generated
+  `src/constants.cyr`. 9,881 golden rows replay bit for bit on x86_64 ELF, aarch64 and PE, and 1.1.0's 9 tests of `num` and `coords` are ported.
 
 ### Changed
 

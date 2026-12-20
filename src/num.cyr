@@ -1,0 +1,91 @@
+# num.cyr — Kahan's compensated sum, and the bracketed root finder every search uses.
+# spec: num.rs
+
+# A running sum and the error its additions have dropped, which the next addition puts back: the error grows as O(ε)
+# where a plain sum's grows as O(n·ε).
+struct JyotishKahanSum { sum: f64; compensation: f64; }
+
+# Puts the sum of nothing at `out`: Rust's `KahanSum::new()`, and its `Default`.
+fn jyotish_kahan_sum_new(out: *JyotishKahanSum): i64 {
+    out.sum = 0.0;
+    out.compensation = 0.0;
+    return 0;
+}
+
+# Adds `value` to the sum at `k`, with the compensation: Rust's `KahanSum::add`.
+fn jyotish_kahan_sum_add(k: *JyotishKahanSum, value: f64): i64 {
+    var y: f64 = value - k.compensation;
+    var t: f64 = k.sum + y;
+    k.compensation = (t - k.sum) - y;
+    k.sum = t;
+    return 0;
+}
+
+# The sum at `k`: Rust's `KahanSum::sum`.
+#must_use
+fn jyotish_kahan_sum_sum(k: *JyotishKahanSum): f64 {
+    return k.sum;
+}
+
+# What `_jyotish_find_root` asks its function: the value at `x`, which the function writes to `value`.
+struct JyotishRootCall { x: f64; value: f64; }
+
+# The word p as a root call, for a searched function.
+#must_use
+fn _jyotish_root_call(p): *JyotishRootCall {
+    return p;
+}
+
+# The root of the function `cb` inside the bracket [a, b], where fa and fb are its values at a and b and have opposite
+# signs, to within `tol` in x: num::find_root. `cb(ctx, call)` gets a `*JyotishRootCall`, writes the value at `call.x`,
+# and returns 0, or a JYOTISH_ERR_* code, which this returns at once, as Rust's `f(c)?` does. On 0 the root is at `out`.
+# `cb` is never null: its callers are the library's own searches.
+#
+# The Illinois variant of regula falsi: it never leaves the bracket, so it is as safe as bisection, and converges
+# superlinearly on a smooth function. Where the secant point is not strictly inside the bracket, it halves instead. It
+# stops at a zero, at a bracket narrower than tol, at a step under tol/2, or after 200 steps with the middle of the
+# bracket.
+fn _jyotish_find_root(cb: *fn, ctx, a: f64, b: f64, fa: f64, fb: f64, tol: f64, out: *f64): i64 {
+    if (fa == 0.0) {
+        out[0] = a;
+        return 0;
+    }
+    if (fb == 0.0) {
+        out[0] = b;
+        return 0;
+    }
+    var retained = 0;                  # the end kept by the previous step: -1 for a, 1 for b
+    var prev: f64 = F64_NAN;
+    var call: JyotishRootCall;
+    for (var i = 0; i < 200; i += 1) {
+        var secant: f64 = (a * fb - b * fa) / (fb - fa);
+        var lo: f64 = _jyotish_min(a, b);
+        var hi: f64 = _jyotish_max(a, b);
+        var c: f64 = 0.5 * (a + b);
+        if (secant > lo && secant < hi) { c = secant; }
+        call.x = c;
+        var code = callptr(cb, ctx, &call);
+        if (code != 0) { return code; }
+        var fc: f64 = call.value;
+        var width: f64 = f64_abs(b - a);
+        var step: f64 = f64_abs(c - prev);
+        if (fc == 0.0 || width < tol || step < 0.5 * tol) {
+            out[0] = c;
+            return 0;
+        }
+        prev = c;
+        if ((fc < 0.0) == (fb < 0.0)) {
+            b = c;
+            fb = fc;
+            if (retained == 0 - 1) { fa = fa * 0.5; }
+            retained = 0 - 1;
+        } else {
+            a = c;
+            fa = fc;
+            if (retained == 1) { fb = fb * 0.5; }
+            retained = 1;
+        }
+    }
+    out[0] = 0.5 * (a + b);
+    return 0;
+}

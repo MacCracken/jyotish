@@ -263,6 +263,23 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M1 part 1 (2026-12-20)
+
+**The bits gate opens.** `tests/parity.tcyr` replays the golden corpus that `gen.py` writes from the models: 9,881 rows, **0 differ**, on x86_64 ELF, ELF with
+`--bounds`, aarch64 (qemu) and PE (wine), whose outputs are the same text.
+
+| Module | Rows | What |
+|---|---:|---|
+| `constants` | 3 | π and the factors of `to_radians` and `to_degrees`, as the compiler reads them |
+| `math` | 3,009 | the nine transcendentals and `sin_cos`, against MPFR |
+| `floats` | 5,369 | Rust's float methods that are no transcendental: `rem_euclid`, `clamp`, `max`, `min`, `total_cmp`, `round`, `fract` and the rest |
+| `coords` | 1,251 | the six functions, with the edges of each range: −0, tiny negatives, multiples of the turn, the ecliptic's poles, NaN and the infinities |
+| `num` | 249 | Kahan sums, and `find_root` over 180 brackets: a smooth function, a step and one that refuses at its n-th call. Each row has the root and the calls it took |
+
+**Measured, not gated** (`cyrius bench`, `tests/primitives.bcyr`, this host): a call through the bench's dispatch, whose floor is 8 ns, costs sin 80, cos 80, sin_cos
+99, tan 148, asin 112, acos 104, atan 93, atan2 92, hypot 125, rem_euclid 16 ns; `normalize_degrees` 18, `mean_obliquity` 12, `ecliptic_to_equatorial` 757; a Kahan
+addition 9 ns.
+
 ## The gates (part 5, 2026-12-20)
 
 `bash scripts/gates.sh` on a quiet host: **41 steps pass in 28 minutes**, 28 of them the truth gate's (`--rows 200`: 278 cases, 24,887 rows, 8 workers). Two steps wait for M1

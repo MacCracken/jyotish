@@ -1,0 +1,118 @@
+# primitives.bcyr — the cost of each correctly rounded primitive and of M1's functions: the floor under every formula
+# that calls them (P6). criterion has no twin for these; 1.1.0 called glibc. Each runs over 1,024 arguments in the
+# ranges jyotish's formulas reach.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+
+const ARGS = 1024;
+const CALLS = 16384;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var angles: f64[ARGS];    # -2π to 2π
+var units: f64[ARGS];     # -1 to 1
+var degrees: f64[ARGS];   # -720 to 720
+var sink = 0;
+
+# One function by number; 0 is the loop's floor.
+fn call(which, a: f64, u: f64, d: f64): f64 {
+    match which {
+        1 => { return _jyotish_sin(a); }
+        2 => { return _jyotish_cos(a); }
+        3 => {
+            var p, q = _jyotish_sin_cos(a);
+            return p + q;
+        }
+        4 => { return _jyotish_tan(a); }
+        5 => { return _jyotish_asin(u); }
+        6 => { return _jyotish_acos(u); }
+        7 => { return _jyotish_atan(a); }
+        8 => { return _jyotish_atan2(u, a); }
+        9 => { return _jyotish_hypot(u, a); }
+        10 => { return _jyotish_rem_euclid(d, 360.0); }
+        11 => { return jyotish_normalize_degrees(d); }
+        12 => { return jyotish_mean_obliquity(u); }
+        13 => {
+            var ra, dec = jyotish_ecliptic_to_equatorial(d, 45.0 * u, 23.4392911);
+            return ra + dec;
+        }
+        _ => { return a; }
+    }
+    return a;
+}
+
+# Times WINDOWS windows of CALLS calls of function `which`.
+fn measure(name, which) {
+    var b = bench_new(name);
+    var w = 0;
+    var r: f64 = 0.0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            var k = i & (ARGS - 1);
+            var y: f64 = call(which, angles[k], units[k], degrees[k]);
+            r = r + y;
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    sink = sink + load64(&r);
+    bench_report(b);
+}
+
+# The cost of one Kahan addition.
+fn measure_kahan() {
+    var b = bench_new("kahan_add");
+    var k: JyotishKahanSum;
+    jyotish_kahan_sum_new(&k);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            jyotish_kahan_sum_add(&k, units[i & (ARGS - 1)]);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    var s: f64 = jyotish_kahan_sum_sum(&k);
+    sink = sink + load64(&s);
+    bench_report(b);
+}
+
+# Fills the arguments and times each function.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ARGS) {
+        var t: f64 = f64_from(k) / 1024.0;
+        angles[k] = (2.0 * t - 1.0) * 2.0 * _JYOTISH_PI;
+        units[k] = 2.0 * t - 1.0;
+        degrees[k] = (2.0 * t - 1.0) * 720.0;
+        k = k + 1;
+    }
+    measure("floor", 0);
+    measure("sin", 1);
+    measure("cos", 2);
+    measure("sin_cos", 3);
+    measure("tan", 4);
+    measure("asin", 5);
+    measure("acos", 6);
+    measure("atan", 7);
+    measure("atan2", 8);
+    measure("hypot", 9);
+    measure("rem_euclid", 10);
+    measure("normalize_degrees", 11);
+    measure("mean_obliquity", 12);
+    measure("ecliptic_to_equatorial", 13);
+    measure_kahan();
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

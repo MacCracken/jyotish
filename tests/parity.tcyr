@@ -1,0 +1,193 @@
+# parity.tcyr — replays the golden corpus (tests/golden/*.tsv) against the port, every class at 0 ulp: the bits gate
+# (ADR 003).
+#
+# The corpus is generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first. Its values are
+# the models', which the truth gate holds to the exact ones. The reader and the comparison are tests/parity_core.cyr;
+# tests/parity_const.cyr, generated, reads the constants back; this file holds the dispatchers, and replays every
+# module that modules.txt lists.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "tests/parity_const.cyr"
+include "tests/parity_core.cyr"
+
+# Records an f64 output.
+fn _par_got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# Input k as an f64.
+#must_use
+fn _par_f(k): f64 {
+    var x: f64 = load64(&_par_in_val + k * 8);
+    return x;
+}
+
+# constants: `<where>::<NAME>`.
+fn _par_constants(fp, n): i64 {
+    var ok, v = _par_const(fp, n);
+    if (ok == 0) { return 0; }
+    return 1 + _par_got(load64(&_par_want_kind), v);
+}
+
+# math: the correctly rounded functions of src/mathx.cyr, by their Rust names.
+fn _par_math(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    if (_par_eq(fp, n, "f64::sin") == 1) { return 1 + _par_got_f(_jyotish_sin(x)); }
+    if (_par_eq(fp, n, "f64::cos") == 1) { return 1 + _par_got_f(_jyotish_cos(x)); }
+    if (_par_eq(fp, n, "f64::tan") == 1) { return 1 + _par_got_f(_jyotish_tan(x)); }
+    if (_par_eq(fp, n, "f64::asin") == 1) { return 1 + _par_got_f(_jyotish_asin(x)); }
+    if (_par_eq(fp, n, "f64::acos") == 1) { return 1 + _par_got_f(_jyotish_acos(x)); }
+    if (_par_eq(fp, n, "f64::atan") == 1) { return 1 + _par_got_f(_jyotish_atan(x)); }
+    if (_par_eq(fp, n, "f64::atan2") == 1) { return 1 + _par_got_f(_jyotish_atan2(x, y)); }
+    if (_par_eq(fp, n, "f64::hypot") == 1) { return 1 + _par_got_f(_jyotish_hypot(x, y)); }
+    if (_par_eq(fp, n, "f64::sin_cos") == 1) {
+        var s, c = _jyotish_sin_cos(x);
+        return 1 + _par_got_f(s) + _par_got_f(c);
+    }
+    return 0;
+}
+
+# floats: Rust's float methods that are no transcendental.
+fn _par_floats(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    var z: f64 = _par_f(2);
+    if (_par_eq(fp, n, "f64::sqrt") == 1) { return 1 + _par_got_f(f64_sqrt(x)); }
+    if (_par_eq(fp, n, "f64::floor") == 1) { return 1 + _par_got_f(f64_floor(x)); }
+    if (_par_eq(fp, n, "f64::ceil") == 1) { return 1 + _par_got_f(f64_ceil(x)); }
+    if (_par_eq(fp, n, "f64::abs") == 1) { return 1 + _par_got_f(f64_abs(x)); }
+    if (_par_eq(fp, n, "f64::signum") == 1) { return 1 + _par_got_f(_jyotish_signum(x)); }
+    if (_par_eq(fp, n, "f64::round") == 1) { return 1 + _par_got_f(_jyotish_round(x)); }
+    if (_par_eq(fp, n, "f64::fract") == 1) { return 1 + _par_got_f(_jyotish_fract(x)); }
+    if (_par_eq(fp, n, "f64::to_radians") == 1) { return 1 + _par_got_f(_jyotish_to_radians(x)); }
+    if (_par_eq(fp, n, "f64::to_degrees") == 1) { return 1 + _par_got_f(_jyotish_to_degrees(x)); }
+    if (_par_eq(fp, n, "f64::is_finite") == 1) { return 1 + _par_got(105, _jyotish_is_finite(x)); }
+    if (_par_eq(fp, n, "f64::is_nan") == 1) { return 1 + _par_got(105, _jyotish_is_nan(x)); }
+    if (_par_eq(fp, n, "f64::clamp") == 1) { return 1 + _par_got_f(_jyotish_clamp(x, y, z)); }
+    if (_par_eq(fp, n, "f64::max") == 1) { return 1 + _par_got_f(_jyotish_max(x, y)); }
+    if (_par_eq(fp, n, "f64::min") == 1) { return 1 + _par_got_f(_jyotish_min(x, y)); }
+    if (_par_eq(fp, n, "f64::copysign") == 1) { return 1 + _par_got_f(_jyotish_copysign(x, y)); }
+    if (_par_eq(fp, n, "f64::total_cmp") == 1) { return 1 + _par_got(105, _jyotish_total_cmp(x, y)); }
+    if (_par_eq(fp, n, "f64::rem_euclid") == 1) { return 1 + _par_got_f(_jyotish_rem_euclid(x, y)); }
+    return 0;
+}
+
+# coords: src/coords.cyr.
+fn _par_coords(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    if (_par_eq(fp, n, "coords::deg_to_rad") == 1) { return 1 + _par_got_f(jyotish_deg_to_rad(x)); }
+    if (_par_eq(fp, n, "coords::rad_to_deg") == 1) { return 1 + _par_got_f(jyotish_rad_to_deg(x)); }
+    if (_par_eq(fp, n, "coords::normalize_degrees") == 1) { return 1 + _par_got_f(jyotish_normalize_degrees(x)); }
+    if (_par_eq(fp, n, "coords::normalize_radians") == 1) { return 1 + _par_got_f(jyotish_normalize_radians(x)); }
+    if (_par_eq(fp, n, "coords::mean_obliquity") == 1) { return 1 + _par_got_f(jyotish_mean_obliquity(x)); }
+    if (_par_eq(fp, n, "coords::ecliptic_to_equatorial") == 1) {
+        var ra, dec = jyotish_ecliptic_to_equatorial(x, _par_f(1), _par_f(2));
+        return 1 + _par_got_f(ra) + _par_got_f(dec);
+    }
+    return 0;
+}
+
+# One function that find_root searches, as gen.py's `searched` has it: sin(x − c) + k(x − c), or a step at c; it refuses
+# with code 7 at its `refuse_at`-th call, and counts its calls.
+struct ParSearch { step: i64; c: f64; k: f64; refuse_at: i64; calls: i64; }
+
+# The word p as a search's context.
+#must_use
+fn _par_search(p): *ParSearch {
+    return p;
+}
+
+# The searched function, for `_jyotish_find_root`.
+fn _par_searched(ctx, call): i64 {
+    var s: *ParSearch = _par_search(ctx);
+    var v: *JyotishRootCall = _jyotish_root_call(call);
+    s.calls = s.calls + 1;
+    if (s.calls == s.refuse_at) { return 7; }
+    if (s.step == 1) {
+        if (v.x < s.c) { v.value = -1.0; } else { v.value = 1.0; }
+        return 0;
+    }
+    var d: f64 = v.x - s.c;
+    var sine: f64 = _jyotish_sin(d);
+    v.value = sine + s.k * d;
+    return 0;
+}
+
+# num: Kahan's sum of every input, and find_root over the three families.
+fn _par_num(fp, n): i64 {
+    if (_par_eq(fp, n, "num::KahanSum") == 1) {
+        var k: JyotishKahanSum;
+        jyotish_kahan_sum_new(&k);
+        var i = 0;
+        while (i < _par_in_n) {
+            jyotish_kahan_sum_add(&k, _par_f(i));
+            i = i + 1;
+        }
+        return 1 + _par_got_f(jyotish_kahan_sum_sum(&k));
+    }
+    var known = _par_eq(fp, n, "num::find_root(sine)") + _par_eq(fp, n, "num::find_root(refuse)");
+    var step = _par_eq(fp, n, "num::find_root(step)");
+    if (known + step == 0) { return 0; }
+    var s: ParSearch;
+    s.step = step;
+    s.c = _par_f(0);
+    s.k = _par_f(1);
+    s.refuse_at = load64(&_par_in_val + 56);
+    s.calls = 0;
+    var root: f64[1];
+    var code = _jyotish_find_root(&_par_searched, &s, _par_f(2), _par_f(3), _par_f(4), _par_f(5), _par_f(6), &root);
+    _par_got(105, code);
+    if (code == 0) { _par_got_f(root[0]); } else { _par_got(110, 0); }
+    _par_got(105, s.calls);
+    return 1;
+}
+
+# The dispatch tests/parity_core.cyr calls for each row: 1 when a module knows the function.
+fn _par_dispatch(fp, n): i64 {
+    if (_par_constants(fp, n) == 1) { return 1; }
+    if (_par_math(fp, n) == 1) { return 1; }
+    if (_par_floats(fp, n) == 1) { return 1; }
+    if (_par_coords(fp, n) == 1) { return 1; }
+    return _par_num(fp, n);
+}
+
+# Replays tests/golden/<name>.tsv, the n bytes at p naming it; a module with no rows or no file fails.
+fn _par_replay(p, n): i64 {
+    var path = alloc(n + 32);
+    memcpy(path, "tests/golden/", 13);
+    memcpy(path + 13, p, n);
+    memcpy(path + 13 + n, ".tsv", 5);
+    var rows = _par_file(path);
+    test_group(path);
+    assert(rows > 0, "the module has rows, and they were read");
+    return rows;
+}
+
+# Replays every module modules.txt lists, and says how it went.
+fn main(): i64 {
+    alloc_init();
+    test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
+    var size = 0;
+    var list = file_read_whole("tests/golden/modules.txt", &size);
+    var modules = 0;
+    var at = 0;
+    while (list > 0 && at < size) {
+        var end = _par_field(list + at, list + size, 10) - list;
+        _par_replay(list + at, end - at);
+        modules = modules + 1;
+        at = end + 1;
+    }
+    assert(modules >= 5, "modules.txt lists the golden modules");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

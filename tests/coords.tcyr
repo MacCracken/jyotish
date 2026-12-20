@@ -1,0 +1,126 @@
+# coords.tcyr — angles, the mean obliquity, and ecliptic to equatorial: 1.1.0's tests, and the edges the port keeps.
+# Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+
+# The bits of x.
+#must_use
+fn bits(x: f64): i64 {
+    return load64(&x);
+}
+
+# rust src/coords.rs: deg_rad_roundtrip
+fn deg_rad_roundtrip() {
+    test_group("degrees to radians and back");
+    var r: f64 = jyotish_deg_to_rad(123.456);
+    var d: f64 = jyotish_rad_to_deg(r) - 123.456;
+    assert(f64_abs(d) < 0.000000000001, "123.456° comes back to 1e-12");
+}
+
+# rust src/coords.rs: normalize_degrees_cases
+fn normalize_degrees_cases() {
+    test_group("normalize_degrees");
+    var a: f64 = jyotish_normalize_degrees(0.0);
+    var b: f64 = jyotish_normalize_degrees(360.0);
+    var c: f64 = jyotish_normalize_degrees(-90.0) - 270.0;
+    var d: f64 = jyotish_normalize_degrees(720.5) - 0.5;
+    assert(f64_abs(a) < 0.0000000001, "0 is 0");
+    assert(f64_abs(b) < 0.0000000001, "360 is 0");
+    assert(f64_abs(c) < 0.0000000001, "−90 is 270");
+    assert(f64_abs(d) < 0.0000000001, "720.5 is 0.5");
+}
+
+# rust src/coords.rs: normalize_is_half_open
+fn normalize_is_half_open() {
+    test_group("normalize is half open");
+    var tiny: f64[3];
+    tiny[0] = -0.00000000000001;
+    tiny[1] = -0.000000000000001;
+    tiny[2] = -F64_MIN_POSITIVE;
+    var turn: f64 = 2.0 * _JYOTISH_PI;
+    var k = 0;
+    while (k < 3) {
+        var d: f64 = jyotish_normalize_degrees(tiny[k]);
+        assert(d >= 0.0 && d < 360.0, "a tiny negative angle comes into [0, 360)");
+        var r: f64 = jyotish_normalize_radians(tiny[k] * 0.001);
+        assert(r >= 0.0 && r < turn, "and in radians into [0, 2π)");
+        k = k + 1;
+    }
+}
+
+# rust src/coords.rs: ecliptic_to_equatorial_never_nan_near_pole
+fn ecliptic_to_equatorial_never_nan_near_pole() {
+    test_group("ecliptic to equatorial beside the pole");
+    var bad = 0;
+    var i = 0;
+    while (i < 2000) {
+        var e: f64 = 23.43929111 + f64_from(i) * 0.000000001;
+        var ra, dec = jyotish_ecliptic_to_equatorial(90.0, 90.0 - e, e);
+        if (_jyotish_is_finite(ra) == 0 || _jyotish_is_finite(dec) == 0) { bad = bad + 1; }
+        if (dec > 90.0) { bad = bad + 1; }
+        i = i + 1;
+    }
+    assert_eq(bad, 0, "2,000 obliquities: finite, and the declination no past 90°");
+}
+
+# rust src/coords.rs: mean_obliquity_j2000
+fn mean_obliquity_j2000() {
+    test_group("the mean obliquity");
+    var eps: f64 = jyotish_mean_obliquity(0.0);
+    var off: f64 = eps - 23.4393;
+    assert(f64_abs(off) < 0.001, "23.4393° at J2000.0");
+    var t: f64 = (2446895.5 - 2451545.0) / 36525.0;
+    var at: f64 = jyotish_mean_obliquity(t);
+    var arcsec: f64 = (at - 23.0) * 3600.0 - 26.0 * 60.0;
+    var to_meeus: f64 = arcsec - 27.368;
+    assert(f64_abs(to_meeus) < 0.002, "Meeus's example 22.a: 23°26′27.368″ by IAU 2006");
+    var j2000: f64 = eps * 3600.0 - 84381.406;
+    assert(f64_abs(j2000) < 0.000000001, "84381.406″ at J2000.0");
+}
+
+# rust src/coords.rs: ecliptic_to_equatorial_vernal_equinox
+fn ecliptic_to_equatorial_vernal_equinox() {
+    test_group("the vernal equinox");
+    var ra, dec = jyotish_ecliptic_to_equatorial(0.0, 0.0, 23.4393);
+    var wrapped: f64 = ra - 360.0;
+    assert(f64_abs(ra) < 0.0000000001 || f64_abs(wrapped) < 0.0000000001, "RA is 0");
+    assert(f64_abs(dec) < 0.0000000001, "and so is Dec");
+}
+
+# What the port keeps at the edges: −0 in range, a NaN or an infinity in, the ecliptic poles exactly.
+fn edges() {
+    test_group("edges");
+    var z: f64 = -0.0;
+    var nan: f64 = F64_NAN;
+    var inf: f64 = F64_INFINITY;
+    assert_eq(bits(jyotish_normalize_degrees(z)), bits(z), "−0 is in [0, 360), and is returned as it is");
+    assert_eq(_jyotish_is_nan(jyotish_normalize_degrees(nan)), 1, "a NaN stays a NaN");
+    assert_eq(_jyotish_is_nan(jyotish_normalize_degrees(inf)), 1, "an infinity has no angle");
+    var ra, dec = jyotish_ecliptic_to_equatorial(0.0, 90.0, 23.4393);
+    var to_pole: f64 = dec - (90.0 - 23.4393);
+    assert(f64_abs(to_pole) < 0.000000000001, "the ecliptic's north pole is at 90° − ε");
+    assert(f64_abs(ra - 270.0) < 0.000000000001, "and at RA 18h");
+    var ra2, dec2 = jyotish_ecliptic_to_equatorial(10.0, -90.0, 23.4393);
+    var to_south: f64 = dec2 + (90.0 - 23.4393);
+    assert(f64_abs(to_south) < 0.000000000001, "the south pole at −(90° − ε)");
+    assert(f64_abs(ra2 - 90.0) < 0.000000000001, "and at RA 6h");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    deg_rad_roundtrip();
+    normalize_degrees_cases();
+    normalize_is_half_open();
+    ecliptic_to_equatorial_never_nan_near_pole();
+    mean_obliquity_j2000();
+    ecliptic_to_equatorial_vernal_equinox();
+    edges();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

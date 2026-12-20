@@ -19,10 +19,29 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | done 2026-12-20 (3aa9dce) |
 | M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | done 2026-12-20 (1c2036e); A3–A11 accepted the same day |
 | M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | done 2026-12-20 (ada1a0b); all its proposals accepted the same day |
-| M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | done 2026-12-20, not yet committed |
-| M1–M8 | — |
+| M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | done 2026-12-20 (a758ea8) |
+| M1 part 1: the math primitives, `num` and `coords`, the bundle | done 2026-12-20, not yet committed |
+| M1 part 2: `error`, JSON, owned memory, `planet` | — |
+| M1 part 3: `logging` | — |
+| M2–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M1 part 1, 2026-12-20
+
+- **The bundle**: `dist/jyotish.cyr`, from `[lib]` in `cyrius.cyml`: the generated constants, `mathx`, `num` and `coords`. A consumer that includes it alone
+  builds without a warning and runs on three targets; on ELF it is 16,928 bytes, since dead-code elimination keeps what it calls.
+- **`src/mathx.cyr`**: the 26 float methods 1.1.0 calls. The nine transcendentals are ganita's correctly rounded functions; the rest are Rust's rules.
+- **`src/num.cyr`**: Kahan's sum, and `_jyotish_find_root`, crate-private in 1.1.0 and used by every search from M6. Its function is a callback in ADR 007's shape,
+  `cb(ctx, call)` with a `*JyotishRootCall`, and a code the callback returns comes straight back, as Rust's `f(c)?` does.
+- **`src/coords.cyr`**: the six functions, with the declination by atan2 (A16).
+- **`src/constants.cyr`** is generated: Rust's π and the two factors of `to_radians` and `to_degrees` for now. Each module's constants join with it.
+- **The bits gate**: `tests/parity.tcyr` replays 9,881 golden rows (constants, the primitives, Rust's float rules, `coords`, and `find_root` over a smooth function,
+  a step and one that refuses), every one bit-identical on x86_64 ELF, aarch64 and PE.
+- **Tests**: 1.1.0's 9 tests of `num` and `coords` ported, with the special values Rust documents for each float method; 4 suites, 92 checks. Fuzzing: 200,000
+  rounds, nothing broken. Coverage: every public function runs.
+- **Cost**, on this host: sin 80 ns and atan2 92 ns a call through the bench's dispatch, whose floor is 8 ns; `ecliptic_to_equatorial` 757 ns; a Kahan addition
+  9 ns. 1.1.0 has no bench of these.
 
 ### M0 part 5, 2026-12-20
 
@@ -120,16 +139,16 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M0 is complete** once part 5 is committed. Then **M1, Foundation** (plan §5): the math wrappers, owned memory, the JSON parts, `error`, `logging`, `num`, `planet`
-and `coords`, one verified part at a time, each ending with a summary and a request to commit. A module's part adds its spec file to `LANDED` in
-`scripts/oracle/milestones.py`; the gate then asks for its whole surface (`scripts/surface_parity.py --list` gives every name), tests and benches. M1's first part also
-adds the bundle's steps to `gates.sh`, where it now fails on a `[lib]`.
+**M1 part 2**: `error` (the five codes of D10 and `JyotishError`'s messages, byte for byte), the JSON parts (bayan, ADR 005), owned memory (freelist), and
+`planet` with its three benches. The replay learns enums then. **Part 3**: `logging` under `-D JYOTISH_LOGGING`, with sakshi. Each part ends with the full gate run,
+a summary and a request to commit.
 
 **Worth knowing**
 
 - `bash scripts/gates.sh` takes 28 minutes here, almost all of it the truth gate. Run it alone: it times the benches, and it uses wine and qemu.
 - `truth_check.py .` in full takes 30 minutes and `truth_mutants.py .` 27, each on 14 workers. Run one heavy job at a time. Both print only when they end: an empty
   log is not a hang. A change to a model or a truth needs `truth_mutants.py .` again before the gate will pass.
+- `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's.
 - The models read the published files, so a host or a CI runner without `scripts/oracle/downloads/` skips the truth gate by name. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.

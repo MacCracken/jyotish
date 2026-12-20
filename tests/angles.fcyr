@@ -1,0 +1,130 @@
+# angles.fcyr — M1's numeric functions on random bits, under `cyrius fuzz --poison=ab --bounds`: every f64 there is, not
+# the ones formulas make.
+#
+# Each keeps the range and the symmetry its function has, whatever the argument. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+
+const ROUNDS = 200000;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# An f64 of random bits, or every other time one whose size is nearer 1.
+#must_use
+fn any(k): f64 {
+    var bits = roll();
+    if (k % 2 == 1) { bits = (bits & 0x800FFFFFFFFFFFFF) | ((983 + (bits >> 53) % 80) << 52); }
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and its argument.
+fn want(ok, what, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+# The angles: each in its range, or a NaN for an argument that has none.
+fn angles(x: f64) {
+    var finite = _jyotish_is_finite(x);
+    var d: f64 = jyotish_normalize_degrees(x);
+    want(finite == 0 || (d >= 0.0 && d < 360.0), "normalize_degrees in [0, 360)", x);
+    want(finite == 1 || _jyotish_is_nan(d) == 1, "normalize_degrees of no number is a NaN", x);
+    var turn: f64 = 2.0 * _JYOTISH_PI;
+    var r: f64 = jyotish_normalize_radians(x);
+    want(finite == 0 || (r >= 0.0 && r < turn), "normalize_radians in [0, 2π)", x);
+    var ra, dec = jyotish_ecliptic_to_equatorial(x, x * 0.5, 23.4392911);
+    want(_jyotish_is_nan(ra) == 1 || (ra >= 0.0 && ra < 360.0), "the right ascension in [0, 360)", x);
+    want(_jyotish_is_nan(dec) == 1 || (dec >= -90.0 && dec <= 90.0), "the declination in [−90, 90]", x);
+}
+
+# Two arguments: sin_cos is sin and cos; max, min and clamp agree; a Kahan sum of two is their sum.
+fn pairs(x: f64, y: f64) {
+    var s, c = _jyotish_sin_cos(x);
+    var s1: f64 = _jyotish_sin(x);
+    var c1: f64 = _jyotish_cos(x);
+    want(load64(&s) == load64(&s1) && load64(&c) == load64(&c1), "sin_cos is sin and cos", x);
+    var hi: f64 = _jyotish_max(x, y);
+    var lo: f64 = _jyotish_min(x, y);
+    want(_jyotish_is_nan(x) == 1 || _jyotish_is_nan(y) == 1 || (lo <= hi), "min is no more than max", x);
+    var k: JyotishKahanSum;
+    jyotish_kahan_sum_new(&k);
+    jyotish_kahan_sum_add(&k, x);
+    jyotish_kahan_sum_add(&k, y);
+    var sum: f64 = jyotish_kahan_sum_sum(&k);
+    var plain: f64 = x + y;
+    want(load64(&sum) == load64(&plain) || _jyotish_is_nan(plain) == 1, "a Kahan sum of two is their sum", x);
+}
+
+# A line through zero at `at`, for the root finder.
+struct Line { at: f64; }
+
+# The word p as a line.
+#must_use
+fn line(p): *Line {
+    return p;
+}
+
+# The line's value at the call's x.
+fn on_line(ctx, call): i64 {
+    var l: *Line = line(ctx);
+    var v: *JyotishRootCall = _jyotish_root_call(call);
+    v.value = v.x - l.at;
+    return 0;
+}
+
+# find_root ends inside its bracket, whatever the bracket.
+fn roots(x: f64, y: f64) {
+    if (_jyotish_is_finite(x) == 0 || _jyotish_is_finite(y) == 0) { return 0; }
+    var lo: f64 = _jyotish_min(x, y);
+    var hi: f64 = _jyotish_max(x, y);
+    var l: Line;
+    l.at = 0.5 * lo + 0.5 * hi;
+    var fa: f64 = x - l.at;
+    var fb: f64 = y - l.at;
+    var root: f64[1];
+    _jyotish_find_root(&on_line, &l, x, y, fa, fb, 0.000000001, &root);
+    want(root[0] >= lo && root[0] <= hi, "find_root ends inside its bracket", x);
+    return 0;
+}
+
+# Runs the rounds and reports what broke.
+fn main(): i64 {
+    alloc_init();
+    var k = 0;
+    while (k < ROUNDS) {
+        var x: f64 = any(k);
+        var y: f64 = any(k >> 1);
+        angles(x);
+        pairs(x, y);
+        if (k % 16 == 0) { roots(x, y); }
+        k = k + 1;
+    }
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" rounds, ", 9);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

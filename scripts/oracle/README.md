@@ -9,7 +9,7 @@ nothing here compiles or runs it. Python 3's standard library and MPFR through c
 python3 -I -B scripts/oracle/mpfr_ref.py               # the MPFR binding's self-checks
 python3 -I -B scripts/oracle/golden.py                 # the row format's and Rust's number texts' self-checks
 python3 -I -B scripts/oracle/spec_facts.py --check .   # the record of 1.1.0 equals its text
-python3 -I -B scripts/oracle/gen.py --write .          # write tests/golden/ and the generated files
+python3 -I -B scripts/oracle/gen.py --write .          # write tests/golden/ and the generated files; tests/parity.tcyr replays what modules.txt lists
 python3 -I -B scripts/oracle/gen.py --check .          # every generated file is current
 python3 -I -B scripts/oracle/gen.py --digests .        # the corpus matches digests.txt
 python3 -I -B scripts/oracle/mpfr_ref.py --check .     # every single-primitive class-C row against MPFR

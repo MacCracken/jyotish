@@ -1,0 +1,72 @@
+# coords.cyr — angles, the mean obliquity of the ecliptic, and ecliptic to equatorial coordinates.
+# spec: coords.rs
+#
+# Angles are in degrees unless a name says radians.
+
+# Degrees to radians, deg · π / 180, multiplied then divided as 1.1.0 writes it.
+#must_use
+fn jyotish_deg_to_rad(deg: f64): f64 {
+    return deg * _JYOTISH_PI / 180.0;
+}
+
+# Radians to degrees, rad · 180 / π.
+#must_use
+fn jyotish_rad_to_deg(rad: f64): f64 {
+    return rad * 180.0 / _JYOTISH_PI;
+}
+
+# An angle in degrees brought into [0, 360). The upper bound is strict: a tiny negative angle such as −1e-14, whose
+# wrapped value rounds to exactly 360, gives 0. An angle already in range is returned as it is, −0 included.
+#must_use
+fn jyotish_normalize_degrees(deg: f64): f64 {
+    if (deg >= 0.0 && deg < 360.0) { return deg; }
+    var r: f64 = _jyotish_rem_euclid(deg, 360.0);
+    if (r >= 360.0) { return 0.0; }
+    return r;
+}
+
+# An angle in radians brought into [0, 2π), with the same strict upper bound.
+#must_use
+fn jyotish_normalize_radians(rad: f64): f64 {
+    var turn: f64 = 2.0 * _JYOTISH_PI;
+    if (rad >= 0.0 && rad < turn) { return rad; }
+    var r: f64 = _jyotish_rem_euclid(rad, turn);
+    if (r >= turn) { return 0.0; }
+    return r;
+}
+
+# The mean obliquity of the ecliptic in degrees, IAU 2006 (Hilton et al. 2006; IERS Conventions 2010, eq. 5.40), at `t`
+# Julian centuries of TT from J2000.0:
+#   ε_A = 84381.406″ − 46.836769″ t − 0.0001831″ t² + 0.00200340″ t³ − 0.000000576″ t⁴ − 0.0000000434″ t⁵
+#must_use
+fn jyotish_mean_obliquity(t: f64): f64 {
+    var e: f64 = ((((-0.0000000434 * t - 0.000000576) * t + 0.00200340) * t - 0.0001831) * t - 46.836769) * t;
+    return (e + 84381.406) / 3600.0;
+}
+
+# (right ascension, declination) in degrees of the ecliptic longitude and latitude `lon_deg` and `lat_deg`, for the
+# obliquity `obliquity_deg` (Meeus eq. 13.3–13.4). The right ascension is in [0, 360). Both come from atan2 of the
+# place's equatorial direction, so neither loses digits at the poles; 1.1.0 takes the declination by asin (ADR 002,
+# A16).
+#must_use
+fn jyotish_ecliptic_to_equatorial(lon_deg: f64, lat_deg: f64, obliquity_deg: f64): (f64, f64) {
+    var lon: f64 = jyotish_deg_to_rad(lon_deg);
+    var lat: f64 = jyotish_deg_to_rad(lat_deg);
+    var eps: f64 = jyotish_deg_to_rad(obliquity_deg);
+    var sin_lon: f64 = _jyotish_sin(lon);
+    var cos_lon: f64 = _jyotish_cos(lon);
+    var sin_lat: f64 = _jyotish_sin(lat);
+    var cos_lat: f64 = _jyotish_cos(lat);
+    var sin_eps: f64 = _jyotish_sin(eps);
+    var cos_eps: f64 = _jyotish_cos(eps);
+    var x: f64 = cos_lon * cos_lat;
+    var y: f64 = sin_lon * cos_eps * cos_lat - sin_lat * sin_eps;
+    var z: f64 = sin_lat * cos_eps + cos_lat * sin_eps * sin_lon;
+    var ra: f64 = _jyotish_atan2(y, x);
+    var rho: f64 = _jyotish_hypot(x, y);
+    var dec: f64 = _jyotish_atan2(z, rho);
+    var ra_deg: f64 = jyotish_rad_to_deg(ra);
+    var dec_deg: f64 = jyotish_rad_to_deg(dec);
+    var ra_norm: f64 = jyotish_normalize_degrees(ra_deg);
+    return (ra_norm, dec_deg);
+}

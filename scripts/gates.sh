@@ -164,12 +164,31 @@ fi
 run build 'OK \(' cyrius build src/main.cyr build/jyotish
 clean build
 run scaffold-runs '^jyotish ready$' ./build/jyotish
-if grep -q '^\[lib' cyrius.cyml; then
-    # M1's first part writes these steps with the bundle: distlib --check, a consumer's build and run on three targets, the examples.
-    fail "the manifest has a [lib], and this script does not check its bundle yet"
-else
-    skip "the bundle: distlib --check, and a consumer's build on three targets (no [lib] in cyrius.cyml until M1)"
-fi
+run distlib-check 'current: dist/jyotish.cyr' cyrius distlib --check
+# The bundle as a consumer takes it: included alone, built without a warning, and run on each target. It calls a function, so the
+# run shows the bundle links and computes, not only that it compiles. Events join the consumer with src/logging.cyr (M1 part 3).
+cat > "$OUT/consumer.cyr" << 'EOF'
+include "dist/jyotish.cyr"
+
+alloc_init();
+var d: f64 = jyotish_normalize_degrees(-90.0);
+if (d != 270.0) {
+    println("the bundle computes wrongly");
+    sys_exit_group(1);
+}
+println("jyotish bundle ready");
+sys_exit_group(0);
+EOF
+for t in elf aarch64 pe; do
+    case $t in
+        elf) flag=() how=() ;;
+        aarch64) flag=(--aarch64) how=(qemu-aarch64) ;;
+        pe) flag=(--win) how=(wine) ;;
+    esac
+    run "consumer-$t-build" 'OK \(' cyrius build "${flag[@]}" build/gates/consumer.cyr "build/gates/consumer-$t"
+    clean "consumer-$t-build"
+    run "consumer-$t" '^jyotish bundle ready' "${how[@]}" "build/gates/consumer-$t"
+done
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)

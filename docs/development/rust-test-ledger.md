@@ -5,11 +5,11 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**0 of 404 tests, 0 of 114 documentation examples, 0 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**9 of 404 tests, 0 of 114 documentation examples, 0 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
-| M1 | 0 of 17 |  | 0 of 3 |
+| M1 | 9 of 17 |  | 0 of 3 |
 | M2 | 0 of 68 |  | 0 of 10 |
 | M3 | 0 of 22 |  | 0 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
@@ -78,12 +78,12 @@
 | `src/calendar.rs` | `jd_to_unix_roundtrips_and_floors` | M2 | — |
 | `src/calendar.rs` | `non_finite_jd_does_not_panic` | M2 | — |
 | `src/calendar.rs` | `jdn_roundtrip_at_range_extremes` | M2 | — |
-| `src/coords.rs` | `deg_rad_roundtrip` | M1 | — |
-| `src/coords.rs` | `normalize_degrees_cases` | M1 | — |
-| `src/coords.rs` | `normalize_is_half_open` | M1 | — |
-| `src/coords.rs` | `ecliptic_to_equatorial_never_nan_near_pole` | M1 | — |
-| `src/coords.rs` | `mean_obliquity_j2000` | M1 | — |
-| `src/coords.rs` | `ecliptic_to_equatorial_vernal_equinox` | M1 | — |
+| `src/coords.rs` | `deg_rad_roundtrip` | M1 | `tests/coords.tcyr:14` |
+| `src/coords.rs` | `normalize_degrees_cases` | M1 | `tests/coords.tcyr:22` |
+| `src/coords.rs` | `normalize_is_half_open` | M1 | `tests/coords.tcyr:35` |
+| `src/coords.rs` | `ecliptic_to_equatorial_never_nan_near_pole` | M1 | `tests/coords.tcyr:53` |
+| `src/coords.rs` | `mean_obliquity_j2000` | M1 | `tests/coords.tcyr:68` |
+| `src/coords.rs` | `ecliptic_to_equatorial_vernal_equinox` | M1 | `tests/coords.tcyr:83` |
 | `src/delta_t.rs` | `delta_t_j2000` | M2 | — |
 | `src/delta_t.rs` | `delta_t_1900` | M2 | — |
 | `src/delta_t.rs` | `delta_t_historical` | M2 | — |
@@ -160,9 +160,9 @@
 | `src/moon.rs` | `lunar_distance_range` | M4 | — |
 | `src/moon.rs` | `meeus_series_47a_exact` | M4 | — |
 | `src/moon.rs` | `meeus_series_close_to_elp_mpp02` | M4 | — |
-| `src/num.rs` | `kahan_sum_basic` | M1 | — |
-| `src/num.rs` | `kahan_vs_naive_precision` | M1 | — |
-| `src/num.rs` | `find_root_converges_fast_and_stays_bracketed` | M1 | — |
+| `src/num.rs` | `kahan_sum_basic` | M1 | `tests/num.tcyr:44` |
+| `src/num.rs` | `kahan_vs_naive_precision` | M1 | `tests/num.tcyr:56` |
+| `src/num.rs` | `find_root_converges_fast_and_stays_bracketed` | M1 | `tests/num.tcyr:74` |
 | `src/nutation.rs` | `nutation_meeus_22a` | M2 | — |
 | `src/nutation.rs` | `nutation_longitude_degrees` | M2 | — |
 | `src/nutation.rs` | `true_obliquity_reasonable` | M2 | — |
