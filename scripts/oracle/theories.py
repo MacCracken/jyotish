@@ -410,6 +410,106 @@ def check_observed(problems):
     return f"TT − UT1: {len(mine)} observations, 1955.0 to 2026-10-01, equal to the USNO's"
 
 
+# ── the port's tables ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# How many terms of L, B and R: the fewest of the largest that stay within 0.1″ of the full theory (0.1″ of the mean radius for R) on 100,000
+# dates over 1500–2500, and never fewer than 1.1.0 has (ADR 002 row A10).
+VSOP_TERMS = {"mer": (278, 140, 140), "ven": (132, 60, 72), "ear": (217, 22, 121), "mar": (533, 135, 314), "jup": (483, 112, 271), "sat": (763, 234, 448),
+              "ura": (523, 131, 397), "nep": (175, 54, 125)}
+TOP_TERMS = {5: 3071, 6: 7085, 7: 8063, 8: 3978, 9: 7085}                           # 1.1.0's (D5)
+ELP_TERMS = {"V": 1521, "U": 680, "R": 727}                                         # rows of the source, before those of one argument are added
+
+
+@functools.cache
+def port_vsop_rows(abbr):
+    """{"L0": [(A, B, C)], …} as printed: the largest terms of a variable by A / 2^power, in the source's order."""
+    full, out = vsop87d(abbr), {}
+    for var, n in zip("LBR", VSOP_TERMS[abbr]):
+        rows = [(abs(Q(a)) / 2 ** k, -k, -i) for k in range(6) for i, (a, _, _) in enumerate(full.get(f"{var}{k}", []))]
+        chosen = {(-k, -i) for _, k, i in sorted(rows, reverse=True)[:n]}
+        for k in range(6):
+            if got := [r for i, r in enumerate(full.get(f"{var}{k}", [])) if (k, i) in chosen]:
+                out[f"{var}{k}"] = got
+    return out
+
+
+@functools.cache
+def port_vsop(abbr):
+    return {name: [tuple(map(M.from_decimal, r)) for r in rows] for name, rows in port_vsop_rows(abbr).items()}
+
+
+def top_weight(planet):
+    """A term's rank, as 1.1.0's generator has it: its size over the documented budget, at 500 years and at the theory's span."""
+    a0 = float(next(c for v, a, k, c, _ in top2013()[planet] if (v, a, k) == (1, 0, 0)))
+    return lambda v, a, c, s: ((1 / a0 if v == 1 else 1.0 if v == 2 else 2.0) * math.hypot(float(c), float(s))
+                               * max(SPAN ** a / TARGET[planet], WIDE[planet] ** a / WIDE_TARGET[planet]))
+
+
+@functools.cache
+def port_top_rows(planet):
+    """[(k, [(slot, C, S)])] as printed: slot is 13 · (variable − 1) + power, the arguments ascending."""
+    weigh, out = top_weight(planet), {}
+    for v, a, k, c, s in sorted(top2013()[planet], key=lambda t: -weigh(t[0], t[1], t[3], t[4]))[:TOP_TERMS[planet]]:
+        out.setdefault(k, []).append((13 * (v - 1) + a, c, s))
+    return [(k, sorted(out[k])) for k in sorted(out)]
+
+
+@functools.cache
+def port_top(planet):
+    """(mean motion, port_top_rows) in binary64."""
+    num = M.from_decimal
+    return num(top2013_freq()[planet]), [(k, [(slot, num(c), num(s)) for slot, c, s in rows]) for k, rows in port_top_rows(planet)]
+
+
+@functools.cache
+def port_elp_rows():
+    """(arguments, W1, {"V0": [(((argument, multiple), …), S, C)], …}, scale), exact: the largest rows by amplitude · 5^power, those of one
+    argument added, fewest factors first and then the largest."""
+    args, w1, full, scale = elpmpp02()
+    out = {}
+    for name in "VUR":
+        merged = {}
+        for power, mult, s, c in sorted(full[name], key=lambda r: -math.hypot(float(r[2]), float(r[3])) * 5.0 ** r[0])[:ELP_TERMS[name]]:
+            key = power, tuple((j, m) for j, m in enumerate(mult) if m) or ((0, 0),)
+            a, b = merged.get(key, (0, 0))
+            merged[key] = a + s, b + c
+        for power in range(4):
+            rows = [(k, s, c) for (p, k), (s, c) in merged.items() if p == power]
+            out[f"{name}{power}"] = sorted(rows, key=lambda r: (len(r[0]), -math.hypot(M.round_exact(r[1]), M.round_exact(r[2]))))
+    return args, w1, out, scale
+
+
+@functools.cache
+def port_elp():
+    """port_elp_rows in binary64, each number rounded once from the exact value (A9)."""
+    num = M.round_exact
+    args, w1, rows, scale = port_elp_rows()
+    return [list(map(num, a)) for a in args], list(map(num, w1)), {n: [(k, num(s), num(c)) for k, s, c in r] for n, r in rows.items()}, num(scale)
+
+
+def check_port(problems):
+    """The port's tables hold what 1.1.0 has: every VSOP87D term, TOP2013 to the bit, and ELP/MPP02's arguments in its order."""
+    more = 0
+    for abbr, name in VSOP.items():
+        mine, file = port_vsop(abbr), f"vsop87/{name}.rs"
+        for t in R.tables(file):
+            if not t[0].endswith("_SERIES"):
+                rows = {tuple(map(M.bits, r)) for r in mine[t[0]]}
+                if missing := [r for r in R.table(file, t[0]) if tuple(map(M.bits, r)) not in rows]:
+                    problems.append(f"the port's VSOP87D {name} {t[0]} has not 1.1.0's {missing[:2]}")
+        more += sum(map(len, mine.values())) - sum(len(R.table(file, t[0])) for t in R.tables(file) if not t[0].endswith("_SERIES"))
+    for p, name in TOP.items():
+        mine = [(v // 13 + 1, v % 13, k, c, s) for k, rows in port_top(p)[1] for v, c, s in rows]
+        if mine != top_kept(p):
+            problems.append(f"the port's TOP2013 {name} is not 1.1.0's")
+    mine = port_elp()[2]
+    for name, rows in mine.items():
+        if [k for k, _, _ in rows] != [tuple(map(tuple, r[0])) for r in R.table("elp2000/data.rs", name)]:
+            problems.append(f"the port's ELP/MPP02 {name}: not 1.1.0's arguments in its order")
+    total = sum(sum(map(len, port_vsop(a).values())) for a in VSOP)
+    return f"the port's tables: VSOP87D {total:,} terms, {more} more than 1.1.0; TOP2013 and ELP/MPP02 with 1.1.0's, the latter's amplitudes exact"
+
+
 # ── the authors' check values, and the truncations ──────────────────────────────────────────────────────────────────
 
 @functools.cache
@@ -586,7 +686,7 @@ def main(argv):
         print("theories: SKIP the published files or rust-old/ are not here (published.py --fetch .)")
         return 0
     problems = []
-    for part in (check_vsop, check_top, check_elp, check_iau, check_observed, authors_values):
+    for part in (check_vsop, check_top, check_elp, check_iau, check_observed, check_port, authors_values):
         print("  " + part(problems), flush=True)
     if argv[1] == "--measure":
         for theory, name, text, got, want in measure():

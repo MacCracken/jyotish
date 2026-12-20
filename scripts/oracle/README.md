@@ -17,6 +17,12 @@ python3 -I -B scripts/oracle/published.py --fetch .    # once, with the network:
 python3 -I -B scripts/oracle/published.py --check .    # the record equals what the files say
 python3 -I -B scripts/oracle/theories.py --check .     # P3: every series term against its publisher's file (--measure: the truncations)
 python3 -I -B scripts/oracle/constants.py --check .    # P3: every number of the code against its source (--stars, --self-test)
+python3 -I -B scripts/oracle/model_check.py            # the models against the Rust text, function by function
+python3 -I -B scripts/oracle/truth_check.py .          # P4, the truth gate: every function against its exact value (--old: 1.1.0's forms; ten minutes)
+python3 -I -B scripts/oracle/truth/presence.py         # whether a rising or setting happens on a day
+python3 -I -B scripts/oracle/truth_mutants.py .        # planted faults in every literal of the models (half an hour; --check: the record)
+python3 -I -B scripts/probes/p5_json.py                # P5: 1.x's JSON on three targets
+python3 -I -B scripts/probes/p6_cost.py                # P6: the cost of each bench (alone on the host)
 python3 -I -B scripts/oracle/erfa_ref.py .             # build ERFA (gcc) and run its own tests
 python3 -I -B scripts/probes/p7_accuracy.py .          # P7: every documented accuracy (downloads, gcc; a minute or two)
 bash scripts/probes/run.sh                             # P1: the language forms and the tables on three targets
@@ -33,6 +39,8 @@ bash scripts/probes/run.sh                             # P1: the language forms 
 | `published.py`, `published.txt` | the sources: their addresses, terms and sha256, and the numbers read from them. The files stay in `downloads/`, never committed |
 | `theories.py`, `series.c` | probe P3's tables: the readers of the theories' files, which gen.py will write the port's tables from, and the sums that measure a truncation |
 | `constants.py` | probe P3's numbers: each one's source, the listed changes and the guards |
+| `model/` | every function in binary64, in the port's operation order; `v110.py` has 1.1.0's form of those a repair changes; `jsontext.py` its JSON |
+| `truth/` | the exact values: `real.py` (256-bit numbers), `sky.py`, `formulas.py`, `searches.py`, and `cases.py`, what the gate runs |
 | `erfa_ref.py` | ERFA 2.0.1, built under `build/erfa/` and called through ctypes. Measured, never gated |
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.

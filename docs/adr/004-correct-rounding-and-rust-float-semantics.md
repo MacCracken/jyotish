@@ -35,3 +35,8 @@
 
 `scripts/oracle/cr_verify.py` compared 2,268,736 arguments with MPFR on each of the three targets: 0 mismatches, and the same bits everywhere
 ([`port-parity.md`](../development/port-parity.md)).
+
+## Update (P6, 2026-12-20)
+
+jyotish's own figures, in ns: sin 60.8 (2%), cos 63.3 (2%), sin_cos 80.0 (1%), tan 123.2 (1%), asin 100.2 (2%), acos 83.0 (2%), atan 72.1 (2%), atan2 72.5 (1%), hypot 103.9 (1%), Kahan addition 7.8 (3%), complex product 3.5 (5%). Load average: 1.2, 1.2. The VSOP87D benches carry the cost, as their cosines are one a term; TOP2013 and ELP/MPP02 need a dozen.
+The table is in [`port-parity.md`](../development/port-parity.md).

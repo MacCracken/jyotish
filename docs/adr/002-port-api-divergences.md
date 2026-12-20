@@ -33,6 +33,8 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 14 | `SpkFile` is `Sync`, behind a `Mutex` | an open kernel belongs to one thread (D15) | — |
 | 15 | `Debug` text on every type | not carried: JSON is the text form | — |
 | 16 | a float read from JSON can be off in the last place, because serde_json was built without `float_roundtrip` (measured by tara, its ADR 002 row 15) | correctly rounded, so every value written reads back to the bit | class A |
+| 17 | `annual_aberration(sun_lon, obj_lon, obj_lat, obliquity)` and `apply_aberration(…)` | a fifth argument, `jd_tt`: row A7's terms need the date, and 1.1.0's signature has none. **Proposed by P4** | golden rows |
+| 18 | `Star` is read from JSON only out of text that lives as long as the program, with no escape in its two names (`&'static str`) | from any text; the names are copied. **Proposed by P5** | class A |
 
 ### Accuracy
 
@@ -40,7 +42,8 @@ Values the port repairs (D4). The candidates are S1, S2 and F1–F8 in the [port
 is added here when probe P3, P4 or P7 confirms its candidate**, with 1.1.0's value or formula, the accurate one and the measured
 difference. The measurements are in [`port-parity.md`](../development/port-parity.md).
 
-**A1 and A2 are D4's, accepted on 2026-12-20. A3 to A11 are proposed by P3 and P7, and wait for the maintainer.**
+**A1 and A2 are D4's. A3 to A11 were proposed by P3 and P7, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). A12 to A16 are
+proposed by P4 and wait for the maintainer.**
 
 | # | Where | 1.1.0 | 2.0.0 | What it moves |
 |---|---|---|---|---|
@@ -48,13 +51,18 @@ difference. The measurements are in [`port-parity.md`](../development/port-parit
 | A2 | `rise_set_transit`, the Moon (S2) | three daily places interpolated, and the mean altitude 0.125° | the place at the moment, and the altitude from its parallax (Meeus ch. 15) | up to 30 s at 60° N |
 | A3 | `NAVIGATIONAL_STARS` | Diphda 3.8° from its place; six other stars off by up to 5″ or by tens of mas a year | positions and motions from the new Hipparcos reduction; names, Bayer letters and magnitudes as they are | Diphda, and the last decimals of the others |
 | A4 | `delta_t` before 1955 (F8) | Espenak and Meeus's polynomials as they stand | with their own correction for a lunar acceleration of −25.858″/cy², which is ELP/MPP02's | −2 s in 1600, −12 s in 1000, −49 s at year 0 |
-| A5 | `rise_set_transit`, the Sun and the planets (S3) | geometric places, mean sidereal time | apparent places, apparent sidereal time, the Sun's parallax | the Sun by up to 5.3 s at 60° N, to 0.1 s |
+| A5 | `rise_set_transit`, the Sun and the planets (S3) | geometric places, mean sidereal time | apparent places, apparent sidereal time, the Sun's parallax. P4 proposes a planet's own parallax by the same formula | the Sun by up to 5.3 s at 60° N, to 0.1 s; Venus at her nearest by 4 s more |
 | A6 | `vsop87d_to_iau2006` (C4) | a cubic | the two terms more that the IAU 2006 precession has | 0.015″ at 5 centuries from J2000.0, 0.24″ at 10 |
 | A7 | `annual_aberration` (F5) | the Earth's e and perihelion of J2000.0 | Meeus's terms in T | 0.003″ now, 0.05″ in 1500 |
 | A8 | `gmst_degrees`, `precession_equatorial_meeus`, `Observer`, the refraction's limits, the standard altitudes, `equation_of_time`, `light_time`, `apparent_diameter` (C1–C3, C5–C7, F6, F4) | rounded or cut numbers | their sources', in full | at most 0.02″ or 0.09 s at 5 centuries; the Sun's diameter by 0.005″ |
 | A9 | ELP/MPP02's amplitudes and arguments | computed in binary64 | computed exactly, rounded once | 2 ulp |
-| A10 | VSOP87D's tables | 5,334 terms, up to 0.157″ from the full theory where 0.1″ is documented | 477 terms more, which hold 0.1″ on every date tried; 1.1.0's are among them | at most 0.06″ |
+| A10 | VSOP87D's tables | 5,334 terms, up to 0.157″ from the full theory where 0.1″ is documented | 546 terms more (P4's count, on 100,000 dates; P3's 477 came of fewer), which hold 0.1″ on every date tried; 1.1.0's are among them | at most 0.06″ |
 | A11 | documentation | the maxima of six bodies, ≈6″ for chapter 47's Moon, γ ~0.001 for lunar eclipses | what P7 measured: in particular 17″, and 0.003 rms | the text alone |
+| A12 | a planet's apparent place, and every search on it | the place at `jd − τ` stays on the equinox of `jd − τ` | carried to the equinox of `jd` | from 0.001″ for Mercury to 0.030″ for Pluto; Neptune's mean offset from DE440 falls from 0.028″ to 0.004″ |
+| A13 | the same | the light-time loop ends when τ changes by under 1e-6 day, and returns the place for the τ before | 1e-9 day | up to 0.004″ for Mercury |
+| A14 | `compute_houses`, Placidus | a fixed-point iteration to 1e-12 rad, in up to 70 passes | Newton's method on the same equation, to the last digit | 4e-7″ |
+| A15 | `next_greatest_elongation` | golden-section search on the elongation, which is flat at its top | the zero of its rate | up to 3.4 s for Venus and 1.9 s for Mercury, where about 0.1 s is documented |
+| A16 | `elongation`, `elongation_from_sun`, `phase_angle`, `ecliptic_to_equatorial`, `precess_ecliptic_from_j2000`, `topocentric_moon` (F1, F2, F3, F7) | `acos` beside 0° and 180°, `asin` beside ±90°, `tan β` at the ecliptic's poles | `atan2` of the same vectors | 4e-3″ at most, and only there |
 
 ## Consequences
 

@@ -114,6 +114,100 @@ catalogue's to the digit, so it is the source. These are not:
 with −25.858, which is ELP/MPP02's, −0.000012932 (y − 1955)² must be added: −2 s in 1600, −12 s in 1000, −49 s at year 0. That is inside ΔT's own
 uncertainty there.
 
+## P4 — every function against its exact value (2026-12-20)
+
+`scripts/oracle/truth_check.py .`: 278 cases, 132,726 rows, **none past K = 16**. The worst figures are 14.6 (`aspect.find_aspect`), 13.2 (`aspect.find_all_aspects`), 10.3 (`physical.phase_angle(Moon)`). K stands as it
+was, for every function. In the full run two rows were past it, and both were the cases' fault: whole-sign houses at a sidereal time of exactly 270°, where the ascendant is a
+sign's edge to the last bit, and Venus in 2000 BC, whose unreduced longitude the gate did not yet count as a rounded number. The two cases were corrected and run again.
+
+- **The models** (`scripts/oracle/model/`) are held to the Rust text by `model_check.py`: 259 functions, 205 with the spec's literals and calls, 54 that differ as
+  listed with a reason. 1.1.0's own form of each changed function is in `model/v110.py`.
+- **The exact values** (`scripts/oracle/truth/`) come from definitions and the published files. Their 384-bit values are their 256-bit ones to 2e-62.
+- **What is measured as a rounded input**: a number the algorithm itself names, such as a mean anomaly at the date, the date light left a planet, or the argument of
+  a series' term (`real.held`, falak's rule). It matters only where the result stands still in time.
+- **Rise and set**: 394 days asked whether each event happens, 140 of them not; 0 wrong (`truth/presence.py`).
+
+1.1.0's own formulas in the same gate (`--old`), worst figure, where K allows 16: `ecliptic_to_equatorial` 2,490,000, two directions nearly together by `acos`
+22,200,000, `topocentric_moon` 24,900, `gmst_degrees` 279.
+
+**New conflicts**, each a proposed row of [ADR 002](../adr/002-port-api-divergences.md):
+
+| Row | What | Measured |
+|---|---|---|
+| A12 | a planet's place at jd − τ stays on that date's equinox | Mercury 0.001″, Mars 0.002″, Jupiter 0.005″, Saturn 0.009″, Uranus 0.016″, Neptune 0.025″, Pluto 0.030″. Against DE440, 24 dates of 1990–2035, the mean offset goes from −0.028″ to −0.004″ for Neptune and from −0.009″ to −0.001″ for Saturn |
+| A13 | the light-time loop stops a step early | Mercury 0.0039″, Venus 0.0014″, Mars 0.0008″ |
+| A14 | Placidus's fixed point stops at 1e-12 rad | 4e-7″ |
+| A15 | greatest elongations by golden section | Venus 3.4 s, Mercury 1.9 s |
+| A16 | `acos`, `asin` and `tan β` where they lose digits (F1, F2, F3, F7) | 4e-3″ at most |
+
+**Planted faults** (`truth_mutants.py`): each float literal of the models made wrong by 1e-6, then by 1e-3. The survivors are search steps, windows, starts,
+tolerances, class boundaries, and terms smaller than a date's rounding; each has its reason in the script. An unchanged model is run as a control, and it found two
+results that would have been false. **Not yet done**: one full run that writes the record (`mutants.txt`), which part 5 does with the gates.
+
+## P5 — 1.x's JSON (2026-12-20)
+
+`scripts/probes/p5_json.py`, on x86_64 ELF, aarch64 (qemu) and PE (wine): 1,085 documents of the 16 types and 40,021 values written back through bayan, **0 differ**.
+The model's float text equals serde_json's recorded text on 15,046 values. 1.1.0 can read a `Star` only from text that lives as long as the program (row 18).
+
+## P6 — the cost (2026-12-20)
+
+`scripts/probes/p6_cost.py`, x86_64 ELF. Load average before and after: 1.2, 1.2.
+ns an operation (spread of 7 processes): sin 60.8 (2%), cos 63.3 (2%), sin_cos 80.0 (1%), tan 123.2 (1%), asin 100.2 (2%), acos 83.0 (2%), atan 72.1 (2%), atan2 72.5 (1%), hypot 103.9 (1%), Kahan addition 7.8 (3%), complex product 3.5 (5%).
+
+The floor is the operations a bench makes times their cost; other arithmetic and calls come on top. Rust's column is 1.1.0's own record.
+
+| Bench | Rust 1.1.0 | Operations | floor in Cyrius | floor / Rust |
+|---|---:|---|---:|---:|
+| `planet_display` | 48 ns | none | 0 ns | 0.0× |
+| `planet_serialize` | 43 ns | none | 0 ns | 0.0× |
+| `planet_deserialize` | 69 ns | none | 0 ns | 0.0× |
+| `gregorian_to_jdn` | 18 ns | none | 0 ns | 0.0× |
+| `jdn_to_gregorian` | 11 ns | none | 0 ns | 0.0× |
+| `gregorian_to_jd` | 20 ns | none | 0 ns | 0.0× |
+| `gmst_degrees` | 34 ns | none | 0 ns | 0.0× |
+| `unix_to_jd` | 2 ns | none | 0 ns | 0.0× |
+| `delta_t` | 61 ns | none | 0 ns | 0.0× |
+| `solar_longitude` | 4.6 µs | 217 cos, 222 Kahan addition, 1 tan, 1 sin_cos | 15.7 µs | 3.4× |
+| `solar_position` | 8.6 µs | 360 cos, 370 Kahan addition, 1 tan, 1 sin_cos | 25.9 µs | 3.0× |
+| `lunar_longitude` | 15.9 µs | 3,482 complex product, 1,531 Kahan addition, 13 sin_cos | 25.2 µs | 1.6× |
+| `lunar_position` | 29.6 µs | 6,663 complex product, 2,963 Kahan addition, 13 sin_cos | 47.6 µs | 1.6× |
+| `elp2000_coordinates` | 29.7 µs | 6,663 complex product, 2,963 Kahan addition, 13 sin_cos | 47.6 µs | 1.6× |
+| `mars_position` | 29.2 µs | 1,344 cos, 1,365 Kahan addition, 6 sin_cos, 2 tan | 96.7 µs | 3.3× |
+| `all_planet_positions` | 206.8 µs | 4,705 cos, 34,475 Kahan addition, 12,293 complex product, 106 sin_cos | 625.2 µs | 3.0× |
+| `nutation_components` | 2.6 µs | 77 sin_cos, 154 Kahan addition | 7.4 µs | 2.8× |
+| `true_obliquity` | 2.6 µs | 77 sin_cos, 154 Kahan addition | 7.4 µs | 2.8× |
+| `nutation_components_2006a` | 118.5 µs | 1,365 sin_cos, 2,730 Kahan addition | 130.6 µs | 1.1× |
+| `vsop87_earth` | 12.0 µs | 360 cos, 370 Kahan addition | 25.7 µs | 2.1× |
+| `top2013_saturn` | 43.7 µs | 7,163 Kahan addition, 3,151 complex product, 13 sin_cos, 5 atan2 | 68.9 µs | 1.6× |
+| `vsop87_jupiter` | 27.8 µs | 866 cos, 879 Kahan addition | 61.7 µs | 2.2× |
+| `apparent_mars` | 64.0 µs | 3,318 cos, 3,509 Kahan addition, 130 sin_cos, 20 atan2 | 250.5 µs | 3.9× |
+| `apparent_sun` | 14.4 µs | 360 cos, 78 sin_cos, 524 Kahan addition, 1 tan | 33.3 µs | 2.3× |
+| `apparent_moon` | 42.8 µs | 3,117 Kahan addition, 6,663 complex product, 90 sin_cos | 54.9 µs | 1.3× |
+| `apply_aberration` | 192 ns | 3 sin_cos | 240 ns | 1.2× |
+| `light_time_correction` | 133.8 µs | 5,746 cos, 5,830 Kahan addition, 44 sin_cos, 8 tan | 414.7 µs | 3.1× |
+| `placidus_houses` | 3.8 µs | 16 sin_cos, 9 tan, 9 asin, 6 atan2 | 4.0 µs | 1.1× |
+| `whole_sign_houses` | 284 ns | 3 sin_cos, 2 atan2, 1 tan, 1 cos | 572 ns | 2.0× |
+| `sun_rise_set` | 20.2 µs | 1,813 cos, 419 sin_cos, 2,620 Kahan addition, 12 asin | 172.0 µs | 8.5× |
+| `next_vernal_equinox` | 122.6 µs | 2,880 cos, 624 sin_cos, 4,192 Kahan addition, 8 tan | 266.1 µs | 2.2× |
+| `lunar_phase_angle` | 58.5 µs | 3,333 Kahan addition, 6,663 complex product, 360 cos, 14 sin_cos | 73.5 µs | 1.3× |
+| `next_full_moon` | 1.2 ms | 43,329 Kahan addition, 86,619 complex product, 4,680 cos, 182 sin_cos | 955.2 µs | 0.8× |
+| `next_solar_eclipse` | 26.2 µs | 3,356 complex product, 1,476 Kahan addition, 46 sin_cos, 34 sin | 29.2 µs | 1.1× |
+| `next_lunar_eclipse` | 11.2 µs | 1,678 complex product, 738 Kahan addition, 23 sin_cos, 18 sin | 14.7 µs | 1.3× |
+| `elongation_from_sun` | 39.9 µs | 1,524 cos, 1,571 Kahan addition, 57 sin_cos, 21 atan2 | 116.2 µs | 2.9× |
+| `next_greatest_elongation_mercury` | 5.2 ms | 185,262 cos, 188,881 Kahan addition, 4,389 sin_cos, 1,617 atan2 | 13.8 ms | 2.6× |
+| `next_opposition_mars` | 9.1 ms | 415,614 cos, 420,925 Kahan addition, 6,105 sin_cos, 2,261 atan2 | 30.4 ms | 3.3× |
+| `refraction_bennett` | 44 ns | 1 tan | 123 ns | 2.8× |
+| `refraction_saemundsson` | 48 ns | 1 tan | 123 ns | 2.6× |
+| `refraction_with_conditions` | 56 ns | 1 tan | 123 ns | 2.2× |
+| `find_star` | 2.4 µs | none | 0 ns | 0.0× |
+| `brightest_stars_10` | 2.4 µs | none | 0 ns | 0.0× |
+| `star_position_at` | 42 ns | 1 cos | 63 ns | 1.5× |
+| `sidereal_sign` | 3.6 µs | 77 sin_cos, 154 Kahan addition | 7.4 µs | 2.1× |
+| `find_all_aspects` | 79 ns | none | 0 ns | 0.0× |
+| `daily_motion_mars` | 119.4 µs | 6,636 cos, 7,018 Kahan addition, 260 sin_cos, 40 atan2 | 501.0 µs | 4.2× |
+| `next_ingress_mars` | 612.9 µs | 29,862 cos, 31,581 Kahan addition, 1,170 sin_cos, 180 atan2 | 2.3 ms | 3.7× |
+| `icrs_to_mean_ecliptic_matrix` | 212 ns | 7 sin_cos, 1 sin | 621 ns | 2.9× |
+
 ## P7 — every documented accuracy (2026-12-20)
 
 `scripts/probes/p7_accuracy.py`: 1.1.0's formulas and tables in Python against JPL's DE441 through Horizons, DE440 itself, NASA's eclipses and ERFA.

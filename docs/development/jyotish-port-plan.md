@@ -209,4 +209,8 @@ They would be new features for 2.x.
   MPFR over jyotish's arguments. No decision changed.
 - **2026-12-20, P3 and P7** (part 3): every table is its publisher's. F4 to F6 and F8 hold, S1 and S2 are confirmed against DE441, and seven conflicts are
   new: the star catalogue, the Sun's rise and set, a precession cut short, VSOP87D's truncation, and three groups of rounded numbers. They are rows A1–A11 of
-  [ADR 002](../adr/002-port-api-divergences.md). **A3–A11 wait for the maintainer**; A10 asks for more terms than D5 allows.
+  [ADR 002](../adr/002-port-api-divergences.md). The maintainer accepted A3–A11 the same day ("Accept all, go on");
+  A10 amends D5: VSOP87D gets the terms its documented 0.1″ needs.
+- **2026-12-20, P4, P5 and P6** (part 4): K stands at 16 over 278 cases. F1, F2, F3 and F7 are confirmed (A16), and four conflicts are new: the equinox of a planet's
+  retarded place (A12), the light-time loop (A13), Placidus (A14) and greatest elongations (A15). A7 needs a date argument (API row 17). JSON holds on three targets.
+  **A12–A16, a planet's own parallax in A5, and API rows 17 and 18 wait for the maintainer.**

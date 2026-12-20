@@ -17,12 +17,19 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 |---|---|
 | M0 part 1: the freeze, the scaffold, the manifest, the documents and ADRs 001–007 | done 2026-12-20 (9ec69f3) |
 | M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | done 2026-12-20 (3aa9dce) |
-| M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | done 2026-12-20, awaiting the maintainer's commit; **rows A3–A11 wait for the maintainer** |
-| M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | next |
+| M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | done 2026-12-20 (1c2036e); A3–A11 accepted the same day |
+| M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | done 2026-12-20, awaiting the maintainer's commit and word on its proposals |
 | M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | — |
 | M1–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M0 part 4, 2026-12-20
+
+- **P4**: every function in binary64 and at 256 bits; 278 cases, 132,726 rows, none past K = 16. Five groups of conflicts, proposed as A12–A16.
+- **P5**: 1.x's JSON for 16 types, 0 differences on three targets. **P6**: the cost of the 49 benches.
+- The port's tables come from the published files alone (`theories.py`): VSOP87D has 5,880 terms, 546 more than 1.1.0 (A10).
+- No Cyrius file changed, so the suites were not run again.
 
 ### M0 part 3, 2026-12-20
 
@@ -98,5 +105,5 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-The maintainer's word on rows A3–A11. Then M0 part 4: the models and the truth of every function, the conflict sweep P4 that confirms K, 1.x's JSON (P5) and
-the cost of each bench (P6). P4 reports to the maintainer.
+The maintainer's word on P4's proposals: rows A12–A16, a planet's own parallax in A5, and API rows 17 and 18 of [ADR 002](../adr/002-port-api-divergences.md).
+Then M0 part 5: `gates.sh`, the ledgers, CI, and the full run of `truth_mutants.py` that writes its record.

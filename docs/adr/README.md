@@ -10,7 +10,7 @@ Decisions about jyotish: what we chose, the context, and the consequences we acc
 |---|---|---|
 | [001](001-cyrius-port-rust-spec-accuracy-reference.md) | Port to Cyrius as 2.0.0: Rust 1.1.0 is the functional spec, accuracy is the reference | Accepted |
 | [002](002-port-api-divergences.md) | The divergence register from Rust 1.1.0 | Accepted (rows appended as the port finds them) |
-| [003](003-three-gates-truth-bits-sky.md) | Three gates: the truth, the bits and the sky | Accepted; P7 done, P4 pending |
+| [003](003-three-gates-truth-bits-sky.md) | Three gates: the truth, the bits and the sky | Accepted; P7 and P4 done |
 | [004](004-correct-rounding-and-rust-float-semantics.md) | Correct rounding, and Rust's float semantics | Accepted; verified by P2 |
 | [005](005-json-byte-compatible-with-1x.md) | JSON byte-compatible with 1.x | Accepted (P5 pending) |
 | [006](006-series-tables-as-bit-patterns.md) | The series tables: the same terms, written as bit patterns | Accepted; P1 and P3 done |

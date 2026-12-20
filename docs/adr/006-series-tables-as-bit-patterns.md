@@ -46,5 +46,6 @@ the compiler keeps unused stdlib code there: 466 KB and 447 KB ([`port-parity.md
 ## Update (P3, 2026-12-20)
 
 Every term is its publisher's, and the ones kept are the largest. **VSOP87D's truncation is not within the 0.1″ it documents**: up to 0.157″, since its
-generator sampled 401 dates. Row A10 of [ADR 002](002-port-api-divergences.md) proposes 477 terms more. 1.1.0's terms stay among them, so the comparison
+generator sampled 401 dates. Row A10 of [ADR 002](002-port-api-divergences.md), accepted the same day, adds terms until the
+bound holds. 1.1.0's terms stay among them, so the comparison
 term by term still holds.

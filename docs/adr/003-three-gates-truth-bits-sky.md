@@ -1,6 +1,6 @@
 # 003 — Three gates: the truth, the bits and the sky
 
-**Status**: Accepted (D3, D4). P7 measured the sky on 2026-12-20 (below); P4 confirms K and is recorded here.
+**Status**: Accepted (D3, D4). P7 measured the sky on 2026-12-20 and P4 confirmed K the same day (below).
 **Date**: 2026-12-20
 
 ## Context
@@ -60,3 +60,12 @@ signatures, guards, check order, defaults, messages and the choice of theory.
   for the Moon, 0.038″ for the Sun.
 - **The dates are many**: 920 over 1950–2050, and 3,638 for the Moon. 1.1.0's 40 missed the maxima of six bodies.
 - The bounds are fixed at M4, from the probe's figures for the tables the port then has, and are not raised afterwards.
+
+## Update (P4, 2026-12-20)
+
+- **K is 16 for every function**: 278 cases, 132,726 rows, none past it.
+- A **direction** is measured on the sphere, as a vector is measured as a vector: the pole of a longitude is a convention.
+- A number the algorithm itself names and binary64 has to round moves by half an ulp as an input does (falak's `held`): a mean argument at the date, the date light left,
+  the argument of each term of a series.
+- A **search** may be off by the tolerance it documents, beside K: 1e-8 day for phases, seasons, ingresses and conjunctions of two bodies, 1e-6 day for stations,
+  elongations and the Sun's conjunctions and oppositions, 2e-8 day for rising and setting.

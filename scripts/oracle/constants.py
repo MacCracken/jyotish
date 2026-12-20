@@ -303,6 +303,22 @@ def stars():
     return out
 
 
+def port_stars():
+    """The port's table (A3): names, Bayer letters and magnitudes of 1.1.0, places and motions of the new Hipparcos reduction. Each place is moved
+    along a straight line from J1991.25 to J2000.0 and given to 1e-7 degree, each motion to 1e-5″ a year."""
+    old = {v[0]: v for v in next(v for _, n, _, _, v, _ in R.consts("star.rs") if n == "NAVIGATIONAL_STARS")}
+    cat, out = P.hipparcos(), []
+    for name, h, *_ in stars():
+        ra, dec, pra, pdec = (float(x) for x in cat[h][:4])
+        a, d, years = math.radians(ra), math.radians(dec), 8.75
+        east, north = (-math.sin(a), math.cos(a), 0.0), (-math.sin(d) * math.cos(a), -math.sin(d) * math.sin(a), math.cos(d))
+        mas = math.pi / 648000000
+        v = [x + years * mas * (pra * e + pdec * n) for x, e, n in zip((math.cos(d) * math.cos(a), math.cos(d) * math.sin(a), math.sin(d)), east, north)]
+        out.append((name, old[name][1], round(math.degrees(math.atan2(v[1], v[0])) % 360, 7), round(math.degrees(math.atan2(v[2], math.hypot(v[0], v[1]))), 7),
+                    round(pra / 1000, 5), round(pdec / 1000, 5), old[name][6]))
+    return out
+
+
 def self_test():
     """Every literal a source accounts for, with its last digit changed, one at a time."""
     src, missed, tried = sources_of(), [], 0

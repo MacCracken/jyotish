@@ -21,6 +21,9 @@ release milestone.
 - **Probes P3 and P7**: every series term and every constant of 1.1.0 against its published source, and every accuracy it documents against JPL's DE440 and
   DE441, NASA's eclipse catalogue and ERFA. The conflicts found are rows A1–A11 of ADR 002.
 
+- **Probes P4, P5 and P6**: every function as a binary64 model and at 256 bits, 132,726 rows within K = 16; 1.x's JSON for 16 types, byte for byte on three targets;
+  the cost of the 49 benches. Rows A12–A16 of ADR 002 are proposed.
+
 ### Changed
 
 - The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
