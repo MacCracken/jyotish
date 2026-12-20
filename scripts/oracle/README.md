@@ -13,6 +13,12 @@ python3 -I -B scripts/oracle/gen.py --digests .        # the corpus matches dige
 python3 -I -B scripts/oracle/mpfr_ref.py --check .     # every single-primitive class-C row against MPFR
 python3 -I -B scripts/oracle/cr_verify.py --quick      # P2: the correctly rounded functions on three targets
 python3 -I -B scripts/literals.py --check .            # every float literal in src/ has the spec's value
+python3 -I -B scripts/oracle/published.py --fetch .    # once, with the network: the published sources, at pinned hashes (73 MB)
+python3 -I -B scripts/oracle/published.py --check .    # the record equals what the files say
+python3 -I -B scripts/oracle/theories.py --check .     # P3: every series term against its publisher's file (--measure: the truncations)
+python3 -I -B scripts/oracle/constants.py --check .    # P3: every number of the code against its source (--stars, --self-test)
+python3 -I -B scripts/oracle/erfa_ref.py .             # build ERFA (gcc) and run its own tests
+python3 -I -B scripts/probes/p7_accuracy.py .          # P7: every documented accuracy (downloads, gcc; a minute or two)
 bash scripts/probes/run.sh                             # P1: the language forms and the tables on three targets
 ```
 
@@ -24,6 +30,10 @@ bash scripts/probes/run.sh                             # P1: the language forms 
 | `spec_facts.py`, `spec_facts.txt` | the recorded answers (D17). Every tool gets its answers from the record |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `cr_verify.py` | probe P2 |
+| `published.py`, `published.txt` | the sources: their addresses, terms and sha256, and the numbers read from them. The files stay in `downloads/`, never committed |
+| `theories.py`, `series.c` | probe P3's tables: the readers of the theories' files, which gen.py will write the port's tables from, and the sums that measure a truncation |
+| `constants.py` | probe P3's numbers: each one's source, the listed changes and the guards |
+| `erfa_ref.py` | ERFA 2.0.1, built under `build/erfa/` and called through ctypes. Measured, never gated |
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.

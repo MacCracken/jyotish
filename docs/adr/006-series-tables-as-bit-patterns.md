@@ -1,6 +1,6 @@
 # 006 — The series tables: the same terms, written as bit patterns
 
-**Status**: Accepted (D5, D7). P1 repeated the measurements as a gated script on 2026-12-20 (below); P3 audits the terms.
+**Status**: Accepted (D5, D7). P1 repeated the measurements as a gated script, and P3 audited the terms, on 2026-12-20 (below).
 **Date**: 2026-12-20
 
 ## Context
@@ -42,3 +42,9 @@ Measured 2026-12-20 in scratch, on x86_64 ELF, x86_64 PE and aarch64: every valu
 `scripts/probes/p1_tables.py` holds every value on the three targets, and TOP2013's sums for five planets at three dates to the bit. The
 binaries of its programs are 838 KB with every table and 24 KB with the Earth's on x86_64 ELF. On aarch64 and PE the unused tables go too, but
 the compiler keeps unused stdlib code there: 466 KB and 447 KB ([`port-parity.md`](../development/port-parity.md)).
+
+## Update (P3, 2026-12-20)
+
+Every term is its publisher's, and the ones kept are the largest. **VSOP87D's truncation is not within the 0.1″ it documents**: up to 0.157″, since its
+generator sampled 401 dates. Row A10 of [ADR 002](002-port-api-divergences.md) proposes 477 terms more. 1.1.0's terms stay among them, so the comparison
+term by term still holds.

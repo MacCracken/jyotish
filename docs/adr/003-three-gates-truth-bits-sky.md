@@ -1,6 +1,6 @@
 # 003 — Three gates: the truth, the bits and the sky
 
-**Status**: Accepted (D3, D4). P4 confirms K and is recorded here.
+**Status**: Accepted (D3, D4). P7 measured the sky on 2026-12-20 (below); P4 confirms K and is recorded here.
 **Date**: 2026-12-20
 
 ## Context
@@ -52,3 +52,11 @@ signatures, guards, check order, defaults, messages and the choice of theory.
 
 - **falak's two gates alone.** Rejected for the station error above.
 - **1.1.0's test bounds as they are.** Rejected: they sit at 1.5 times what Rust measured, which makes Rust the oracle.
+
+## Update (P7, 2026-12-20)
+
+- **The sky gate compares with DE440 itself, on jyotish's own ecliptic**, by the kernel reader's formulas, which agree with Horizons to 0.12 mas. That takes
+  the 0.04″ of Horizons' other ecliptic out of every bound. The figures are in [`port-parity.md`](../development/port-parity.md): 0.010″ rms for Saturn, 0.018″
+  for the Moon, 0.038″ for the Sun.
+- **The dates are many**: 920 over 1950–2050, and 3,638 for the Moon. 1.1.0's 40 missed the maxima of six bodies.
+- The bounds are fixed at M4, from the probe's figures for the tables the port then has, and are not raised afterwards.

@@ -16,13 +16,25 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | Part | Status |
 |---|---|
 | M0 part 1: the freeze, the scaffold, the manifest, the documents and ADRs 001–007 | done 2026-12-20 (9ec69f3) |
-| M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | done 2026-12-20, awaiting the maintainer's commit |
-| M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | next |
-| M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | — |
+| M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | done 2026-12-20 (3aa9dce) |
+| M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | done 2026-12-20, awaiting the maintainer's commit; **rows A3–A11 wait for the maintainer** |
+| M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | next |
 | M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | — |
 | M1–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M0 part 3, 2026-12-20
+
+- **The sources**: 76 files at pinned hashes, 73 MB, from the IMCCE, the Paris Observatory, the USNO, JPL, NASA, ESA, NumFOCUS and others. CDS was down; ESA's
+  archive served Hipparcos, and the Internet Archive the JPL table that still had Pluto.
+- **P3**: 38,896 series terms and 1,087 numbers against their sources. Every term is right.
+- **P7**: every documented rms holds. Six maxima, the stations, chapter 47's Moon at its worst and the lunar γ do not.
+- **New conflicts**, each a row of [ADR 002](../adr/002-port-api-divergences.md): Diphda's right ascension is 3.8° wrong and six other stars are off (A3); the Sun's
+  rise and set, 5 s (A5); a precession cut at t³ (A6); VSOP87D's truncation, 0.16″ where 0.1″ is documented (A10).
+- **Planted faults**: 11 in the tables and records and 466 changed digits in the constants, all caught.
+- No Cyrius file changed, so the suites were not run again.
+- The details are in [`port-parity.md`](port-parity.md).
 
 ### M0 part 2, 2026-12-20
 
@@ -64,7 +76,7 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`)
-- **Reference tooling**: Python 3 and MPFR 4.2.2 through ctypes; gcc from M0 part 3, for ERFA. No Rust.
+- **Reference tooling**: Python 3 and MPFR 4.2.2 through ctypes; gcc 16.2.1 for ERFA 2.0.1 and the series sums. No Rust.
 
 ## Source
 
@@ -86,5 +98,5 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-M0 part 3: the published sources at pinned hashes, ERFA among them; then P3 (every constant, polynomial and table against its source) and P7
-(every accuracy 1.1.0 documents, against DE441 and ERFA). Both report to the maintainer.
+The maintainer's word on rows A3–A11. Then M0 part 4: the models and the truth of every function, the conflict sweep P4 that confirms K, 1.x's JSON (P5) and
+the cost of each bench (P6). P4 reports to the maintainer.

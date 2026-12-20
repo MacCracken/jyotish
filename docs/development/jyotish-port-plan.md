@@ -207,3 +207,6 @@ They would be new features for 2.x.
   `state.md`. It corrected one line of this plan: kiran does depend on jyotish.
 - **2026-12-20, P1 and P2** (part 2): D12's, D13's and D14's forms and the tables of §4 hold on three targets, and ganita's functions match
   MPFR over jyotish's arguments. No decision changed.
+- **2026-12-20, P3 and P7** (part 3): every table is its publisher's. F4 to F6 and F8 hold, S1 and S2 are confirmed against DE441, and seven conflicts are
+  new: the star catalogue, the Sun's rise and set, a precession cut short, VSOP87D's truncation, and three groups of rounded numbers. They are rows A1–A11 of
+  [ADR 002](../adr/002-port-api-divergences.md). **A3–A11 wait for the maintainer**; A10 asks for more terms than D5 allows.

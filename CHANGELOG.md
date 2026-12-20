@@ -18,6 +18,8 @@ release milestone.
   generator, the literal checker, and 511 recorded facts of 1.1.0's text.
 - **Probes P1 and P2**: the language forms and all 38,896 series terms hold on three targets, and ganita's nine functions match MPFR on
   2,268,736 arguments a target. `math` and `ganita` join the manifest with them.
+- **Probes P3 and P7**: every series term and every constant of 1.1.0 against its published source, and every accuracy it documents against JPL's DE440 and
+  DE441, NASA's eclipse catalogue and ERFA. The conflicts found are rows A1–A11 of ADR 002.
 
 ### Changed
 

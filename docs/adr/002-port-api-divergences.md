@@ -38,7 +38,23 @@ fails the surface gate. The migration guide (M8) is written from this register.
 
 Values the port repairs (D4). The candidates are S1, S2 and F1–F8 in the [port plan](../development/jyotish-port-plan.md) §3.2. **A row
 is added here when probe P3, P4 or P7 confirms its candidate**, with 1.1.0's value or formula, the accurate one and the measured
-difference. None is confirmed yet.
+difference. The measurements are in [`port-parity.md`](../development/port-parity.md).
+
+**A1 and A2 are D4's, accepted on 2026-12-20. A3 to A11 are proposed by P3 and P7, and wait for the maintainer.**
+
+| # | Where | 1.1.0 | 2.0.0 | What it moves |
+|---|---|---|---|---|
+| A1 | `next_station`, `next_retrograde_station` (S1) | the zero of the motion between a day before and a day after | the zero of the rate | Mercury's stations by up to 17.4 min, Venus's 3.8, Mars's 2.7 |
+| A2 | `rise_set_transit`, the Moon (S2) | three daily places interpolated, and the mean altitude 0.125° | the place at the moment, and the altitude from its parallax (Meeus ch. 15) | up to 30 s at 60° N |
+| A3 | `NAVIGATIONAL_STARS` | Diphda 3.8° from its place; six other stars off by up to 5″ or by tens of mas a year | positions and motions from the new Hipparcos reduction; names, Bayer letters and magnitudes as they are | Diphda, and the last decimals of the others |
+| A4 | `delta_t` before 1955 (F8) | Espenak and Meeus's polynomials as they stand | with their own correction for a lunar acceleration of −25.858″/cy², which is ELP/MPP02's | −2 s in 1600, −12 s in 1000, −49 s at year 0 |
+| A5 | `rise_set_transit`, the Sun and the planets (S3) | geometric places, mean sidereal time | apparent places, apparent sidereal time, the Sun's parallax | the Sun by up to 5.3 s at 60° N, to 0.1 s |
+| A6 | `vsop87d_to_iau2006` (C4) | a cubic | the two terms more that the IAU 2006 precession has | 0.015″ at 5 centuries from J2000.0, 0.24″ at 10 |
+| A7 | `annual_aberration` (F5) | the Earth's e and perihelion of J2000.0 | Meeus's terms in T | 0.003″ now, 0.05″ in 1500 |
+| A8 | `gmst_degrees`, `precession_equatorial_meeus`, `Observer`, the refraction's limits, the standard altitudes, `equation_of_time`, `light_time`, `apparent_diameter` (C1–C3, C5–C7, F6, F4) | rounded or cut numbers | their sources', in full | at most 0.02″ or 0.09 s at 5 centuries; the Sun's diameter by 0.005″ |
+| A9 | ELP/MPP02's amplitudes and arguments | computed in binary64 | computed exactly, rounded once | 2 ulp |
+| A10 | VSOP87D's tables | 5,334 terms, up to 0.157″ from the full theory where 0.1″ is documented | 477 terms more, which hold 0.1″ on every date tried; 1.1.0's are among them | at most 0.06″ |
+| A11 | documentation | the maxima of six bodies, ≈6″ for chapter 47's Moon, γ ~0.001 for lunar eclipses | what P7 measured: in particular 17″, and 0.003 rms | the text alone |
 
 ## Consequences
 
