@@ -14,6 +14,10 @@ release milestone.
 - ADRs 001–007: the port and its decisions, the divergence register, the three accuracy gates, correct rounding, JSON compatibility, the
   series tables, and the light-time callbacks' shape.
 - `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 49 benchmarks as the Rust column.
+- **M0 part 2, the reference core** (`scripts/oracle/`, Python and MPFR, no Rust): correctly rounded primitives, the golden row format, the
+  generator, the literal checker, and 511 recorded facts of 1.1.0's text.
+- **Probes P1 and P2**: the language forms and all 38,896 series terms hold on three targets, and ganita's nine functions match MPFR on
+  2,268,736 arguments a target. `math` and `ganita` join the manifest with them.
 
 ### Changed
 

@@ -14,15 +14,15 @@ output = "build/jyotish"
 dce = true
 
 # stdlib leaves, vendored into lib/ by `cyrius deps` and prepended to every compile. A leaf joins with its first caller,
-# so the list never names a module nothing uses. Today's set is what the scaffold (src/main.cyr and the test, bench and
-# fuzz stubs) needs. Planned:
-#   math, ganita  src/mathx.cyr: Rust's f64 rules, and the correctly rounded functions (D12; probe P2, then M1)
+# so the list never names a module nothing uses. Beyond the scaffold's set:
+#   math, ganita  probes P1 and P2 (scripts/): Rust's f64 rules, and the correctly rounded functions (D12); src/mathx.cyr from M1
+# Planned:
 #   bayan         src/json.cyr and src/error.cyr: the JSON tree, and serde_json's and Rust `{}`'s float text (D10, D11; M1)
 #   float_text    Rust's `{:.N}` of an f64, in a message (D10; M1)
 #   freelist      owned record arrays with `_drop` (D13; M1)
 #   sakshi        src/logging.cyr, under -D JYOTISH_LOGGING (D8; M1)
 [deps]
-stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io"]
+stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "ganita"]
 
 # [lib] (dist/jyotish.cyr) is added when the first module lands (M1): one bundle, its modules in dependency order, and no
 # src/ file includes another (D7).

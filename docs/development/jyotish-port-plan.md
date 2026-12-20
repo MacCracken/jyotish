@@ -205,3 +205,5 @@ They would be new features for 2.x.
   (§4), and this plan was drafted.
 - **2026-12-20**: the maintainer accepted D1–D18 and opened M0 ("Accept all, start M0"). Part 1, steps 1 and 2 of §6, is recorded in
   `state.md`. It corrected one line of this plan: kiran does depend on jyotish.
+- **2026-12-20, P1 and P2** (part 2): D12's, D13's and D14's forms and the tables of §4 hold on three targets, and ganita's functions match
+  MPFR over jyotish's arguments. No decision changed.

@@ -1,6 +1,6 @@
 # 006 — The series tables: the same terms, written as bit patterns
 
-**Status**: Accepted (D5, D7). P1 repeats the measurements as a gated script; P3 audits the terms.
+**Status**: Accepted (D5, D7). P1 repeated the measurements as a gated script on 2026-12-20 (below); P3 audits the terms.
 **Date**: 2026-12-20
 
 ## Context
@@ -36,3 +36,9 @@ Measured 2026-12-20 in scratch, on x86_64 ELF, x86_64 PE and aarch64: every valu
 - **`[embed]` data files.** Rejected: the string pool is 2 MiB and shared, and every compile would carry every table, used or not.
 - **Reading the tables from a file at run time.** Rejected: a library would need an installed data path, and could fail where 1.1.0
   cannot.
+
+## Update (P1, 2026-12-20)
+
+`scripts/probes/p1_tables.py` holds every value on the three targets, and TOP2013's sums for five planets at three dates to the bit. The
+binaries of its programs are 838 KB with every table and 24 KB with the Earth's on x86_64 ELF. On aarch64 and PE the unused tables go too, but
+the compiler keeps unused stdlib code there: 466 KB and 447 KB ([`port-parity.md`](../development/port-parity.md)).

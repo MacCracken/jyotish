@@ -1,6 +1,6 @@
 # 007 — The shape of the light-time callbacks
 
-**Status**: Accepted (D14). P1 checks the forms on three targets.
+**Status**: Accepted (D14). P1 checked the forms on three targets on 2026-12-20
 **Date**: 2026-12-20
 
 ## Context

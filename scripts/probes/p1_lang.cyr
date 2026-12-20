@@ -1,0 +1,336 @@
+# P1 (port plan §6): the language forms jyotish needs, on every target. Each check compares raw bits, so the
+# output is the same text everywhere; scripts/probes/run.sh runs it on x86_64 ELF, aarch64 (qemu) and PE (wine).
+
+var p1_checks = 0;
+var p1_failed = 0;
+
+# Counts one check; names it when it fails.
+fn p1_eq(got, want, what): i64 {
+    p1_checks = p1_checks + 1;
+    if (got == want) { return 0; }
+    p1_failed = p1_failed + 1;
+    print("FAIL ", 5);
+    print(what, strlen(what));
+    print(": got ", 6);
+    fmt_hex(got);
+    print(", want ", 7);
+    fmt_hex(want);
+    println("");
+    return 0;
+}
+
+# p1_eq on an f64's bits.
+fn p1_bits(x: f64, want: f64, what): i64 {
+    return p1_eq(load64(&x), load64(&want), what);
+}
+
+# ── D13: records ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+struct P1Vec3 { x: f64; y: f64; z: f64; }
+# Matrix3: one dimension only in a field, so row i, column j is m[3i + j].
+struct P1Matrix3 { m: f64[9]; }
+# HouseCusps: an array beside scalars.
+struct P1Cusps { system: i64; cusps: f64[12]; ascendant: f64; midheaven: f64; }
+
+# r = a · b, as frames::mat_mul writes it. r is neither a nor b.
+fn p1_mat_mul(a: *P1Matrix3, b: *P1Matrix3, r: *P1Matrix3): i64 {
+    for (var i = 0; i < 3; i += 1) {
+        for (var j = 0; j < 3; j += 1) {
+            r.m[3 * i + j] = a.m[3 * i] * b.m[j] + a.m[3 * i + 1] * b.m[3 + j] + a.m[3 * i + 2] * b.m[6 + j];
+        }
+    }
+    return 0;
+}
+
+# out = m · v; out may be v.
+fn p1_mat_vec(m: *P1Matrix3, v: *P1Vec3, out: *P1Vec3): i64 {
+    var x: f64 = m.m[0] * v.x + m.m[1] * v.y + m.m[2] * v.z;
+    var y: f64 = m.m[3] * v.x + m.m[4] * v.y + m.m[5] * v.z;
+    var z: f64 = m.m[6] * v.x + m.m[7] * v.y + m.m[8] * v.z;
+    out.x = x;
+    out.y = y;
+    out.z = z;
+    return 0;
+}
+
+# Three results, the most a call returns.
+fn p1_spherical(v: *P1Vec3): (f64, f64, f64) {
+    return (v.x, v.y, v.z);
+}
+
+fn p1_records(): i64 {
+    p1_eq(sizeof(P1Matrix3), 72, "a matrix's size");
+    p1_eq(offsetof(P1Cusps, ascendant), 104, "what follows an array field");
+    var a: P1Matrix3;
+    var b: P1Matrix3;
+    for (var i = 0; i < 9; i += 1) {
+        a.m[i] = f64_from(i + 1);
+        b.m[i] = f64_from(9 - i);
+    }
+    var r: P1Matrix3;
+    p1_mat_mul(&a, &b, &r);
+    p1_bits(r.m[0], 30.0, "a product's first cell");
+    p1_bits(r.m[5], 54.0, "a product's sixth cell");
+    p1_bits(r.m[8], 90.0, "a product's last cell");
+    var c: P1Matrix3 = r;
+    r.m[0] = 1.0;
+    p1_bits(c.m[0], 30.0, "a copy is a copy");
+    var v: P1Vec3;
+    v.x = 1.0;
+    v.y = -2.0;
+    v.z = 0.5;
+    p1_mat_vec(&a, &v, &v);
+    var x, y, z = p1_spherical(&v);
+    p1_bits(x, -1.5, "a product over its input, x");
+    p1_bits(y, -3.0, "a product over its input, y");
+    p1_bits(z, -4.5, "a product over its input, z");
+    var h: P1Cusps;
+    h.ascendant = 7.0;
+    for (var k = 0; k < 12; k += 1) { h.cusps[k] = 30.0 * f64_from(k); }
+    p1_bits(h.cusps[11], 330.0, "a cusp");
+    p1_bits(h.ascendant, 7.0, "a field after the cusps");
+    return 0;
+}
+
+# ── ADR 006: tables ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+var _P1_PATTERNS: u64[4] = { 0x3FFC0E3709A28541, 0xBF6A36E2EB1C432D, 0x8000000000000000, 0x0000000000000001, };
+var _P1_MULTIPLIERS: i8[6] = { 0, -1, 2, -128, 127, 43, };
+var _P1_SLOTS: u8[3] = { 0, 77, 255, };
+var _P1_COUNTS: u16[2] = { 42, 65535, };
+var _P1_ARGS: u32[2] = { 3, 524287, };
+
+# A table of bit patterns as the f64s they are.
+fn p1_f64s(p): *f64 { return p; }
+
+fn p1_tables(): i64 {
+    var t: *f64 = p1_f64s(&_P1_PATTERNS);
+    p1_bits(t[0], 1.753470456730, "a pattern read as an f64");
+    p1_bits(t[1], -0.0032, "a negative one");
+    p1_eq(load64(&_P1_PATTERNS + 16), 0x8000000000000000, "a pattern of -0");
+    var twice: f64 = t[0] * 2.0 + t[2];
+    p1_bits(twice, 3.50694091346, "arithmetic on patterns");
+    var from1: *f64 = t + 1;
+    p1_bits(from1[0], -0.0032, "a pointer steps by elements");
+    p1_eq(_P1_MULTIPLIERS[1], 0 - 1, "an i8 keeps its sign");
+    p1_eq(_P1_MULTIPLIERS[3], 0 - 128, "the least i8");
+    p1_eq(_P1_SLOTS[2], 255, "a u8 has none");
+    p1_eq(_P1_COUNTS[1], 65535, "a u16");
+    p1_eq(_P1_ARGS[1], 524287, "a u32");
+    var m: f64 = f64_from(_P1_MULTIPLIERS[1]);
+    p1_bits(m, -1.0, "a multiplier as an f64");
+    return 0;
+}
+
+# ── ADR 007: the light-time callbacks, and a search over one ────────────────────────────────────────────────────────
+
+struct P1PlaceCall { jd: f64; lon_deg: f64; lat_deg: f64; radius_au: f64; }
+# What a searched function is asked: the value at t, and its code.
+struct P1ValueCall { t: f64; value: f64; }
+struct P1Planet { rate: f64; calls: i64; }
+
+fn p1_place(p): *P1PlaceCall { return p; }
+fn p1_value(p): *P1ValueCall { return p; }
+fn p1_planet(p): *P1Planet { return p; }
+
+# A place from a function with no context.
+fn p1_cb_plain(ctx, call): i64 {
+    var c: *P1PlaceCall = p1_place(call);
+    c.lon_deg = c.jd * 0.5;
+    c.lat_deg = -0.0;
+    c.radius_au = 1.0;
+    return 0;
+}
+
+# A place from a function with a context, which it also writes.
+fn p1_cb_ctx(ctx, call): i64 {
+    var p: *P1Planet = p1_planet(ctx);
+    var c: *P1PlaceCall = p1_place(call);
+    c.lon_deg = c.jd * p.rate;
+    c.lat_deg = 0.0;
+    c.radius_au = 5.0;
+    p.calls = p.calls + 1;
+    return 0;
+}
+
+# One question to a callback held in a parameter: the longitude, or the code of a null one.
+fn p1_ask(jd: f64, cb: *fn, ctx, lon: *f64): i64 {
+    if (cb == 0) { return 1; }
+    var call: P1PlaceCall;
+    call.jd = jd;
+    callptr(cb, ctx, &call);
+    lon[0] = call.lon_deg;
+    return 0;
+}
+
+# A root by halving, over a callback that can refuse: its code comes back, as `f(c)?` does in num::find_root.
+fn p1_root(cb: *fn, ctx, a: f64, b: f64, out: *f64): i64 {
+    var call: P1ValueCall;
+    for (var i = 0; i < 60; i += 1) {
+        call.t = 0.5 * (a + b);
+        var code = callptr(cb, ctx, &call);
+        if (code != 0) { return code; }
+        if (call.value < 0.0) { a = call.t; } else { b = call.t; }
+    }
+    out[0] = b;
+    return 0;
+}
+
+fn p1_callbacks(): i64 {
+    var lon: f64[1];
+    p1_eq(p1_ask(8.0, 0, 0, &lon), 1, "a null callback is refused");
+    p1_eq(p1_ask(8.0, &p1_cb_plain, 0, &lon), 0, "a plain function");
+    p1_bits(lon[0], 4.0, "a plain function's place");
+    var mars: P1Planet;
+    mars.rate = 0.25;
+    mars.calls = 0;
+    p1_ask(8.0, &p1_cb_ctx, &mars, &lon);
+    p1_ask(6.0, &p1_cb_ctx, &mars, &lon);
+    p1_bits(lon[0], 1.5, "a function with a context");
+    p1_eq(mars.calls, 2, "a context is written to");
+    var rate: f64 = 0.125;
+    var where = &mars;
+    var closure = |ctx, call| {
+        var c: *P1PlaceCall = p1_place(call);
+        var p: *P1Planet = p1_planet(where);
+        c.lon_deg = rate * c.jd;
+        p.calls = p.calls + 10;
+        return 0;
+    };
+    p1_ask(8.0, closure, 0, &lon);
+    p1_bits(lon[0], 1.0, "a closure's captured f64");
+    p1_eq(mars.calls, 12, "a closure's captured address");
+    var target: f64 = 2.0;
+    var square = |ctx, call| {
+        var v: *P1ValueCall = p1_value(call);
+        v.value = v.t * v.t - target;
+        return 0;
+    };
+    var root: f64[1];
+    p1_eq(p1_root(square, 0, 1.0, 2.0, &root), 0, "a search over a closure");
+    p1_bits(root[0], 1.4142135623730951, "its root");
+    var refuses = |ctx, call| { return 7; };
+    p1_eq(p1_root(refuses, 0, 1.0, 2.0, &root), 7, "a search hands back its function's code");
+    return 0;
+}
+
+# ── Rust's numbers ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+fn p1_numbers(): i64 {
+    # Integers: Rust's / and % cut toward zero; rem_euclid does not.
+    p1_eq((0 - 7) / 2, 0 - 3, "a quotient is cut toward zero");
+    p1_eq((0 - 7) % 4, 0 - 3, "a remainder takes the dividend's sign");
+    p1_eq((((0 - 7) % 7) + 7) % 7, 0, "rem_euclid of a multiple");
+    p1_eq((((0 - 8) % 7) + 7) % 7, 6, "rem_euclid of a negative");
+    p1_eq((780000000000 + 32044 + 146097 * 6000000) * 4 + 3, 6626328128179, "the calendar's largest intermediate");
+    # Casts.
+    p1_eq(f64_to_i64_sat(-1.9), 0 - 1, "a cast cuts toward zero");
+    p1_eq(f64_to_i64_sat(0x7E37E43C8800759C), 0x7FFFFFFFFFFFFFFF, "a cast to i64 saturates");
+    p1_eq(f64_to_i64_sat(0x7FF8000000000000), 0, "a cast of a NaN is 0");
+    p1_eq(f64_to_i32_sat(-10000000000.0), 0 - 2147483648, "a cast to i32 saturates");
+    p1_eq(f64_to_u32_sat(-3.0), 0, "a cast to u32 saturates at 0");
+    # Floats.
+    var tau: f64 = 6.283185307179586;
+    var r: f64 = f64_fmod(-7.0, tau);
+    p1_bits(r, -0.7168146928204138, "% keeps the dividend's sign");
+    r = f64_rem_euclid(-1.0, 360.0);
+    p1_bits(r, 359.0, "rem_euclid of a negative f64");
+    var tiny: f64 = -0.00000000000001;
+    r = f64_rem_euclid(tiny, 360.0);
+    p1_bits(r, 360.0, "rem_euclid can give the divisor itself");
+    r = f64_round_ties_away(-2.5);
+    p1_bits(r, -3.0, "round goes away from zero at a half");
+    r = f64_fract_trunc(-2.75);
+    p1_bits(r, -0.75, "fract keeps the sign");
+    r = f64_floor(-0.5);
+    p1_bits(r, -1.0, "floor");
+    r = f64_ceil(160.2);
+    p1_bits(r, 161.0, "ceil");
+    r = f64_copysign(0.0000000001, -0.0);
+    p1_bits(r, -0.0000000001, "copysign");
+    var nan: f64 = 0x7FF8000000000000;
+    r = f64_max(nan, 1.0);
+    p1_bits(r, 1.0, "max ignores a NaN on the left");
+    r = f64_min(1.0, nan);
+    p1_bits(r, 1.0, "min ignores a NaN on the right");
+    r = f64_clamp(nan, -1.0, 1.0);
+    p1_eq(f64_is_nan(load64(&r)), 1, "clamp passes a NaN");
+    p1_eq(f64_total_cmp(-0.0, 0.0), 0 - 1, "total_cmp puts -0 first");
+    p1_eq(f64_is_finite(load64(&nan)), 0, "a NaN is not finite");
+    if (nan < 1.0) { p1_eq(1, 0, "a NaN is not less"); } else { p1_eq(0, 0, "a NaN is not less"); }
+    if (nan >= 1.0) { p1_eq(1, 0, "nor not less"); } else { p1_eq(0, 0, "nor not less"); }
+    # Positional literals.
+    var small: f64 = 0.000000000000001;
+    p1_eq(load64(&small), 0x3CD203AF9EE75616, "1e-15");
+    var km: f64 = 149597870.7;
+    p1_eq(load64(&km), 0x41A1D55D5D666666, "the au in km");
+    return 0;
+}
+
+# ── M7: a kernel file ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# The 8 bytes at p as a big-endian word.
+fn p1_be64(p): i64 {
+    var w = 0;
+    for (var i = 0; i < 8; i += 1) { w = (w << 8) | load8(p + i); }
+    return w;
+}
+
+# The 4 bytes at p as a little-endian i32.
+fn p1_le32(p): i64 {
+    var w = load32(p) & 0xFFFFFFFF;
+    if (w >= 0x80000000) { w = w - 0x100000000; }
+    return w;
+}
+
+fn p1_file(): i64 {
+    var buf = alloc(4096);
+    for (var i = 0; i < 4096; i += 1) { store8(buf + i, i * 7 & 255); }
+    memcpy(buf, "DAF/SPK ", 8);
+    store32(buf + 1024, 0 - 6);
+    for (var k = 0; k < 8; k += 1) { store8(buf + 2048 + k, 0x40F86A0000000000 >> (56 - 8 * k) & 255); }
+    p1_eq(file_write_all("p1_kernel.bin", buf, 4096), 4096, "a file is written");
+    var fd = file_open("p1_kernel.bin", O_RDONLY, 0);
+    if (fd < 0) { return p1_eq(fd, 0, "the file opens"); }
+    var rec = alloc(1024);
+    p1_eq(xlseek(fd, 0, 2), 4096, "its length, from its end");
+    p1_eq(xlseek(fd, 1024, 0), 1024, "a seek");
+    p1_eq(file_read(fd, rec, 1024), 1024, "a record is read");
+    p1_eq(p1_le32(rec), 0 - 6, "a negative i32");
+    p1_eq(xlseek(fd, 2048, 0), 2048, "a seek on");
+    p1_eq(file_read(fd, rec, 8), 8, "a word is read");
+    var sec: f64 = p1_be64(rec);
+    p1_bits(sec, 100000.0, "a big-endian f64");
+    p1_eq(xlseek(fd, 0, 0), 0, "a seek back");
+    file_read(fd, rec, 8);
+    p1_eq(memeq(rec, "DAF/SPK ", 8), 1, "the ID word");
+    xlseek(fd, 4000, 0);
+    p1_eq(file_read(fd, rec, 1024), 96, "a read across the end is short");
+    p1_eq(file_read(fd, rec, 1024), 0, "a read at the end is 0");
+    file_close(fd);
+    var missing = 0;
+    if (file_open("p1_no_such_kernel.bin", O_RDONLY, 0) < 0) { missing = 1; }
+    p1_eq(missing, 1, "a missing file");
+    return 0;
+}
+
+# Runs the groups and prints the verdict.
+fn main(): i64 {
+    alloc_init();
+    p1_records();
+    p1_tables();
+    p1_callbacks();
+    p1_numbers();
+    p1_file();
+    println("Δλ = −0.09033″, 23° 26′");
+    print("p1_lang: ", 9);
+    print_num(p1_checks);
+    print(" checks, ", 9);
+    print_num(p1_failed);
+    println(" failed");
+    if (p1_failed > 0) { return 1; }
+    return 0;
+}
+
+var p1_status = main();
+sys_exit_group(p1_status);

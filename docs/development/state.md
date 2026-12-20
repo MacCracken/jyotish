@@ -15,14 +15,27 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 
 | Part | Status |
 |---|---|
-| M0 part 1: the freeze, the scaffold, the manifest, the documents and ADRs 001–007 | done 2026-12-20, awaiting the maintainer's commit |
-| M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | next |
-| M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | — |
+| M0 part 1: the freeze, the scaffold, the manifest, the documents and ADRs 001–007 | done 2026-12-20 (9ec69f3) |
+| M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | done 2026-12-20, awaiting the maintainer's commit |
+| M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | next |
 | M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | — |
 | M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | — |
 | M1–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M0 part 2, 2026-12-20
+
+- **The reference core** is in [`scripts/oracle/`](../../scripts/oracle/README.md): falak 2.0.1's tools, re-pointed. MPFR's binding is checked
+  against series of its own in fixed point.
+- **The spec is recorded**: 511 facts, which give the plan's counts again: 178 public functions, 18 structs, 13 enums, 404 tests, 114
+  documentation examples, 49 benches, 17 spans, 5 events, 16 serde types and 38,896 terms. A table of more than 64 rows is recorded by the
+  sha256 of its values.
+- **P1**: 72 checks of the language forms, and every table and 1,170 TOP2013 sums to the bit, on three targets.
+- **P2**: 2,268,736 arguments a target against MPFR, 0 mismatches.
+- **The golden corpus** has its first two modules, `math` and `text`: 8,133 rows.
+- **Planted faults**: 13, all caught: 11 in the reference tools, and the self-tests of P1's tables and of P2.
+- The details are in [`port-parity.md`](port-parity.md).
 
 ### M0 part 1, 2026-12-20
 
@@ -51,7 +64,7 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`)
-- **Reference tooling** (from M0 part 2): Python 3, MPFR through ctypes, and gcc. No Rust.
+- **Reference tooling**: Python 3 and MPFR 4.2.2 through ctypes; gcc from M0 part 3, for ERFA. No Rust.
 
 ## Source
 
@@ -64,7 +77,7 @@ The smoke suite has 2 assertions. Of 1.1.0's 404 tests and 114 documentation exa
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io; for tests, assert and bench.
+stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita; for tests, assert and bench.
 
 ## Consumers
 
@@ -73,5 +86,5 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-M0 part 2: the oracle core, then P1 (the language forms and the tables, as gated scripts) and P2 (ganita's correctly rounded functions
-over jyotish's arguments).
+M0 part 3: the published sources at pinned hashes, ERFA among them; then P3 (every constant, polynomial and table against its source) and P7
+(every accuracy 1.1.0 documents, against DE441 and ERFA). Both report to the maintainer.

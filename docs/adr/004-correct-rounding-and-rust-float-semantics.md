@@ -1,6 +1,6 @@
 # 004 — Correct rounding, and Rust's float semantics
 
-**Status**: Accepted (D12). P2 verifies the functions over jyotish's arguments.
+**Status**: Accepted (D12). P2 verified the functions on 2026-12-20 (below)
 **Date**: 2026-12-20
 
 ## Context
@@ -13,7 +13,7 @@
 - **Every transcendental is correctly rounded in binary64**, through thin private wrappers (`_jyotish_sin`, `_jyotish_atan2`, …) over
   ganita's `_cr` tier. 1.1.0 calls `sin`, `cos`, `sin_cos`, `tan`, `asin`, `acos`, `atan`, `atan2` and `hypot`, and ganita has them
   all, so jyotish needs none of its own.
-- `sqrt` is the hardware's, already correctly rounded. `powi(x, 2)` is `x * x`.
+- `sqrt` is the hardware's, already correctly rounded. `powi(x, 2)` is `x * x`, and no other power is reached.
 - **Rust's float rules hold**: `min` and `max` ignore a NaN on either side, `clamp` passes a NaN through, `%` keeps the dividend's
   sign, `rem_euclid` can return the divisor itself for a tiny negative argument, and `as` casts to integers saturate.
 - **Operation order is the spec's**, the Kahan sums included, except where ADR 003's truth gate changes a formula.
@@ -30,3 +30,8 @@
 - **The builtins.** Rejected: the targets would disagree, and the bits gate could not hold.
 - **A faster cosine for the series alone.** Not chosen now: it would be a second standard inside one library. P6's figures can reopen
   it, as a question for the maintainer.
+
+## Update (P2, 2026-12-20)
+
+`scripts/oracle/cr_verify.py` compared 2,268,736 arguments with MPFR on each of the three targets: 0 mismatches, and the same bits everywhere
+([`port-parity.md`](../development/port-parity.md)).
