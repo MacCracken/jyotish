@@ -1,0 +1,60 @@
+# Benchmarks: Rust 1.1.0 and the Cyrius port
+
+The Rust column is 1.1.0's own record (`rust-old/bench-history.csv`), taken 2026-12-13T05:55:40Z at commit `6c30f82-dirty`. It is never re-run: no
+Rust is built here. **Read it as a rough guide.** 1.1.0's CHANGELOG calls the machine heavily loaded, and five small functions that
+read no series took 2.1 to 3.6 times as long in this record as in the one two hours before it.
+
+The Cyrius column is filled as each module lands, on a quiet host, with the load average beside it. Speed is measured and never
+gated.
+
+| Benchmark | Rust 1.1.0 | Cyrius |
+|---|---:|---:|
+| `planet_display` | 48.2 ns | — |
+| `planet_serialize` | 43.4 ns | — |
+| `planet_deserialize` | 68.9 ns | — |
+| `gregorian_to_jdn` | 17.7 ns | — |
+| `jdn_to_gregorian` | 11.1 ns | — |
+| `gregorian_to_jd` | 20.3 ns | — |
+| `gmst_degrees` | 34.5 ns | — |
+| `unix_to_jd` | 2.4 ns | — |
+| `delta_t` | 60.9 ns | — |
+| `solar_longitude` | 4.57 µs | — |
+| `solar_position` | 8.55 µs | — |
+| `lunar_longitude` | 15.86 µs | — |
+| `lunar_position` | 29.63 µs | — |
+| `elp2000_coordinates` | 29.73 µs | — |
+| `mars_position` | 29.18 µs | — |
+| `all_planet_positions` | 206.84 µs | — |
+| `nutation_components` | 2.62 µs | — |
+| `true_obliquity` | 2.64 µs | — |
+| `nutation_components_2006a` | 118.46 µs | — |
+| `vsop87_earth` | 12.04 µs | — |
+| `top2013_saturn` | 43.74 µs | — |
+| `vsop87_jupiter` | 27.82 µs | — |
+| `apparent_mars` | 64.05 µs | — |
+| `apparent_sun` | 14.38 µs | — |
+| `apparent_moon` | 42.81 µs | — |
+| `apply_aberration` | 192.3 ns | — |
+| `light_time_correction` | 133.76 µs | — |
+| `placidus_houses` | 3.77 µs | — |
+| `whole_sign_houses` | 283.5 ns | — |
+| `sun_rise_set` | 20.19 µs | — |
+| `next_vernal_equinox` | 122.63 µs | — |
+| `lunar_phase_angle` | 58.46 µs | — |
+| `next_full_moon` | 1.21 ms | — |
+| `next_solar_eclipse` | 26.23 µs | — |
+| `next_lunar_eclipse` | 11.24 µs | — |
+| `elongation_from_sun` | 39.93 µs | — |
+| `next_greatest_elongation_mercury` | 5.25 ms | — |
+| `next_opposition_mars` | 9.13 ms | — |
+| `refraction_bennett` | 43.5 ns | — |
+| `refraction_saemundsson` | 47.7 ns | — |
+| `refraction_with_conditions` | 55.5 ns | — |
+| `find_star` | 2.39 µs | — |
+| `brightest_stars_10` | 2.39 µs | — |
+| `star_position_at` | 41.8 ns | — |
+| `sidereal_sign` | 3.59 µs | — |
+| `find_all_aspects` | 79.0 ns | — |
+| `daily_motion_mars` | 119.44 µs | — |
+| `next_ingress_mars` | 612.87 µs | — |
+| `icrs_to_mean_ecliptic_matrix` | 211.8 ns | — |

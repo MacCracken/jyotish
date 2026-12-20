@@ -1,7 +1,7 @@
 # jyotish Rust → Cyrius port plan
 
-> **Draft, 2026-12-20. Waiting for the maintainer** to accept or change D1–D18 (§2). Nothing has moved yet: no source file,
-> workflow or `VERSION` has been touched. M0 starts on the maintainer's word.
+> **Plan of record.** The maintainer accepted D1–D18 (§2) on 2026-12-20 ("Accept all, start M0"), and M0 began the same day.
+> [ADR 001](../adr/001-cyrius-port-rust-spec-accuracy-reference.md) records them. Progress is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -21,7 +21,7 @@ The template is **falak 2.0**, the newest port and the closest in kind, with tar
 
 | Thing | Value | Source |
 |---|---|---|
-| Spec | jyotish **1.1.0**, tag `1.1.0`, commit 4d9269c, which is `main`'s head. The last Rust release, by its own CHANGELOG | git |
+| Spec | jyotish **1.1.0**, tag `1.1.0`, commit 4d9269c; crates.io 2026-12-13. The last Rust release, by its own CHANGELOG | git, crates.io |
 | Code | **5,219** library code lines (no tests, comments or blanks), and **40,670** lines of generated tables | counted over the non-test part of each file |
 | Surface | 178 public functions and methods, 18 structs, 13 enums, 9 constants, one static catalogue of 58 stars | same |
 | JSON | 16 serde types: 13 enums less `JyotishError`, and `PlanetaryPosition`, `Eclipse`, `PhenomenonEvent`, `Star` | `derive` attributes |
@@ -29,7 +29,7 @@ The template is **falak 2.0**, the newest port and the closest in kind, with tar
 | Benches | 49, recorded 2026-12-13. The CHANGELOG calls that machine heavily loaded, so the Rust column is a rough guide only | `bench-history.csv` |
 | Features | `meeus`, `jpl`, `logging`, `orbital` (falak) | `Cargo.toml` |
 | Toolchain | cyrius 6.7.24, installed and current | `cyrius version` |
-| Consumers | None in a manifest. hoosh and agnosai are Cyrius already and do not list jyotish. avatara plans to | `cyrius.cyml` files |
+| Consumers | **kiran 1.0.0** (Rust, crates.io) asks for `jyotish = "^1.0"`; no local repo. hoosh and agnosai are Cyrius already and do not list jyotish. avatara plans to | crates.io API, `cyrius.cyml` files |
 
 **What is different from the siblings**
 
@@ -41,11 +41,11 @@ The template is **falak 2.0**, the newest port and the closest in kind, with tar
 
 ---
 
-## 2. Decisions for the maintainer
+## 2. Decisions, accepted 2026-12-20
 
 **D4, D5 and D7 are the ones particular to jyotish.** The rest follow falak and tara.
 
-| # | Question | Proposed | Not chosen |
+| # | Question | Decision | Not chosen |
 |---|---|---|---|
 | D1 | Version, precision | **2.0.0, f64 only.** 1.1.0 has no f32 | An f32 tier |
 | D2 | Golden corpus | Generated, not committed; its sha256 digests are committed and gated | Committing it |
@@ -198,3 +198,10 @@ still names 1.0.0.
 
 **Worth knowing for consumers:** bhava's roadmap lists nakshatra lookup and quincunx aspects as done in jyotish. 1.1.0 has neither.
 They would be new features for 2.x.
+
+## 10. Decision record
+
+- **2026-12-20**: the maintainer set the goal (quoted at the top). The sibling ports and 1.1.0 were read, the tables were proven in scratch
+  (§4), and this plan was drafted.
+- **2026-12-20**: the maintainer accepted D1–D18 and opened M0 ("Accept all, start M0"). Part 1, steps 1 and 2 of §6, is recorded in
+  `state.md`. It corrected one line of this plan: kiran does depend on jyotish.

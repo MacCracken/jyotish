@@ -1,38 +1,39 @@
 # Contributing to jyotish
 
+jyotish is being ported from Rust to Cyrius ([port plan](docs/development/jyotish-port-plan.md)). The Rust crate 1.1.0 is frozen in
+`rust-old/` as the functional spec: it is read as text, never edited, compiled or run.
+
 ## Getting Started
 
 ```bash
 git clone https://github.com/MacCracken/jyotish.git
 cd jyotish
-cargo test --all-features
+cyrius deps                               # vendors the pinned stdlib into lib/
+cyrius build src/main.cyr build/jyotish
+cyrius test
 ```
+
+You need the Cyrius toolchain at the version pinned in `cyrius.cyml`. The reference tooling also needs Python 3 (standard library only),
+MPFR (`libmpfr.so.6`) and gcc; the three-target runs need `qemu-aarch64` and `wine`. No Rust.
+
+## Process
+
+[CLAUDE.md](CLAUDE.md) has the work loop, the cleanliness check and the porting, language and f64 rules. They hold for every
+contributor.
 
 ## Guidelines
 
-- All astronomical functions must validate inputs (JD ranges, coordinate bounds) and return `Result` for fallible operations.
-- Reuse existing astronomical constants (`calendar::J2000_0`, `calendar::DAYS_PER_JULIAN_CENTURY`, …) rather than repeating literals; where a module needs its own, cite the source and keep the value consistent with the rest of the crate.
-- Generated data is produced by scripts and must be regenerated, never hand-edited: `src/vsop87/*.rs` (`scripts/gen-vsop87.py`), `src/top2013/*.rs` (`gen-top2013.py`), `src/elp2000/data.rs` (`gen-elpmpp02.py`), `src/nutation/iau2000a/tables.rs` (`gen-iau2000a.py`), `src/delta_t/observed.rs` (`gen-deltat.py`). Each script's docstring names its official data source.
-- Validate against independent references: every accuracy claim needs a test (see `tests/accuracy.rs` for the JPL Horizons/DE441 regression set).
-- Periodic term tables (nutation, lunar, planetary) must cite their source (e.g., Meeus table number, IAU reference).
-- Use Kahan compensated summation (`crate::num`) for all multi-term series evaluations.
-- Angles must be normalized to their expected range before return (0..360 for longitude, -90..90 for latitude).
-- Tracing:
-  - `error!` for computational failures (Kepler solver divergence, interpolation failure)
-  - `warn!` for domain boundary violations (out-of-epoch extrapolation, below-horizon conditions)
-  - `#[instrument]` on significant public functions (`level = "trace"` for computations, `level = "debug"` for aggregators)
-  - Skip `#[instrument]` on trivial one-liners, tight-loop helpers, and hot constructors
-- Every public function needs a doc comment with the formula it implements.
-- Tests must validate against known astronomical values (JPL Horizons, SOFA/ERFA, Meeus worked examples) — not arbitrary numbers.
-- Zero `unsafe`. Zero `println!`. Zero clippy warnings.
-
-## Testing
-
-```bash
-cargo test --all-features       # all tests
-cargo clippy --all-features     # lint
-cargo bench                     # benchmarks
-```
+- Astronomical functions validate their inputs (dates, coordinate bounds). One that can fail returns a `JYOTISH_ERR_*` code.
+- Reuse the library's constants rather than repeating literals; a new one cites its source.
+- Tables and constants are generated from their published sources, and regenerated, never edited by hand.
+- Sum a series with Kahan compensation.
+- Normalize an angle before returning it: longitude to 0..360, latitude to −90..90.
+- Every public function has a doc comment with its formula or source, and its units.
+- Every accuracy claim has a test against an independent reference: JPL Horizons, ERFA, a published almanac or a worked example. Never
+  an arbitrary number, and never what an implementation printed.
+- Suites are named by topic, never by sequence. A test that ports Rust tests names them in its comment:
+  `# rust src/coords.rs: normalize_degrees_wraps, …`.
+- A bug fix comes with a regression test.
 
 ## License
 

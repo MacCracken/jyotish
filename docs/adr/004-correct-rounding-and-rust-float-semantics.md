@@ -1,0 +1,32 @@
+# 004 — Correct rounding, and Rust's float semantics
+
+**Status**: Accepted (D12). P2 verifies the functions over jyotish's arguments.
+**Date**: 2026-12-20
+
+## Context
+
+1.1.0 calls glibc's transcendentals, some of which misround a small fraction of arguments. Cyrius's builtin `sin` and `cos` are within
+1 ulp, and their bits differ between x86_64 and aarch64. jyotish adds up thousands of them for one position.
+
+## Decision
+
+- **Every transcendental is correctly rounded in binary64**, through thin private wrappers (`_jyotish_sin`, `_jyotish_atan2`, …) over
+  ganita's `_cr` tier. 1.1.0 calls `sin`, `cos`, `sin_cos`, `tan`, `asin`, `acos`, `atan`, `atan2` and `hypot`, and ganita has them
+  all, so jyotish needs none of its own.
+- `sqrt` is the hardware's, already correctly rounded. `powi(x, 2)` is `x * x`.
+- **Rust's float rules hold**: `min` and `max` ignore a NaN on either side, `clamp` passes a NaN through, `%` keeps the dividend's
+  sign, `rem_euclid` can return the divisor itself for a tiny negative argument, and `as` casts to integers saturate.
+- **Operation order is the spec's**, the Kahan sums included, except where ADR 003's truth gate changes a formula.
+
+## Consequences
+
+- **Positive** — the same bits on the three targets.
+- **Negative** — a correctly rounded cosine takes about 62 ns (falak's P6), and one evaluation of the Mars series needs 840. P6
+  measures what that means for the searches.
+- **Neutral** — values differ from 1.1.0's in the last place on some rows. ADR 002 row 10.
+
+## Alternatives considered
+
+- **The builtins.** Rejected: the targets would disagree, and the bits gate could not hold.
+- **A faster cosine for the series alone.** Not chosen now: it would be a second standard inside one library. P6's figures can reopen
+  it, as a question for the maintainer.

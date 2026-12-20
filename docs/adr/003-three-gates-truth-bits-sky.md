@@ -1,0 +1,54 @@
+# 003 — Three gates: the truth, the bits and the sky
+
+**Status**: Accepted (D3, D4). P4 confirms K and is recorded here.
+**Date**: 2026-12-20
+
+## Context
+
+falak holds every function to two gates: the exact mathematics, and the bits of a binary64 model. jyotish needs both, and they are not
+enough. Most of its values come from a truncated series or from a search over one, so a function can compute its own formula exactly
+and still be wrong about the sky. 1.1.0 has such a case: its planet stations solve for the zero of a two-day difference, and Mercury's
+come out up to 17.5 minutes from the zero of its rate (port plan §3.2, S1).
+
+## Decision
+
+1. **Truth**, on the model. The exact mathematics that the function's documentation states, on the same binary64 inputs, in 256-bit
+   MPFR. It is written from definitions and cited sources, never from Rust's formula. The model's error must be at most
+
+   `K · (1 ulp of the exact result + the input spread)`
+
+   where the input spread is how far the exact result moves when an input moves by half an ulp. The measuring rules are falak's
+   (its ADR 008), and **K starts at its 16**. P4 confirms it over the whole library; it is never raised for one function.
+
+   The truth of a **series** is the same terms summed exactly. The truth of a **search** is the event its documentation names, solved
+   on the exact series: a station is where the rate is zero.
+2. **Bits**, on the port. The model is the binary64 formula the port uses, every `+ − × ÷ √` IEEE-rounded and every transcendental
+   correctly rounded. The port equals it at 0 ulp on x86_64 ELF, x86_64 PE and aarch64.
+3. **Sky**, on the port. Apparent places against JPL DE441, from Horizons, within the accuracy 1.1.0 documents:
+
+   | Body | Documented, rms |
+   |---|---|
+   | Sun | 0.040″ |
+   | Moon | 0.039″ |
+   | Mercury, Venus, Mars | 0.071″ or better |
+   | Jupiter to Neptune | 0.11″ or better |
+   | Pluto, 1992–2026 | under 1″ |
+
+   Event times are held to Horizons and to published almanacs, within the accuracy each function documents. **P7 sets those bounds**
+   before any module is written.
+
+Who wins, in order: a published definition or constant that 1.1.0 cites; the exact mathematics; then Rust 1.1.0, for everything else:
+signatures, guards, check order, defaults, messages and the choice of theory.
+
+**ERFA** is a third reference for precession, nutation and frames: measured, never a golden value's source.
+
+## Consequences
+
+- **Positive** — the port is right about the sky as well as reproducible, and each claim is checked rather than argued.
+- **Negative** — every function is written three times: truth, model and port. DE441's ecliptic of date is the IAU 1976/80 one, so some
+  0.04″ of every residual is a convention and not an error; the bounds have to carry it.
+
+## Alternatives considered
+
+- **falak's two gates alone.** Rejected for the station error above.
+- **1.1.0's test bounds as they are.** Rejected: they sit at 1.5 times what Rust measured, which makes Rust the oracle.

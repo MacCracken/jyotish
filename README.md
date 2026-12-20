@@ -6,11 +6,26 @@
 
 [![CI](https://github.com/MacCracken/jyotish/actions/workflows/ci.yml/badge.svg)](https://github.com/MacCracken/jyotish/actions/workflows/ci.yml)
 [![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
-[![MSRV: 1.100](https://img.shields.io/badge/MSRV-1.100-blue.svg)](https://blog.rust-lang.org/)
+
+## Status
+
+**jyotish is being ported from Rust to Cyrius, and the port has no library modules yet.** It ships as 2.0.0. Progress is in
+[`state.md`](docs/development/state.md), and the [port plan](docs/development/jyotish-port-plan.md) says what comes when.
+
+Until then, use the Rust crate. 1.1.0 is the final Rust release; it stays on crates.io and receives no new features. Its examples are in
+[its README](rust-old/README.md).
+
+```toml
+[dependencies]
+jyotish = { version = "1.1", features = ["jpl"] }
+```
+
+The features, accuracy and modules below are 1.1.0's, which is the port's functional spec. Where 1.1.0 is not accurate, 2.0.0 is:
+[ADR 002](docs/adr/002-port-api-divergences.md) lists every difference.
 
 ## Overview
 
-Jyotish is the astronomical computation layer of the AGNOS science stack. It computes geocentric and topocentric positions for the Sun, Moon, and planets using VSOP87D (generated from the official IMCCE series) and the Meeus abridgement of ELP-2000/82, with sub-arcsecond planetary and solar accuracy verified against JPL DE441. Beyond raw positions, it provides calendar conversions, celestial event prediction (eclipses, conjunctions, equinoxes), zodiac and house system calculations, aspect geometry, transit tracking, and physical ephemerides. Jyotish feeds astronomical context into hoosh, agnosai, and joshua.
+Jyotish is the astronomical computation layer of the AGNOS science stack. It computes geocentric and topocentric positions for the Sun, Moon, and planets using VSOP87D, TOP2013 and ELP/MPP02, generated from the official series, with sub-arcsecond accuracy verified against JPL DE441. Beyond raw positions, it provides calendar conversions, celestial event prediction (eclipses, conjunctions, equinoxes), zodiac and house system calculations, aspect geometry, transit tracking, and physical ephemerides. Jyotish feeds astronomical context into hoosh, agnosai, and joshua.
 
 ## Features
 
@@ -82,11 +97,8 @@ is the IAU 1976/80 one, a fixed ~50 mas rotation from the IAU 2006 frame used
 here. With the `jpl` feature and DE440 the Sun, Moon and inner planets agree
 with Horizons to < 2 mas once that rotation is removed.
 
-All series tables are generated from the official files by scripts in
-`scripts/` (`gen-vsop87.py`, `gen-top2013.py`, `gen-elpmpp02.py`,
-`gen-iau2000a.py`, `gen-deltat.py`), each verified against its publisher's
-check values and truncated to a measured error bound recorded in the
-generated file.
+All series tables are generated from the official files, each verified against its publisher's check values and truncated to a measured
+error bound.
 
 ## Architecture
 
@@ -96,7 +108,7 @@ Modules are organized by domain:
 
 | Module | Description |
 |--------|-------------|
-| `error` | `JyotishError` enum with `thiserror` |
+| `error` | `JyotishError` |
 | `num` | Kahan compensated summation, numerical utilities |
 | `planet` | `Planet` enum, `PlanetaryPosition` struct |
 
@@ -152,60 +164,23 @@ Modules are organized by domain:
 | `house` | Placidus, Equal, Whole Sign, Porphyry |
 | `aspect` | Major aspects with configurable orbs |
 
-## Quick Start
-
-```toml
-[dependencies]
-jyotish = "1.0"
-```
-
-```rust
-use jyotish::Planet;
-use jyotish::apparent::{apparent_moon, apparent_position, apparent_sun};
-use jyotish::calendar::gregorian_to_jd;
-use jyotish::eclipse::next_lunar_eclipse;
-use jyotish::phase::{LunarPhase, current_phase, next_phase};
-
-fn main() -> jyotish::Result<()> {
-    // Julian Date for 2026-03-20 12:00 UT
-    let jd = gregorian_to_jd(2026, 3, 20, 12, 0, 0.0)?;
-
-    // Apparent solar position (includes nutation + aberration)
-    let sun = apparent_sun(jd);
-    println!("Sun:  {:.4} deg", sun.position.longitude_deg);
-
-    // Apparent lunar position
-    let moon = apparent_moon(jd);
-    println!("Moon: {:.4} deg", moon.position.longitude_deg);
-
-    // Apparent planetary position
-    let mars = apparent_position(Planet::Mars, jd)?;
-    println!("Mars: {:.4} deg", mars.position.longitude_deg);
-
-    // Next lunar eclipse after this date
-    let eclipse = next_lunar_eclipse(jd)?;
-    println!("Next lunar eclipse: {:?} at JD {:.2}", eclipse.eclipse_type, eclipse.jd_max);
-
-    // Lunar phase
-    println!("Phase now: {:?}", current_phase(jd));
-    let full = next_phase(LunarPhase::FullMoon, jd)?;
-    println!("Next full moon: JD {:.4}", full.jd);
-    Ok(())
-}
-```
-
 ## Feature Flags
 
-| Feature | Default | Description |
-|---------|---------|-------------|
-| `meeus` | no | Select Meeus-chapter algorithms (lower precision, faster) |
-| `orbital` | no | High-fidelity orbital mechanics via [falak](https://github.com/MacCracken/falak) |
-| `logging` | no | Structured tracing via `JYOTISH_LOG` env var |
-| `jpl` | no | JPL DE440/DE441 ephemerides from NAIF SPK (`.bsp`) kernels — milliarcsecond apparent positions, no extra dependencies |
+| 1.1.0 | 2.0.0 |
+|---------|-------------|
+| `meeus` — the Meeus-chapter algorithms, beside the default ones | in the one bundle |
+| `jpl` — JPL DE440/DE441 from NAIF SPK kernels | in the one bundle |
+| `logging` — `JYOTISH_LOG` | the build flag `-D JYOTISH_LOGGING` |
+| `orbital` — orbital mechanics via [falak](https://github.com/MacCracken/falak) | a reserved name; it returns as a bridge after 2.0.0 |
 
-```toml
-[dependencies]
-jyotish = { version = "1.0", features = ["orbital"] }
+A 2.0.0 program carries only what it calls: dead-code elimination leaves the other series tables out.
+
+## Building the port
+
+```sh
+cyrius deps                                # vendors the pinned stdlib into lib/
+cyrius build src/main.cyr build/jyotish    # compile
+cyrius test                                # run the suites
 ```
 
 ## Consumers
@@ -215,6 +190,7 @@ jyotish = { version = "1.0", features = ["orbital"] }
 | **hoosh** | Celestial context for environmental awareness |
 | **agnosai** | Astronomical reasoning and interpretation |
 | **joshua** | Game world astronomy and sky simulation |
+| **kiran** | Game engine; on the Rust 1.x crate |
 
 ## Relationship to AGNOS Science Stack
 
@@ -229,14 +205,11 @@ hisab (math foundation)
   └── tanmatra — atomic / subatomic physics
 ```
 
-## Roadmap
+## Documentation
 
-See [docs/roadmap.md](docs/roadmap.md) for the full plan. Key 1.1.0 goals:
-
-- VSOP2013/TOP2013 upgrade path (0.1-0.5" planetary accuracy)
-- IAU 2000A full nutation (2052 terms, 0.1 mas)
-- FK5/ICRS frame tie
-- JPL DE ephemeris file support (optional feature)
+- [Architecture overview](docs/architecture/overview.md) — module map and data flow
+- [Port plan](docs/development/jyotish-port-plan.md), [state](docs/development/state.md) and [roadmap](docs/development/roadmap.md)
+- [Decision records](docs/adr/README.md)
 
 ## Contributing
 

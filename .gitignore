@@ -1,31 +1,36 @@
 # Build artifacts
-/target/
+/build/
 
-# Editor/IDE
+# The golden corpus is generated, never committed (port plan D2); scripts/oracle/digests.txt is.
+/tests/golden/
+
+# Published theories, ERFA, Horizons and JPL kernels (port plan §6): fetched at pinned hashes, never committed.
+/scripts/oracle/downloads/
+
+# Python bytecode from the reference tooling
+**/__pycache__/
+
+# The frozen Rust crate's build output
+/rust-old/target/
+
+# Debugging (a crash under qemu-aarch64 writes qemu_<name>_<date>_<pid>.core into the working directory)
+core
+core.*
+*.core
+
+# Editor / OS files
 *.swp
 *.swo
 *~
 .idea/
 .vscode/
-*.iml
-
-# OS
 .DS_Store
 Thumbs.db
+coverage/
+
+# Claude Code
+.claude/
 
 # Environment / secrets
 .env
 .env.*
-
-# Coverage / profiling
-*.profraw
-lcov.info
-tarpaulin-report.html
-/coverage/
-
-# Benchmarks (generated output, not the source)
-/bench-history/
-
-# Cargo
-# Cargo.lock is committed for library crates per Rust convention discussion —
-# keep it tracked since consumers (hoosh, agnosai, joshua) pin via workspace.

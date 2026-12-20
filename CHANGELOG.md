@@ -4,6 +4,27 @@ All notable changes to jyotish are documented in this file.
 
 ## [Unreleased]
 
+The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/jyotish-port-plan.md)). `VERSION` stays at 1.1.0 until the
+release milestone.
+
+### Added
+
+- **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the vendored stdlib leaves in `lib/`, the
+  scaffold binary and its test, bench and fuzz stubs, and Cyrius CI and release workflows.
+- ADRs 001–007: the port and its decisions, the divergence register, the three accuracy gates, correct rounding, JSON compatibility, the
+  series tables, and the light-time callbacks' shape.
+- `docs/benchmarks-rust-v-cyrius.md`, holding 1.1.0's recorded 49 benchmarks as the Rust column.
+
+### Changed
+
+- The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
+- `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the module map describe the port. The last two moved to
+  `docs/development/roadmap.md` and `docs/architecture/overview.md`.
+
+### Removed
+
+- `.claude/worktrees/falak`, a tracked link to an absolute path on one machine. It made takumi refuse the source archive.
+
 ## [1.1.0] — 2026-12-12
 
 The final Rust release of jyotish: the 1.1.0 roadmap (higher-accuracy
