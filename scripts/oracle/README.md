@@ -3,6 +3,8 @@
 The reference is **accuracy**, by three gates ([ADR 003](../../docs/adr/003-three-gates-truth-bits-sky.md)). Rust 1.1.0 says what to port;
 nothing here compiles or runs it. Python 3's standard library and MPFR through ctypes, and C where a library needs it.
 
+`bash scripts/gates.sh` runs every check below but the two that are measured or recorded: `p6_cost.py`, and `truth_mutants.py .`, whose record it checks.
+
 ```sh
 python3 -I -B scripts/oracle/mpfr_ref.py               # the MPFR binding's self-checks
 python3 -I -B scripts/oracle/golden.py                 # the row format's and Rust's number texts' self-checks
@@ -18,7 +20,7 @@ python3 -I -B scripts/oracle/published.py --check .    # the record equals what 
 python3 -I -B scripts/oracle/theories.py --check .     # P3: every series term against its publisher's file (--measure: the truncations)
 python3 -I -B scripts/oracle/constants.py --check .    # P3: every number of the code against its source (--stars, --self-test)
 python3 -I -B scripts/oracle/model_check.py            # the models against the Rust text, function by function
-python3 -I -B scripts/oracle/truth_check.py .          # P4, the truth gate: every function against its exact value (--old: 1.1.0's forms; ten minutes)
+python3 -I -B scripts/oracle/truth_check.py .          # P4, the truth gate: every function against its exact value (--old: 1.1.0's forms; half an hour on 14 cores)
 python3 -I -B scripts/oracle/truth/presence.py         # whether a rising or setting happens on a day
 python3 -I -B scripts/oracle/truth_mutants.py .        # planted faults in every literal of the models (half an hour; --check: the record)
 python3 -I -B scripts/probes/p5_json.py                # P5: 1.x's JSON on three targets
@@ -26,6 +28,10 @@ python3 -I -B scripts/probes/p6_cost.py                # P6: the cost of each be
 python3 -I -B scripts/oracle/erfa_ref.py .             # build ERFA (gcc) and run its own tests
 python3 -I -B scripts/probes/p7_accuracy.py .          # P7: every documented accuracy (downloads, gcc; a minute or two)
 bash scripts/probes/run.sh                             # P1: the language forms and the tables on three targets
+python3 -I -B scripts/surface_parity.py .              # every public item of a landed module has its Cyrius name, or an ADR 002 row (--list)
+python3 -I -B scripts/rust_test_ledger.py .            # write the ledger of 1.1.0's tests, examples and benches (--check: the gate)
+python3 -I -B scripts/upstream_ledger.py --check       # the port plan's §8 against src/ and the upstream repositories
+python3 -I -B scripts/doc_links.py .                   # every relative link, and every name a guide uses
 ```
 
 | File | What it holds |
@@ -41,6 +47,7 @@ bash scripts/probes/run.sh                             # P1: the language forms 
 | `constants.py` | probe P3's numbers: each one's source, the listed changes and the guards |
 | `model/` | every function in binary64, in the port's operation order; `v110.py` has 1.1.0's form of those a repair changes; `jsontext.py` its JSON |
 | `truth/` | the exact values: `real.py` (256-bit numbers), `sky.py`, `formulas.py`, `searches.py`, and `cases.py`, what the gate runs |
+| `milestones.py` | which milestone each spec file belongs to, and `LANDED`, the one list a module's part edits |
 | `erfa_ref.py` | ERFA 2.0.1, built under `build/erfa/` and called through ctypes. Measured, never gated |
 
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.

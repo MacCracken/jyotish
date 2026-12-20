@@ -63,7 +63,7 @@ signatures, guards, check order, defaults, messages and the choice of theory.
 
 ## Update (P4, 2026-12-20)
 
-- **K is 16 for every function**: 278 cases, 132,726 rows, none past it.
+- **K is 16 for every function**: 278 cases, 133,652 rows, none past it.
 - A **direction** is measured on the sphere, as a vector is measured as a vector: the pole of a longitude is a convention.
 - A number the algorithm itself names and binary64 has to round moves by half an ulp as an input does (falak's `held`): a mean argument at the date, the date light left,
   the argument of each term of a series.

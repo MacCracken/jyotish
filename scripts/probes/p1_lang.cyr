@@ -58,6 +58,7 @@ fn p1_spherical(v: *P1Vec3): (f64, f64, f64) {
     return (v.x, v.y, v.z);
 }
 
+# D13's records: products, copies, an out-pointer over an input, three returned values.
 fn p1_records(): i64 {
     p1_eq(sizeof(P1Matrix3), 72, "a matrix's size");
     p1_eq(offsetof(P1Cusps, ascendant), 104, "what follows an array field");
@@ -103,6 +104,7 @@ var _P1_ARGS: u32[2] = { 3, 524287, };
 # A table of bit patterns as the f64s they are.
 fn p1_f64s(p): *f64 { return p; }
 
+# ADR 006's tables: f64s from their patterns, and the small integer types.
 fn p1_tables(): i64 {
     var t: *f64 = p1_f64s(&_P1_PATTERNS);
     p1_bits(t[0], 1.753470456730, "a pattern read as an f64");
@@ -129,8 +131,11 @@ struct P1PlaceCall { jd: f64; lon_deg: f64; lat_deg: f64; radius_au: f64; }
 struct P1ValueCall { t: f64; value: f64; }
 struct P1Planet { rate: f64; calls: i64; }
 
+# The word p as a place's call.
 fn p1_place(p): *P1PlaceCall { return p; }
+# The word p as a value's call.
 fn p1_value(p): *P1ValueCall { return p; }
+# The word p as a planet's context.
 fn p1_planet(p): *P1Planet { return p; }
 
 # A place from a function with no context.
@@ -176,6 +181,7 @@ fn p1_root(cb: *fn, ctx, a: f64, b: f64, out: *f64): i64 {
     return 0;
 }
 
+# ADR 007's callbacks: none, plain, with a context, a closure; and a search that can be refused.
 fn p1_callbacks(): i64 {
     var lon: f64[1];
     p1_eq(p1_ask(8.0, 0, 0, &lon), 1, "a null callback is refused");
@@ -216,6 +222,7 @@ fn p1_callbacks(): i64 {
 
 # ── Rust's numbers ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+# Rust's rules for integers and f64s, on the stdlib's helpers.
 fn p1_numbers(): i64 {
     # Integers: Rust's / and % cut toward zero; rem_euclid does not.
     p1_eq((0 - 7) / 2, 0 - 3, "a quotient is cut toward zero");
@@ -283,6 +290,7 @@ fn p1_le32(p): i64 {
     return w;
 }
 
+# A binary file written and read back as the kernel reader will: its end, offsets, past the end, a missing one.
 fn p1_file(): i64 {
     var buf = alloc(4096);
     for (var i = 0; i < 4096; i += 1) { store8(buf + i, i * 7 & 255); }

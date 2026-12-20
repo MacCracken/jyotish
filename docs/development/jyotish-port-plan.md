@@ -187,9 +187,9 @@ M5 and M7 need only M4, so either can come first. falak, of nearly the same size
 
 ## 8. Upstream
 
-| # | Upstream | Request | Stand-in | Status |
-|---|---|---|---|---|
-| L1 | cyrius | a higher or growing limit on distinct float literals (`_FLIT_CAP`, 16,384) | 64-bit patterns (§4) | no existing issue found; **not filed**, waiting for the maintainer's word |
+| # | Upstream | Request | Existing issue | Stand-in | Status |
+|---|---|---|---|---|---|
+| L1 | cyrius | a higher or growing limit on distinct float literals (`_FLIT_CAP`, 16,384) | none found | 64-bit patterns (§4) | not filed: waiting for the maintainer's word |
 
 ## 9. After 2.0.0
 
@@ -213,4 +213,6 @@ They would be new features for 2.x.
   A10 amends D5: VSOP87D gets the terms its documented 0.1″ needs.
 - **2026-12-20, P4, P5 and P6** (part 4): K stands at 16 over 278 cases. F1, F2, F3 and F7 are confirmed (A16), and four conflicts are new: the equinox of a planet's
   retarded place (A12), the light-time loop (A13), Placidus (A14) and greatest elongations (A15). A7 needs a date argument (API row 17). JSON holds on three targets.
-  **A12–A16, a planet's own parallax in A5, and API rows 17 and 18 wait for the maintainer.**
+  The maintainer accepted A12–A16, a planet's own parallax in A5, A10's count and API rows 17 and 18 the same day ("accept").
+- **2026-12-20, the gates** (part 5): `scripts/gates.sh`, which CI runs, with surface parity and the ledgers. No decision changed. D6's names for the nine
+  functions whose names clash are in [ADR 002](../adr/002-port-api-divergences.md).

@@ -116,9 +116,9 @@ uncertainty there.
 
 ## P4 — every function against its exact value (2026-12-20)
 
-`scripts/oracle/truth_check.py .`: 278 cases, 132,726 rows, **none past K = 16**. The worst figures are 14.6 (`aspect.find_aspect`), 13.2 (`aspect.find_all_aspects`), 10.3 (`physical.phase_angle(Moon)`). K stands as it
-was, for every function. In the full run two rows were past it, and both were the cases' fault: whole-sign houses at a sidereal time of exactly 270°, where the ascendant is a
-sign's edge to the last bit, and Venus in 2000 BC, whose unreduced longitude the gate did not yet count as a rounded number. The two cases were corrected and run again.
+`scripts/oracle/truth_check.py .`: 278 cases, 133,652 rows, **none past K = 16**. The worst figures are 14.6 (`aspect.find_aspect`), 13.2 (`aspect.find_all_aspects`), 8.9 (`physical.phase_angle(Moon)`). K stands as it
+was, for every function. In the first full run two rows were past it, and both were the cases' fault: whole-sign houses at a sidereal time of exactly 270°, where the ascendant is a
+sign's edge to the last bit, and Venus in 2000 BC, whose unreduced longitude the gate did not yet count as a rounded number. The two cases were corrected, and the figures here are of a full run after it (part 5; 30 minutes on 14 workers).
 
 - **The models** (`scripts/oracle/model/`) are held to the Rust text by `model_check.py`: 259 functions, 205 with the spec's literals and calls, 54 that differ as
   listed with a reason. 1.1.0's own form of each changed function is in `model/v110.py`.
@@ -130,7 +130,7 @@ sign's edge to the last bit, and Venus in 2000 BC, whose unreduced longitude the
 1.1.0's own formulas in the same gate (`--old`), worst figure, where K allows 16: `ecliptic_to_equatorial` 2,490,000, two directions nearly together by `acos`
 22,200,000, `topocentric_moon` 24,900, `gmst_degrees` 279.
 
-**New conflicts**, each a proposed row of [ADR 002](../adr/002-port-api-divergences.md):
+**New conflicts**, each an accepted row of [ADR 002](../adr/002-port-api-divergences.md):
 
 | Row | What | Measured |
 |---|---|---|
@@ -142,7 +142,12 @@ sign's edge to the last bit, and Venus in 2000 BC, whose unreduced longitude the
 
 **Planted faults** (`truth_mutants.py`): each float literal of the models made wrong by 1e-6, then by 1e-3. The survivors are search steps, windows, starts,
 tolerances, class boundaries, and terms smaller than a date's rounding; each has its reason in the script. An unchanged model is run as a control, and it found two
-results that would have been false. **Not yet done**: one full run that writes the record (`mutants.txt`), which part 5 does with the gates.
+results that would have been false.
+
+**The full run** (part 5; 27 minutes on 14 workers) writes `scripts/oracle/mutants.txt`: **636 literals made wrong, 461 caught** (64 of them only at 1e-3), and the
+175 that survive each have their reason. Its first full run found five reasons stale, all written from part 4's partial runs: the cases now catch four of
+`historic_delta_t`'s year boundaries (1860, 1900, 1920, 1941) and Placidus's starting step, so they were taken out of EXPECTED. The truths at 384 bits equal
+those at 256 to 1.9e-62 of the value, over 277 cases.
 
 ## P5 — 1.x's JSON (2026-12-20)
 
@@ -208,6 +213,9 @@ The floor is the operations a bench makes times their cost; other arithmetic and
 | `next_ingress_mars` | 612.9 µs | 29,862 cos, 31,581 Kahan addition, 1,170 sin_cos, 180 atan2 | 2.3 ms | 3.7× |
 | `icrs_to_mean_ecliptic_matrix` | 212 ns | 7 sin_cos, 1 sin | 621 ns | 2.9× |
 
+Run again in part 5, alone on the host after a reboot (load 0.2 before and after): every operation within 3 % of these, so every floor within 3 % too. sin 62.2,
+cos 64.0, atan2 73.6 and Kahan addition 8.0 ns.
+
 ## P7 — every documented accuracy (2026-12-20)
 
 `scripts/probes/p7_accuracy.py`: 1.1.0's formulas and tables in Python against JPL's DE441 through Horizons, DE440 itself, NASA's eclipses and ERFA.
@@ -254,3 +262,22 @@ with 0.9999, as hybrid, and 2015 April 4, total with 1.0008, as partial.
 is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
+
+## The gates (part 5, 2026-12-20)
+
+`bash scripts/gates.sh` on a quiet host: **41 steps pass in 28 minutes**, 28 of them the truth gate's (`--rows 200`: 278 cases, 24,887 rows, 8 workers). Two steps wait for M1
+and are named as skipped: the bundle, and coverage.
+
+**Planted faults**, in scratch copies of the tree, never the tree itself:
+
+- **One at a time, in the quick checks**: 25 faults, all caught. A landed module with nothing in `src/`, a row of ADR 002 gone, a renamed item the spec has not, a span left open,
+  the ledger edited by hand, a due test unported, a marker that names nothing, a bench in a test file or missing from the benchmark table, an open upstream row with no
+  request, a stand-in for a row that is not open, a broken link, a name the library has not, a literal's digit, a file with no `# spec:`, an undocumented function, an
+  unformatted one, counting with the counting off, one golden bit, the digests, a fact changed or dropped, a recorded published number. `model_check.py` leaves a model's
+  module constants and its sourced numbers to the truth gate, which caught both kinds: `BENNETT_MIN_ALT` and the 1000 of `geocentric_params`.
+- **All at once, through the whole script**: a changed file in `lib/` stops the run before anything else. Fifteen faults planted together, each aimed at a different step,
+  fail every step they were aimed at: the models, the truth gate, the mutant record, the published record, surface parity, both ledgers, the links, the digests, the
+  four suites, the scaffold's run, hygiene and the probes.
+- **Without the published sources**, as on a runner where a site is down: the models, the truth gate, the tables, the accuracies and the JSON probe are skipped by name,
+  and everything else runs.
+

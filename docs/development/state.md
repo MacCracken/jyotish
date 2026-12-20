@@ -19,14 +19,29 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M0 part 2: the oracle core, the recorded spec facts; P1 (language forms and tables), P2 (ganita's functions) | done 2026-12-20 (3aa9dce) |
 | M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | done 2026-12-20 (1c2036e); A3–A11 accepted the same day |
 | M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | done 2026-12-20 (ada1a0b); all its proposals accepted the same day |
-| M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | — |
+| M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | done 2026-12-20, not yet committed |
 | M1–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
 
+### M0 part 5, 2026-12-20
+
+- **Part 4's leftovers**: its rows are marked accepted, and the truth gate ran in full on the files as they are: 278 cases, 133,652 rows, none past K = 16, in
+  30 minutes on 14 workers. `truth_mutants.py` ran in full and wrote its record: 636 literals made wrong, 461 caught, every survivor explained, after five stale
+  reasons were taken out.
+- **The gate run**, on a quiet host: 41 steps pass in 28 minutes, 28 of them the truth gate's (`--rows 200`, 8 workers). The two skips wait for M1: the bundle and
+  coverage. The benches were run alone as well: `cyrius bench` has only the scaffold's, and P6's figures are within 3 % of part 4's.
+- **The gates**: [`scripts/gates.sh`](../../scripts/gates.sh) runs every check, and CI runs the same script. CI keeps the published sources in a cache, since the
+  models read them; without them the gate names what it skips. The workflow has not run on GitHub yet.
+- **Surface parity**: 373 items of 1.1.0's public surface, each with its Cyrius name or an [ADR 002](../adr/002-port-api-divergences.md) row. Nine names clash in one
+  namespace, so eight modules keep theirs in front, by D6; ADR 002 has the rule.
+- **The ledgers**: [`rust-test-ledger.md`](rust-test-ledger.md) has the 404 tests, 114 documentation examples and 49 benches, 18 of them held with the falak bridge. The upstream
+  ledger reads the plan's §8.
+- **Found by the new checks**: eight undocumented functions in P1's probe, now documented.
+
 ### M0 part 4, 2026-12-20
 
-- **P4**: every function in binary64 and at 256 bits; 278 cases, 132,726 rows, none past K = 16. Five groups of conflicts, proposed as A12–A16.
+- **P4**: every function in binary64 and at 256 bits; 278 cases, none past K = 16. Five groups of conflicts, A12–A16.
 - **P5**: 1.x's JSON for 16 types, 0 differences on three targets. **P6**: the cost of the 49 benches.
 - The port's tables come from the published files alone (`theories.py`): VSOP87D has 5,880 terms, 546 more than 1.1.0 (A10).
 - No Cyrius file changed, so the suites were not run again.
@@ -105,34 +120,22 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**Handoff, 2026-12-20.** M0 part 4 is complete and committed (ada1a0b). M0 part 5 has not been started. The rules are in
-[`CLAUDE.md`](../../CLAUDE.md), the plan in [`jyotish-port-plan.md`](jyotish-port-plan.md), the measurements in [`port-parity.md`](port-parity.md).
-
-**Accepted by the maintainer on 2026-12-20** ("accept"), in answer to part 4's report: rows A12–A16 of [ADR 002](../adr/002-port-api-divergences.md), a planet's own
-parallax in A5, API rows 17 (a date argument for `annual_aberration` and `apply_aberration`) and 18 (`Star` read from any JSON text), and A10's count of 546
-more VSOP87D terms. The models in `scripts/oracle/model/` already have all of them.
-
-**First, small things part 4 left**
-
-1. ADR 002, the plan's §10, the CHANGELOG and `port-parity.md` still call A12–A16, A5's extension and API rows 17 and 18 proposed. Mark them accepted.
-2. `truth_mutants.py` has not had its full run, so `mutants.txt` does not exist and `--check` fails. The reasons in its EXPECTED were written from the survivors of two
-   partial runs and have not been run themselves; expect a few to need correcting. The last partial run took 23 minutes on 14 workers.
-3. `truth_check.py .` ran in full once (278 cases, 18 minutes on 14 workers). After it, `truth/sky.py` (the rounding of each VSOP87D sum) and the whole-sign and
-   Venus cases were corrected, and only `compute_position(Venus)`, `planet_heliocentric(Venus)` and the whole-sign cases were run again. Run it in full on the files as
-   they are.
-
-**Then M0 part 5** (plan §6, step 5): `scripts/gates.sh`, surface parity, the ledger of 1.1.0's 404 tests and 114 documentation examples, the upstream ledger, planted faults, and CI
-running the gates. No CI job runs any of the oracle's checks today. Then M1, one verified part at a time, each ending with a summary and a request to commit.
+**M0 is complete** once part 5 is committed. Then **M1, Foundation** (plan §5): the math wrappers, owned memory, the JSON parts, `error`, `logging`, `num`, `planet`
+and `coords`, one verified part at a time, each ending with a summary and a request to commit. A module's part adds its spec file to `LANDED` in
+`scripts/oracle/milestones.py`; the gate then asks for its whole surface (`scripts/surface_parity.py --list` gives every name), tests and benches. M1's first part also
+adds the bundle's steps to `gates.sh`, where it now fails on a `[lib]`.
 
 **Worth knowing**
 
-- `truth_check.py` and `truth_mutants.py` each take most of the 16 cores. Run one at a time, and `p6_cost.py` alone.
-- Both print only when they end: an empty log is not a hang. If one is stopped, its worker processes can outlive it; look for them by name.
-- `build/oracle/` holds scratch from this part, with a staged copy of the oracle. It is ignored by git and nothing reads it.
+- `bash scripts/gates.sh` takes 28 minutes here, almost all of it the truth gate. Run it alone: it times the benches, and it uses wine and qemu.
+- `truth_check.py .` in full takes 30 minutes and `truth_mutants.py .` 27, each on 14 workers. Run one heavy job at a time. Both print only when they end: an empty
+  log is not a hang. A change to a model or a truth needs `truth_mutants.py .` again before the gate will pass.
+- The models read the published files, so a host or a CI runner without `scripts/oracle/downloads/` skips the truth gate by name. CI keeps them in a cache.
+- `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.
 
 **Open questions for the maintainer**
 
 - Filing L1 with cyrius (its limit of 16,384 distinct float literals).
-- Seven leftover processes from other projects were reported and not stopped: agnosai's `suite` (953678) and six `wineserver` of yesterday's cyrius gate runs (868407, 869876,
-  981929, 982432, 3238200, 3238202). Check that each number is still that program before stopping it.
+- CI's time: the truth gate takes about 3.7 CPU-hours at `--rows 200`, so a 4-core runner with 2 workers would need about two hours, past the workflow's 90-minute
+  timeout. The workflow has not run on GitHub yet.

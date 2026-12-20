@@ -33,8 +33,18 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 14 | `SpkFile` is `Sync`, behind a `Mutex` | an open kernel belongs to one thread (D15) | — |
 | 15 | `Debug` text on every type | not carried: JSON is the text form | — |
 | 16 | a float read from JSON can be off in the last place, because serde_json was built without `float_roundtrip` (measured by tara, its ADR 002 row 15) | correctly rounded, so every value written reads back to the bit | class A |
-| 17 | `annual_aberration(sun_lon, obj_lon, obj_lat, obliquity)` and `apply_aberration(…)` | a fifth argument, `jd_tt`: row A7's terms need the date, and 1.1.0's signature has none. **Proposed by P4** | golden rows |
-| 18 | `Star` is read from JSON only out of text that lives as long as the program, with no escape in its two names (`&'static str`) | from any text; the names are copied. **Proposed by P5** | class A |
+| 17 | `annual_aberration(sun_lon, obj_lon, obj_lat, obliquity)` and `apply_aberration(…)` | a fifth argument, `jd_tt`: row A7's terms need the date, and 1.1.0's signature has none. Found by P4 | golden rows |
+| 18 | `Star` is read from JSON only out of text that lives as long as the program, with no escape in its two names (`&'static str`) | from any text; the names are copied. Found by P5 | class A |
+
+**Names** (D6). `scripts/surface_parity.py --list` gives the Cyrius name of every item, and the gate asks for it when the item's module lands. A function is
+`jyotish_<name>`. Nine of 1.1.0's names stand in two modules each, so these modules keep theirs in front:
+
+| Module | Example |
+|---|---|
+| `vsop87`, `top2013`, `event`, `phenomena`, `physical` | `event::next_conjunction` is `jyotish_event_next_conjunction` |
+| `moon`, `elp2000`, `sun`, where it stands for `lunar_` or `solar_` | `moon::lunar_longitude` is `jyotish_moon_longitude` |
+
+The kernel reader's constants are `JYOTISH_NAIF_*`, `Matrix3` is `JyotishMatrix3`, and `logging::try_init` is `jyotish_log_init`.
 
 ### Accuracy
 
@@ -42,8 +52,8 @@ Values the port repairs (D4). The candidates are S1, S2 and F1–F8 in the [port
 is added here when probe P3, P4 or P7 confirms its candidate**, with 1.1.0's value or formula, the accurate one and the measured
 difference. The measurements are in [`port-parity.md`](../development/port-parity.md).
 
-**A1 and A2 are D4's. A3 to A11 were proposed by P3 and P7, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). A12 to A16 are
-proposed by P4 and wait for the maintainer.**
+**Every row is accepted.** A1 and A2 are D4's. P3 and P7 proposed A3 to A11, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). P4 and P5
+proposed A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 and 18, and the maintainer accepted them the same day ("accept").
 
 | # | Where | 1.1.0 | 2.0.0 | What it moves |
 |---|---|---|---|---|
@@ -51,7 +61,7 @@ proposed by P4 and wait for the maintainer.**
 | A2 | `rise_set_transit`, the Moon (S2) | three daily places interpolated, and the mean altitude 0.125° | the place at the moment, and the altitude from its parallax (Meeus ch. 15) | up to 30 s at 60° N |
 | A3 | `NAVIGATIONAL_STARS` | Diphda 3.8° from its place; six other stars off by up to 5″ or by tens of mas a year | positions and motions from the new Hipparcos reduction; names, Bayer letters and magnitudes as they are | Diphda, and the last decimals of the others |
 | A4 | `delta_t` before 1955 (F8) | Espenak and Meeus's polynomials as they stand | with their own correction for a lunar acceleration of −25.858″/cy², which is ELP/MPP02's | −2 s in 1600, −12 s in 1000, −49 s at year 0 |
-| A5 | `rise_set_transit`, the Sun and the planets (S3) | geometric places, mean sidereal time | apparent places, apparent sidereal time, the Sun's parallax. P4 proposes a planet's own parallax by the same formula | the Sun by up to 5.3 s at 60° N, to 0.1 s; Venus at her nearest by 4 s more |
+| A5 | `rise_set_transit`, the Sun and the planets (S3) | geometric places, mean sidereal time | apparent places, apparent sidereal time, the Sun's parallax, and a planet's own by the same formula | the Sun by up to 5.3 s at 60° N, to 0.1 s; Venus at her nearest by 4 s more |
 | A6 | `vsop87d_to_iau2006` (C4) | a cubic | the two terms more that the IAU 2006 precession has | 0.015″ at 5 centuries from J2000.0, 0.24″ at 10 |
 | A7 | `annual_aberration` (F5) | the Earth's e and perihelion of J2000.0 | Meeus's terms in T | 0.003″ now, 0.05″ in 1500 |
 | A8 | `gmst_degrees`, `precession_equatorial_meeus`, `Observer`, the refraction's limits, the standard altitudes, `equation_of_time`, `light_time`, `apparent_diameter` (C1–C3, C5–C7, F6, F4) | rounded or cut numbers | their sources', in full | at most 0.02″ or 0.09 s at 5 centuries; the Sun's diameter by 0.005″ |

@@ -10,9 +10,9 @@ is easy to miss and still compiles. A hand-written module names its spec files i
     # spec: sun.rs, coords.rs
 
 Each of its float literals must then round to the same binary64 as a literal of those files: of the Rust fn it ports, when
-the Cyrius fn's name ends with that fn's name (`jyotish_sun_solar_latitude` ports `solar_latitude`), and otherwise of any fn or const in
-the files. A literal the port needs and the spec does not spell, as in a formula ADR 002 repairs, carries `# lit: <reason>`
-on its line. A module with no Rust text says so instead, `# own: <reason>`, and each of its literals must be exact: the
+the Cyrius fn's name ends with that fn's name (`jyotish_physical_phase_angle` ports `phase_angle`) or surface_parity.py gives it
+that name (`jyotish_moon_longitude` ports `lunar_longitude`), and otherwise of any fn or const in the files. A literal the port
+needs and the spec does not spell, as in a formula ADR 002 repairs, carries `# lit: <reason>` on its line. A module with no Rust text says so instead, `# own: <reason>`, and each of its literals must be exact: the
 decimal is the binary64, with nothing rounded. Files gen.py writes are its own to check. The spec comes from the record
 (spec_facts.txt). The checker is falak 2.0.1's scripts/literals.py, adapted.
 """
@@ -27,6 +27,10 @@ sys.path.insert(0, str(HERE / "oracle"))
 import gen  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
+sys.path.insert(1, str(HERE))
+import surface_parity  # noqa: E402
+
+NAMED = surface_parity.ported_names()
 
 _FLOAT = re.compile(r"(?<![\w.])\d[\d_]*\.\d[\d_]*(?![\w.])")
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -64,7 +68,9 @@ def spec_literals(files):
 
 
 def ported_fn(cyr_fn, names):
-    """The Rust fn a Cyrius fn is named after: the longest one its name ends with, after an underscore."""
+    """The Rust fn a Cyrius fn is named after: the one the surface gate names it for, or the longest one its name ends with, after an underscore."""
+    if NAMED.get(cyr_fn) in names:
+        return NAMED[cyr_fn]
     hits = [r for r in names if cyr_fn.endswith("_" + r)]
     return max(hits, key=len) if hits else None
 
@@ -101,7 +107,7 @@ def check_module(name, text, spec=None):
 
 
 def self_test():
-    spec = ({"light_time": {value("6.67430e-11"), value("0.5")}, "mean_anomaly": {value("1.2e-3")}},
+    spec = ({"light_time": {value("6.67430e-11"), value("0.5")}, "mean_anomaly": {value("1.2e-3")}, "lunar_longitude": {value("0.5")}},
             {value("6.67430e-11"), value("0.5"), value("1.2e-3"), value("7.25")})
     head = "# spec: sun.rs\n"
     cases = [  # (text, problems wanted)
@@ -110,6 +116,8 @@ def self_test():
         (head + "fn jyotish_light_time(x: f64): f64 {\n    return 0.0000000000667431 * x;\n}\n", 1),    # a digit changed
         (head + "fn jyotish_light_time(x: f64): f64 {\n    return 0.0012 * x;\n}\n", 1),                # another fn's literal
         (head + "fn jyotish_mean_anomaly(x: f64): f64 {\n    return 0.0012 * x;\n}\n", 0),
+        (head + "fn jyotish_moon_longitude(x: f64): f64 {\n    return 0.5 * x;\n}\n", 0),                 # named by the surface gate
+        (head + "fn jyotish_moon_longitude(x: f64): f64 {\n    return 7.25 * x;\n}\n", 1),                # so a const of the file is not enough
         (head + "fn _jyotish_other(x: f64): f64 {\n    return 7.25 * x;\n}\n", 0),                    # a const of the file
         (head + "fn jyotish_mean_anomaly(x: f64): f64 {\n    return 3.5 * x;   # lit: the port's own\n}\n", 0),
         (head + "fn jyotish_mean_anomaly(x: f64): f64 {\n    return 3.5 * x;   # lit:\n}\n", 1),            # no reason given

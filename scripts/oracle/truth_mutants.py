@@ -44,9 +44,9 @@ CONTROL = "the control: nothing is changed, so nothing may be caught"
 EXPECTED = {
     ("aberration", "annual_aberration", "1e-10"): GUARD, ("calendar", "jd_to_unix", "1e-3"): GUARD, ("calendar", "validate_time_parts"): GUARD,
     ("coords", "normalize_degrees"): GUARD, ("coords", "normalize_radians"): GUARD,
-    **{("delta_t", "historic_delta_t", y): GUARD for y in ("500.0", "1600.0", "1700.0", "1800.0", "1860.0", "1900.0", "1920.0", "1941.0")},
+    **{("delta_t", "historic_delta_t", y): GUARD for y in ("500.0", "1600.0", "1700.0", "1800.0")},
     **{("frames", f, "1.0"): "a length that cancels" for f in ("fk5_to_icrs", "icrs_to_fk5")},
-    ("house", "placidus_houses", "90.0"): GUARD, **{("house", "placidus_cusp", x): START for x in ("2.0", "1.0", "1e-9")},
+    ("house", "placidus_houses", "90.0"): GUARD, **{("house", "placidus_cusp", x): START for x in ("2.0", "1e-9")},
     **{("apparent", "module", x): START for x in ("1e-9",)},
     **{("apparent", "module", x): SMALL for x in ("13.176358",)},
     **{("eclipse", "syzygy", x): GUARD for x in ("0.36",)},

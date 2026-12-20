@@ -72,6 +72,10 @@ cyrius audit                    # never pipe it: you would read the last command
 The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius test --win`, under wine) and aarch64
 (`cyrius test --aarch64`, under qemu). Wine can lose output and still exit 0, so read the summary lines.
 
+**`bash scripts/gates.sh` runs all of it** with the reference, the truth gate, the ledgers and the probes, and CI runs the same script. It is
+green before a part is called done. After a change to a model or a truth, run `scripts/oracle/truth_mutants.py .` first: the gate only
+checks that its record is of the files as they are.
+
 ## Porting rules
 
 - **Everything but the bridge ports.** Every Rust module, feature, test, benchmark and example gets a Cyrius counterpart or an ADR 002

@@ -26,4 +26,6 @@ cyrius test                                # run tests/*.tcyr
    [ADR 002](../adr/002-port-api-divergences.md).
 3. Write `src/<module>.cyr` from the model and append it to `[lib]`.
 4. Port its Rust tests and benches, and add its golden rows, DE441 rows, JSON round trips and range edges.
-5. Run the cleanliness check in [CLAUDE.md](../../CLAUDE.md), then update `state.md` and the CHANGELOG.
+5. Add the module's file to `LANDED` in `scripts/oracle/milestones.py`. The gate then asks for its whole surface, tests and benches;
+   `python3 -I -B scripts/surface_parity.py --list` gives every name.
+6. Run `bash scripts/gates.sh`, then update `state.md` and the CHANGELOG.

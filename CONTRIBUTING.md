@@ -21,6 +21,10 @@ MPFR (`libmpfr.so.6`) and gcc; the three-target runs need `qemu-aarch64` and `wi
 [CLAUDE.md](CLAUDE.md) has the work loop, the cleanliness check and the porting, language and f64 rules. They hold for every
 contributor.
 
+`bash scripts/gates.sh` runs every check, as CI does, and has to be green. The models read the publishers' own files, so fetch those once
+first: `python3 -I -B scripts/oracle/published.py --fetch .` (73 MB, at pinned hashes). Without them the gate skips the truth gate and
+says so.
+
 ## Guidelines
 
 - Astronomical functions validate their inputs (dates, coordinate bounds). One that can fail returns a `JYOTISH_ERR_*` code.

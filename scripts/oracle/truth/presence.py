@@ -1,9 +1,10 @@
 """Whether rise_set_transit says rightly that an event is on the day or not: the altitude at the moment, every five minutes of the day, without its interpolation.
 
-    python3 -I -B scripts/oracle/truth/presence.py [rows]      # exit 1 on a wrong presence
+    python3 -I -B scripts/oracle/truth/presence.py [rows [workers]]      # exit 1 on a wrong presence
 
 A day is left out where the altitude's turning point is within 0.002° of the horizon, or an event within 2e-6 day of midnight: the model cannot be asked there.
 """
+import os
 import random
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -42,7 +43,7 @@ def main(argv):
         body = rng.choice(("Sun", "Moon", "Moon", "Venus"))
         lat = rng.choice((rng.uniform(-89.0, 89.0), rng.choice((-1, 1)) * rng.uniform(60.0, 72.0)))
         jobs.append((body, rng.randrange(1600, 2400), rng.randrange(1, 13), rng.randrange(1, 29), lat, rng.uniform(-180.0, 180.0)))
-    with ProcessPoolExecutor(12) as pool:
+    with ProcessPoolExecutor(int(argv[2]) if len(argv) > 2 else min(12, os.cpu_count() or 1)) as pool:
         got = [g for g in pool.map(day, jobs, chunksize=4)]
     told = [g for g in got if g]
     wrong, absent = [g for g in told if not g[0]], sum(not w for g in told for w in g[2])

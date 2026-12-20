@@ -21,8 +21,12 @@ release milestone.
 - **Probes P3 and P7**: every series term and every constant of 1.1.0 against its published source, and every accuracy it documents against JPL's DE440 and
   DE441, NASA's eclipse catalogue and ERFA. The conflicts found are rows A1–A11 of ADR 002.
 
-- **Probes P4, P5 and P6**: every function as a binary64 model and at 256 bits, 132,726 rows within K = 16; 1.x's JSON for 16 types, byte for byte on three targets;
-  the cost of the 49 benches. Rows A12–A16 of ADR 002 are proposed.
+- **Probes P4, P5 and P6**: every function as a binary64 model and at 256 bits, 133,652 rows within K = 16; 1.x's JSON for 16 types, byte for byte on three targets;
+  the cost of the 49 benches. The conflicts found are rows A12–A16 of ADR 002, and API rows 17 and 18.
+- **M0 part 5, the gates** (`scripts/gates.sh`, which CI runs whole): the lock, the reference, the truth gate, the suites on three targets, the probes, hygiene
+  and the audit. With it come surface parity (373 items of 1.1.0, each with its Cyrius name or an ADR 002 row), the ledger of 1.1.0's 404 tests, 114
+  documentation examples and 49 benches, the upstream ledger, and a check of every link.
+- `scripts/oracle/mutants.txt`, the record of the full mutant run: 636 literals of the models made wrong, 461 caught, every survivor explained.
 
 ### Changed
 
