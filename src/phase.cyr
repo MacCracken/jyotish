@@ -119,9 +119,10 @@ fn _jyotish_phase_diff(target: *f64, call: *JyotishRootCall): i64 {
 
 # ── the searches ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# Puts at `out` the first `phase` after the JD `jd` of TT, to 1e-8 day. JYOTISH_ERR_INVALID_PARAMETER, with the reason
-# in `err`, which may be 0, and `out` as it was, for a number that is no phase, and when none is found in the 52 days
-# that are looked through, which only a JD that is not finite, or past what the theories can carry, brings about.
+# Puts at `out` the first `phase` after the JD `jd` of TT, to 1e-8 day. Asked again from there it gives the next
+# month's. JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was, for a number
+# that is no phase, for a JD that is not finite or is too large to search from, and when none is found in the 52 days
+# that are looked through, which only a JD past what the theories can carry brings about.
 fn jyotish_next_phase(out: *JyotishPhaseInfo, phase, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::phase::next_phase");
@@ -133,15 +134,19 @@ fn jyotish_next_phase(out: *JyotishPhaseInfo, phase, jd: f64, err: *JyotishError
     var target: f64[1];
     target[0] = jyotish_lunar_phase_target_elongation(phase);
     var step: f64 = _JYOTISH_PHASE_QUARTER_SYNODIC / 2.0;           # the Moon gains some 45° in it
+    var begin: f64[1];
+    var refused = _jyotish_search_start(&begin, jd, 0.00000001, err);
+    if (refused != JYOTISH_ERR_NONE) { return refused; }
     var prev: JyotishRootCall;
-    prev.x = jd;
+    prev.x = begin[0];
     _jyotish_phase_diff(&target, &prev);
     for (var k = 0; k < 14; k += 1) {
         var curr: JyotishRootCall;
         curr.x = prev.x + step;
         _jyotish_phase_diff(&target, &curr);
         # Opposite signs and both small: the target is passed, and not the point 180° from it.
-        if (prev.value * curr.value < 0.0 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
+        var passed = (prev.value < 0.0) != (curr.value < 0.0);
+        if (passed == 1 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
             var at: f64[1];
             var e = _jyotish_find_root(&_jyotish_phase_diff, &target, prev.x, curr.x, prev.value, curr.value,
               0.00000001, &at);

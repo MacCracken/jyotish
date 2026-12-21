@@ -1,0 +1,210 @@
+# searches.tcyr — the searches for events, the angles past the polar circles and the short stays, on the bundle: each
+# gives the first event after its date, and the next one when it is asked again from there (ADR 002 A19 to A24; the
+# audit of 2.0.0, findings 9 to 16).
+
+include "dist/jyotish.cyr"
+
+const J2000 = 2451545.0;
+const SEARCHES = 20;         # the kinds next() knows
+const NONE = -1.0;           # for a search that refuses; no date here is before it
+
+# The date of the first event of the kind `f` after `jd`, or NONE.
+fn next(f, jd: f64): f64 {
+    var g: JyotishIngress;
+    var i: JyotishPhaseInfo;
+    var v: JyotishPhenomenonEvent;
+    var x: JyotishEclipse;
+    var at: f64[1];
+    var e = 0;
+    match f {
+        0 => { e = jyotish_next_ingress(&g, JYOTISH_PLANET_SUN, jd, 0); }
+        1 => { e = jyotish_next_ingress(&g, JYOTISH_PLANET_MOON, jd, 0); }
+        2 => { e = jyotish_next_ingress(&g, JYOTISH_PLANET_MERCURY, jd, 0); }
+        3 => { e = jyotish_next_ingress(&g, JYOTISH_PLANET_MARS, jd, 0); }
+        4 => { e = jyotish_next_phase(&i, JYOTISH_LUNAR_PHASE_NEW_MOON, jd, 0); }
+        5 => { e = jyotish_next_phase(&i, JYOTISH_LUNAR_PHASE_LAST_QUARTER, jd, 0); }
+        6 => { e = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_MERCURY, jd, 0); }
+        7 => { e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_MERCURY, jd, 0); }
+        8 => { e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_PLUTO, jd, 0); }
+        9 => { e = jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_JUPITER, jd, 0); }
+        10 => { e = jyotish_phenomena_next_conjunction(&v, JYOTISH_PLANET_MERCURY, jd, 0); }
+        11 => { e = jyotish_next_retrograde_station(&at, JYOTISH_PLANET_MERCURY, jd, 0); }
+        12 => { e = jyotish_event_next_season(&at, JYOTISH_SEASON_VERNAL_EQUINOX, jd, 0); }
+        13 => { e = jyotish_event_next_season(&at, JYOTISH_SEASON_AUTUMNAL_EQUINOX, jd, 0); }
+        14 => { e = jyotish_next_solar_eclipse(&x, jd, 0); }
+        15 => { e = jyotish_next_lunar_eclipse(&x, jd, 0); }
+        _ => { return meeting(f, jd); }
+    }
+    if (e != JYOTISH_ERR_NONE) { return NONE; }
+    if (f <= 3) { return g.jd; }
+    if (f <= 5) { return i.jd; }
+    if (f <= 10) { return v.jd; }
+    if (f <= 13) { return at[0]; }
+    return x.jd_max;
+}
+
+# The same for two bodies.
+fn meeting(f, jd: f64): f64 {
+    var s: JyotishSynodicEvent;
+    var e = 0;
+    match f {
+        16 => { e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_MERCURY, JYOTISH_PLANET_VENUS, jd, 0); }
+        17 => { e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_MOON, JYOTISH_PLANET_SUN, jd, 0); }
+        18 => { e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_VENUS, JYOTISH_PLANET_MARS, jd, 0); }
+        _ => { e = jyotish_event_next_opposition(&s, JYOTISH_PLANET_SUN, JYOTISH_PLANET_MARS, jd, 0); }
+    }
+    if (e != JYOTISH_ERR_NONE) { return NONE; }
+    return s.jd;
+}
+
+# Each answer asked again: the next is another event, a day later or more.
+fn again() {
+    test_group("a search asked again from its answer goes on");
+    var stuck = 0;
+    for (var f = 0; f < SEARCHES; f += 1) {
+        var jd: f64 = J2000;
+        for (var k = 0; k < 12; k += 1) {
+            var then: f64 = next(f, jd);
+            var on: f64 = then - jd;
+            stuck += k > 0 && on < 1.0;
+            jd = then;
+        }
+    }
+    assert_eq(stuck, 0, "for each of twenty, twelve times over");
+    var jd: f64 = J2000;
+    for (var k = 0; k < 12; k += 1) { jd = next(0, jd); }
+    assert(jd - J2000 > 340.0 && jd - J2000 < 366.0, "so that the Sun goes through the twelve signs in a year");
+}
+
+# How many of the pair of events beside `jd`, under five days apart, a search finds, from four places in its step.
+fn pairs(f, jd: f64, step: f64): i64 {
+    var found = 0;
+    for (var k = 0; k < 4; k += 1) {
+        var first: f64 = next(f, jd - f64_from(k + 1) * step);
+        var second: f64 = next(f, first);
+        found += f64_abs(first - jd) < 5.0;
+        found += second - first > 0.0 && second - first < 5.0;
+    }
+    return found;
+}
+
+# Two events within one step of a search.
+fn close_pairs() {
+    test_group("an event that is passed and come back to within a step");
+    assert_eq(pairs(16, 2452213.3, 1.3), 8, "Mercury by Venus, 2001 October 30 and November 3");
+    assert_eq(pairs(16, 2477095.6, 1.3), 8, "and 2069 December 7 and 8");
+    assert_eq(pairs(2, 2440590.68, 0.3), 8, "Mercury some eight hours in Aquarius, 1970 January 4");
+    assert_eq(pairs(3, 2437335.3, 0.3), 8, "and Mars two days over a sign's edge, 1961 February");
+}
+
+# Waits that are longer than a synodic period.
+fn long_waits() {
+    test_group("the longest waits");
+    var s: JyotishSynodicEvent;
+    var e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_MARS, JYOTISH_PLANET_JUPITER, 2461395.5, 0);
+    assert(e == JYOTISH_ERR_NONE && f64_abs(s.jd - 2462337.224) < 0.01, "Mars and Jupiter, 2026 December to 2029 July");
+    var venus: f64 = next(18, 2343212.0);
+    assert(f64_abs(venus - 2344152.0) < 0.1, "Venus and Mars, 940 days from 1703 to 1706");
+}
+
+# 1 when the ecliptic's point at `lon` is east of the meridian at the sidereal time `lst`: it rises.
+fn is_east(lon: f64, lst: f64): i64 {
+    var ra, dec = jyotish_ecliptic_to_equatorial(lon, 0.0, 23.44);
+    var h: f64 = jyotish_normalize_degrees(lst - ra);
+    return h > 180.0;
+}
+
+# The Ascendant from pole to pole.
+fn ascendants() {
+    test_group("the Ascendant rises at every latitude");
+    var east = 0;
+    var round = 0;
+    for (var lat = 0 - 89; lat <= 89; lat += 2) {
+        for (var k = 0; k < 72; k += 1) {
+            var lst: f64 = 5.0 * f64_from(k) + 2.5;
+            var h: JyotishHouseCusps;
+            jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_PORPHYRY, lst, f64_from(lat), 23.44, 0);
+            east += is_east(h.ascendant, lst);
+            var whole: f64 = 0.0;
+            for (var i = 0; i < 12; i += 1) {
+                var arc: f64 = jyotish_normalize_degrees(h.cusps[(i + 1) % 12] - h.cusps[i]);
+                whole = whole + arc;
+            }
+            round += f64_abs(whole - 360.0) < 0.000001;
+        }
+    }
+    assert_eq(east, 90 * 72, "at 72 sidereal times");
+    assert_eq(round, 90 * 72, "and Porphyry's cusps go round once");
+}
+
+# Stays of minutes.
+fn short_stays() {
+    test_group("a stay of a few minutes");
+    var r: JyotishRiseSetTransit;
+    jyotish_rise_set_transit(&r, JYOTISH_PLANET_VENUS, 2017, 11, 10, 79.06972, 0.0, 0);
+    assert(r.has_rise == 1 && r.has_set == 1 && r.has_transit == 1, "Venus is up on 2017 November 10 at 79.07° N");
+    assert(r.rise < r.transit && r.transit < r.set && r.set - r.rise < 0.007, "for under ten minutes about noon");
+    var both = 0;
+    var days = 0;
+    for (var k = 0; k < 400; k += 1) {                       # the Sun's last days before the polar night, by latitude
+        jyotish_rise_set_transit(&r, JYOTISH_PLANET_SUN, 2024, 12, 21, 67.3 + 0.0005 * f64_from(k), 0.0, 0);
+        both += r.has_rise == r.has_set;
+        days += r.has_rise;
+    }
+    assert_eq(both, 400, "a day with a sunrise has a sunset, to the last");
+    assert(days > 185 && days < 205, "and the last is by 67.40° N");
+}
+
+# Eclipses far off.
+fn far_eclipses() {
+    test_group("eclipses of far years");
+    var list: JyotishBuf;
+    jyotish_buf_init(&list, 0);
+    var good = 0;
+    for (var year = 0 - 55000; year <= 25000; year += 2500) {
+        var e = jyotish_eclipses_in_year(&list, year, 0);
+        good += e == JYOTISH_ERR_NONE && list.len >= 4 && list.len <= 7;
+    }
+    assert_eq(good, 33, "four to seven in each");
+    var had = list.len;
+    var e = jyotish_eclipses_in_year(&list, 100000, 0);
+    assert(e == JYOTISH_ERR_EPHEMERIS && list.len == had, "and a year out of Meeus's reach is refused, not empty");
+    jyotish_buf_drop(&list);
+}
+
+# Dates of which an f64 does not tell the days, or not the hours.
+fn too_far() {
+    test_group("a date too far to search from");
+    var refused = 0;
+    for (var f = 0; f < SEARCHES; f += 1) {
+        refused += next(f, 100000000000000.0) == NONE;
+        refused += next(f, -100000000000000000.0) == NONE;
+        refused += next(f, F64_NAN) == NONE;
+    }
+    assert_eq(refused, 3 * SEARCHES, "is refused by each");
+}
+
+#ifdef JYOTISH_LOGGING
+# sakshi's hook: drops what the library says of days it looks through. tests/logging.tcyr reads it.
+fn quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&quiet);
+    #endif
+    again();
+    close_pairs();
+    long_waits();
+    ascendants();
+    short_stays();
+    far_eclipses();
+    too_far();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

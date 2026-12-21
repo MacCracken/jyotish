@@ -300,7 +300,7 @@ case("zodiac.tropical_sign", of(lon), lambda x: zodiac.tropical_sign(x)[1], lamb
 case("zodiac.lahiri_ayanamsa", of(jd), zodiac.lahiri_ayanamsa, X.lahiri, "r")
 case("zodiac.tropical_to_sidereal", of(lon, jd), zodiac.tropical_to_sidereal, lambda x, t: x - X.lahiri(t) - S.nutation_b(S.cent(t))[0] / 3600, "g", cost=3)
 case("zodiac.sidereal_to_tropical", of(lon, jd), zodiac.sidereal_to_tropical, lambda x, t: x + X.lahiri(t) + S.nutation_b(S.cent(t))[0] / 3600, "g", cost=3)
-case("house.ascendant", of(lon, lat, eps), house.ascendant, X.ascendant, "g")
+case("house.ascendant", of(lon, lat, eps), house.ascendant, X.ascendant, "g", old=v110.ascendant)
 case("house.midheaven", of(lon, eps), house.midheaven, X.midheaven, "g")
 def off_the_edges(r):
     return r.uniform(0.0, 360.0)                                          # at 90° and 270° exactly it is one too

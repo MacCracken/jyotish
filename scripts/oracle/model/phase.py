@@ -4,7 +4,7 @@ import published as P
 from .apparent import aberrated_lon_lat
 from .coords import normalize_degrees
 from .num import abs_, invalid, round_, to_int, total_key
-from .summing import find_root
+from .summing import find_root, search_start
 from .transit import half_turn
 
 TARGET = {"NewMoon": 0.0, "FirstQuarter": 90.0, "FullMoon": 180.0, "LastQuarter": 270.0}
@@ -27,11 +27,12 @@ def next_phase(phase, jd):
 
     def off(t):
         return half_turn(phase_angle(t) - target)
-    prev, d_prev = jd, off(jd)
+    prev = search_start(jd, 1e-8)
+    d_prev = off(prev)
     for _ in range(14):
         curr = prev + step
         d_curr = off(curr)
-        if d_prev * d_curr < 0.0 and abs_(d_prev) < 90.0 and abs_(d_curr) < 90.0:
+        if (d_prev < 0.0) != (d_curr < 0.0) and abs_(d_prev) < 90.0 and abs_(d_curr) < 90.0:
             at = find_root(off, prev, curr, d_prev, d_curr, 1e-8)
             e = phase_angle(at)
             miss = (360.0 - e if e > 180.0 else e) if target == 0.0 else abs_(e - target)

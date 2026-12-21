@@ -15,6 +15,16 @@ The audit of 2.0.0 ([2026-12-21](docs/audit/2026-12-21-audit.md)) and its repair
   record without a state, and a body at the Earth's place, are `JYOTISH_ERR_EPHEMERIS`.
 - **`jyotish_correct_lunar_position`** is all on the true equinox (A17), which moves the Moon from a place on the Earth by up to 0.12″.
 - **`jyotish_angular_separation`** is the same to the bit whichever longitude comes first (A18), and the aspects with it.
+- **A search asked again from its answer gives the next event** (A19). It gave the same one about half the time, and `jyotish_next_ingress` of the Sun gave it for ever.
+  An event within 2 ms of the date asked from counts as that date's own; for stations, greatest elongations, and conjunctions and oppositions with the Sun, 0.2 s.
+- **No event is passed over**: two within one step of a search, as when Mercury turns back past Venus or over a sign's edge (A21); and conjunctions and oppositions of Mars with
+  Mercury, Venus and Jupiter after the longest waits, up to 985 days, which were refused (A20). From 2026-12-21, Mars and Jupiter meet on 2029-07-19.
+- **`jyotish_ascendant`** past the polar circles is the point that rises at every sidereal time (A22). It was the one that sets for 17 % of the day at Tromsø, and Equal,
+  Whole Sign and Porphyry houses went by it.
+- **`jyotish_rise_set_transit`** finds stays above or below the horizon of under ten minutes, by the first and last days of a polar night or day (A23).
+- **Eclipses far off** (A24): none is skipped from the year −55,502 to 25,501, and outside of that, where Meeus's formulas mean nothing, the searches and
+  `jyotish_eclipses_in_year` are `JYOTISH_ERR_EPHEMERIS`. The last gave an empty list for the year 100,000, with success.
+- Every search but the eclipses' refuses a date too far for an f64 to tell its minutes, some 24 billion years (row 20). Some gave the date itself for the event.
 - `jyotish_topocentric_moon` refuses a distance that is not positive, where it gave a place. `jyotish_delta_t` is no NaN some 10¹⁵⁴ years ago.
 - Fourteen comments, and the migration guide on what a function does with a buffer that is not empty.
 
@@ -22,6 +32,8 @@ The audit of 2.0.0 ([2026-12-21](docs/audit/2026-12-21-audit.md)) and its repair
 
 - `tests/buffers.tcyr`, one buffer for everything in every order, and `tests/finite.tcyr`, 20 functions at sixteen hard dates. The kernels' fuzzer holds every success to be
   finite, and the truth gate draws small separations.
+- `tests/searches.tcyr`: twenty searches asked again from their answers, close pairs, longest waits, the Ascendant from pole to pole and short stays. The truth gate holds that
+  each search gives the first event after its date, and looks at the days when a body only just clears the horizon.
 
 ## [2.0.0] — 2026-12-21
 

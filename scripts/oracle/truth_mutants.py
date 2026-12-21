@@ -40,6 +40,7 @@ GUARD = "a guard, a range or a class boundary"
 START = "a solver's start, tolerance, step or derivative: it changes the way, not the answer"
 SMALL = "too small beside what half an ulp of a date moves; model_check.py holds it to the spec, and constants.py the spec to its source"
 UNDER = "a thousandth of it moves a rising by less than the 2 ms the search allows"
+EDGE = "half a sign, which tells where a search goes by; truth/first.py holds that it passes nothing over"
 CONTROL = "the control: nothing is changed, so nothing may be caught"
 EXPECTED = {
     ("aberration", "annual_aberration", "1e-10"): GUARD, ("calendar", "jd_to_unix", "1e-3"): GUARD, ("calendar", "validate_time_parts"): GUARD,
@@ -50,14 +51,14 @@ EXPECTED = {
     **{("apparent", "module", x): START for x in ("1e-9",)},
     **{("apparent", "module", x): SMALL for x in ("13.176358",)},
     **{("eclipse", "syzygy", x): GUARD for x in ("0.36",)},
-    **{("eclipse", "syzygy", x): SMALL for x in ("0.00000000073", "0.00000215", "0.009173")},
+    **{("eclipse", "syzygy", x): SMALL for x in ("0.00000215", "0.009173")}, ("eclipse", "mean_jde", "0.00000000073"): SMALL,
     **{("eclipse", "classify_solar", x): GUARD for x in ("1.5433", "0.9972", "0.0047", "0.00464", "1.0")},
     **{("eclipse", "classify_lunar", x): GUARD for x in ("1.0",)},
     **{("eclipse", "eclipses_in_year", x): GUARD for x in ("20.0",)},
     **{("event", "module", x): START for x in ("13.176358", "4.092339", "1.602131", "0.985609", "0.524033", "0.083091", "0.033460", "0.011733", "0.005981", "0.003972")},
     **{("event", "next_season", x): GUARD for x in ("360.0",)},
     **{("event", "next_season", x): START for x in ("20.0", "1e-8", "300.0")},
-    **{("event", "synodic_search_span", x): START for x in ("0.5", "40.0", "1.15", "800.0", "20000.0", "10.0", "5.0")},
+    **{("event", "synodic_search_span", x): START for x in ("0.5", "40.0", "1.3", "800.0", "20000.0", "10.0", "5.0")},
     **{("event", "synodic_search_span", x): GUARD for x in ("360.0",)},
     **{("event", "find_synodic_event", x): GUARD for x in ("90.0",)},
     **{("event", "find_synodic_event", x): START for x in ("1e-8", "10.0")},
@@ -76,7 +77,7 @@ EXPECTED = {
     **{("phenomena", "next_conjunction", x): GUARD for x in ("90.0",)},
     **{("planetary", "solve_kepler", x): START for x in ("1.0",)},
     **{("planetary", "solve_kepler", x): GUARD for x in ("1e-15", "1e-12")},
-    **{("riseset", "module", x): START for x in ("1e-8",)},
+    **{("riseset", "module", x): START for x in ("1e-8", "0.0009765625")},
     **{("riseset", "equatorial_place", x): UNDER for x in ("3600.0",)},
     **{("riseset", "normalize_m", x): START for x in ("1.0",)},
     **{("riseset", "interpolate", x): UNDER for x in ("3.0", "4.0")},
@@ -89,14 +90,15 @@ EXPECTED = {
     **{("riseset", "rise_set_transit", x): GUARD for x in ("90.0", "360.0")},
     **{("riseset", "rise_set_transit", x): START for x in ("1.0",)},
     **{("spk", "SpkFile.apparent_position", x): START for x in ("1e-7",)},
-    **{("summing", "find_root", x): START for x in ("0.5",)},
+    **{("summing", "find_root", x): START for x in ("0.5",)}, ("summing", "search_start", "2.0"): START, ("summing", "search_start", "0.0078125"): GUARD,
+    ("summing", "comes_back", "2.0"): GUARD, ("transit", "turning_point", "1e-6"): START, ("transit", "next_ingress", "15.0"): EDGE,
     ("top2013", "elliptic_elements", "1.0"): GUARD, ("aspect", "angular_separation", "180.0"): GUARD, ("parallax", "correct_lunar_position", "3600.0"): SMALL,
     **{("top2013", "ellxyz", x): START for x in ("0.125", "0.5", "2.0", "0.375", "3.0", "1.0")},
     **{("top2013", "ellxyz", x): GUARD for x in ("1e-15",)},
     **{("transit", "module", x): START for x in ("0.007", "0.003", "0.002", "0.25", "5.0", "1.0", "40.0", "800.0", "2.0", "1200.0", "3.0", "3000.0", "4500.0", "6500.0", "12500.0", "0.125")},
     **{("transit", "half_turn", x): GUARD for x in ("180.0", "360.0")},
     **{("transit", "daily_motion", x): START for x in ("0.1",)},
-    **{("transit", "longitude_rate", x): START for x in ("2.0", "8.0", "12.0")},
+    **{("transit", "rate", x): START for x in ("2.0", "8.0", "12.0")},
     **{("transit", "motion_state", x): GUARD for x in ("5.0",)},
     **{("transit", "next_ingress", x): START for x in ("1e-8",)},
     **{("transit", "next_retrograde_station", x): START for x in ("5.0", "1e-6")},

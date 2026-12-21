@@ -1,4 +1,4 @@
 # The oracle's long runs, each with the sha256 of its inputs (scripts/oracle/records.py). Written by --write; never by hand.
 accuracy b2109d0fc929a5e4f89633032763d7b662f128a11840a09ee1d3fe00889dbc71 p7_accuracy: 13 documented claims fail in 1.1.0; 0 others fail
 primitives 629e8082f204260c645eb075124adda817db07f6de7f5d4f7cbf311cdac02e82 cr_verify: 119,357 arguments on each of 3 targets, 0 problems
-truth 9a529b805208071043aa6e5230c3cb1b78884891ebbbf1afb2c3d4c977372efb truth_check: 278 cases, 133652 rows, 0 past the bound K = 16.0 | presence: 591 days, 1773 events asked for, 207 of them not on the day; 0 wrong; 9 days left out
+truth 72c397e0452a0c6a1a4b2ad4f984ca657e9e3783af5899efc11eecdd513cd17e truth_check: 278 cases, 133652 rows, 0 past the bound K = 16.0 | presence: 582 days, 1746 events asked for, 291 of them not on the day; 0 wrong; 18 days left out | first: 276 dates, 32 of them pairs of events in one step from four places each, 552 events asked for; 0 wrong

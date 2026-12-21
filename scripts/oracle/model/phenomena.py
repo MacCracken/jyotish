@@ -3,7 +3,7 @@ from .apparent import aberrated_lon_lat
 from .coords import normalize_degrees
 from .num import abs_, finite_at, invalid, signum, to_degrees
 from .physical import separation
-from .summing import find_root
+from .summing import find_root, search_start
 from .transit import half_turn, longitude_rate
 
 MAX_SEARCH_STEPS, BISECT_TOL, INNER = 500, 1e-6, ("Mercury", "Venus")
@@ -32,13 +32,14 @@ def elongation_rate(planet, jd):
 def next_greatest_elongation(planet, jd):
     if planet not in INNER:
         raise invalid(f"greatest elongation is only defined for inner planets, not {planet}")
-    before, at, now = abs_(elongation_from_sun(planet, jd - 1.0)), jd, abs_(elongation_from_sun(planet, jd))
+    begin = at = search_start(jd, BISECT_TOL)
+    before, now = abs_(elongation_from_sun(planet, at - 1.0)), abs_(elongation_from_sun(planet, at))
     for _ in range(MAX_SEARCH_STEPS):
         after = abs_(elongation_from_sun(planet, at + 1.0))
-        if now > before and now > after:
+        if now >= before and now > after:
             lo, hi = at - 1.0, at + 1.0
             peak = find_root(lambda t: elongation_rate(planet, t), lo, hi, elongation_rate(planet, lo), elongation_rate(planet, hi), BISECT_TOL)
-            if peak > jd:
+            if peak > begin:
                 e = elongation_from_sun(planet, peak)
                 return planet, "GreatestElongationEast" if e > 0.0 else "GreatestElongationWest", peak, e
         before, now, at = now, after, at + 1.0
@@ -48,7 +49,8 @@ def next_greatest_elongation(planet, jd):
 def next_station(planet, jd):
     if planet in ("Sun", "Moon"):
         raise invalid("Sun and Moon do not have stations")
-    a, motion_a = jd, longitude_rate(planet, jd)
+    a = search_start(jd, BISECT_TOL)
+    motion_a = longitude_rate(planet, a)
     for _ in range(MAX_SEARCH_STEPS):
         b = a + 5.0
         motion_b = longitude_rate(planet, b)
@@ -65,7 +67,8 @@ def next_opposition(planet, jd):
 
     def off(t):
         return normalize_degrees(longitude_at(planet, t) - longitude_at("Sun", t)) - 180.0
-    a, ea = jd, off(jd)
+    a = search_start(jd, BISECT_TOL)
+    ea = off(a)
     for _ in range(MAX_SEARCH_STEPS):
         b = a + 5.0
         eb = off(b)
@@ -82,7 +85,8 @@ def next_conjunction(planet, jd):
 
     def dlon(t):
         return half_turn(normalize_degrees(longitude_at(planet, t) - longitude_at("Sun", t)))
-    a, ea = jd, elongation_from_sun(planet, jd)
+    a = search_start(jd, BISECT_TOL)
+    ea = elongation_from_sun(planet, a)
     for _ in range(MAX_SEARCH_STEPS):
         b = a + 5.0
         eb = elongation_from_sun(planet, b)

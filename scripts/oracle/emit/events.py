@@ -12,6 +12,7 @@ import re
 import golden as G
 import rustsrc as R
 from emit.calendar import given, outcome
+from model import calendar as CA
 from model import eclipse as EC
 from model import event as EV
 from model import phase as PH
@@ -92,6 +93,9 @@ def emit_synodic():
     asked += [(conj, a, b, J2000) for a, b in (("Mercury", "Venus"), ("Venus", "Mars"), ("Mars", "Saturn"))]
     # Two outer planets take decades to meet, in thousands of steps of the model: these are asked for some months before.
     asked += [(conj, "Jupiter", "Saturn", 2458900.5), (opp, "Jupiter", "Saturn", 2455200.5), (conj, "Saturn", "Uranus", 2447000.5), (opp, "Saturn", "Uranus", 2454700.5), (conj, "Uranus", "Neptune", 2448900.5)]
+    # Past another and back within a step, from four places in it, and again from the first of the two; a wait longer than 1.1.0's window; a date too far (A19 to A21).
+    asked += [(conj, "Mercury", "Venus", 2452213.2 - 3.0 * k) for k in range(4)] + [(conj, "Mercury", "Mars", 2461942.5), (opp, "Mercury", "Saturn", 2431435.0)]
+    asked += [(conj, "Mercury", "Venus", EV.next_conjunction("Mercury", "Venus", 2452210.0)[2]), (conj, "Mars", "Jupiter", 2461395.5), (both, "Sun", "Moon", 1e14), (conj, "Mars", "Venus", -1e16)]
     asked += [(both, "Mars", "Mars", J2000), (both, "Sun", "Moon", math.nan), (both, "Sun", "Jupiter", math.inf), (both, "Moon", "Venus", math.inf)]
     for names, a, b, jd in asked:
         for name in names:
@@ -151,6 +155,13 @@ def emit_transit():
     asked = [(b, jd) for b, n in (("Moon", 12), ("Sun", 12), ("Mercury", 5), ("Venus", 6), ("Mars", 3), ("Jupiter", 2)) for jd in [J2000, *(rng.uniform(1356173.5, 3547272.5) for _ in range(n))]]
     asked += [("Mercury", 2460035.5 + 10.0 * k) for k in range(8)] + [("Sun", 2460380.5), ("Saturn", 2460700.5), ("Uranus", 2460800.5), ("Uranus", 2460900.5), ("Neptune", 2460700.5), ("Neptune", 2460900.5),
                                                                        ("Pluto", 2460000.5), ("Pluto", 2460050.5), ("Pluto", 2460500.5), ("Sun", math.nan), ("Moon", -math.inf), ("Pluto", math.inf)]
+    # Over a sign's edge and back within a step, from four places in it; each answer asked again; a date too far (A19, A21).
+    asked += [("Mercury", 2440590.5 - 0.7 * k) for k in range(4)] + [("Mars", 2437334.0), ("Jupiter", 2354199.0)]
+    for b, jd in (("Sun", J2000), ("Mercury", 2440589.5), ("Moon", J2000)):
+        for _ in range(4):
+            jd = TR.next_ingress(b, jd)[1]
+            asked.append((b, jd))
+    asked += [("Sun", 1e13), ("Moon", 1e14), ("Mercury", -1e16)]
     retro = 0
     for b, jd in asked:
         kind, out = found(lambda x: [G.e("Sign", x[0]), G.f(x[1])], TR.next_ingress, b, jd)
@@ -217,6 +228,8 @@ def emit_phenomena():
     asked += [(name, b, J2000) for name in ("next_greatest_elongation", "next_opposition", "next_conjunction", "next_station") for b in ("Sun", "Moon")]
     asked += [("next_greatest_elongation", "Mars", J2000), ("next_opposition", "Venus", J2000), ("next_opposition", "Mercury", J2000)]
     asked += [(name, "Saturn", math.inf) for name in ("next_opposition", "next_conjunction", "next_station")]
+    asked += [(name, "Mercury", jd) for name in ("next_greatest_elongation", "next_conjunction", "next_station") for jd in (1e14, -1e17)] + [("next_opposition", "Mars", 1e14)]
+    asked += [("next_conjunction", "Mercury", PN.next_conjunction("Mercury", 2460380.0)[2]), ("next_station", "Mercury", PN.next_station("Mercury", 2460380.0)[2])]
     for name, b, jd in asked:
         kind, out = found(happening, getattr(PN, name), b, jd)
         m.row(f"phenomena::{name}", kind, body(b, jd), out)
@@ -240,6 +253,23 @@ def emit_stations():
     return m
 
 
+def grazing(rng, n):
+    """Days and places at which a body's highest or lowest that day is within 0.05° of the horizon."""
+    out = []
+    while len(out) < n:
+        b, y, mo, d, lon = rng.choice(("Sun", "Moon", "Mercury", "Venus", "Mars")), rng.randrange(1900, 2100), rng.randrange(1, 13), rng.randrange(1, 29), rng.uniform(-180.0, 180.0)
+        day = RI.Day(b, CA.gregorian_to_jd(y, mo, d, 0, 0, 0.0), 0.0, lon)
+        m, above, north, off = rng.random(), rng.random() < 0.5, rng.choice((-1.0, 1.0)), rng.uniform(-0.05, 0.05)
+        for _ in range(4):
+            h = day.hour_angle_dec(m)[0]
+            m -= (h if above else TR.half_turn(h - 180.0)) / 361.0
+        dec, h0 = RI.interpolate(day.dec, m), RI.interpolate(day.h0, m)
+        lat = dec + north * (90.0 - h0 - off) if above else north * (90.0 + h0 + off) - dec
+        if 0.0 <= m < 1.0 and abs(lat) < 89.9:
+            out.append((b, y, mo, d, lat, lon))
+    return out
+
+
 def emit_riseset():
     m = G.Module("riseset")
     rng = random.Random(15)
@@ -257,6 +287,9 @@ def emit_riseset():
               for b, n in (("Sun", 25), ("Moon", 25), *((p, 4) for p in BODIES[2:])) for _ in range(n)]
     asked += [("Sun", 2024, 1, 1, 91.0, 0.0), ("Sun", 2024, 1, 1, -90.5, 0.0), ("Sun", 2024, 1, 1, 0.0, math.nan), ("Sun", 2024, 1, 1, math.nan, 0.0), ("Moon", 2024, 1, 1, 0.0, math.inf),
               ("Sun", 2023, 2, 29, 51.5, 0.0), ("Moon", 2024, 13, 1, 51.5, 0.0), ("Mars", 2024, 4, 31, 51.5, 0.0), ("Sun", 2024, 1, 0, 51.5, 0.0)]
+    # Stays of minutes above the horizon, or under it (A23).
+    asked += [("Venus", 2017, 11, 10, 79.06972, 0.0)] + [("Sun", 2024, 5, d, s * (68.0 + 0.02 * k), 18.96) for d in (24, 25) for s in (1.0, -1.0) for k in range(4)]
+    asked += grazing(rng, 60)
     none = 0
     for b, y, mo, d, lat, lon in asked:
         kind, out = found(lambda got: [t for x in got for t in (["n:"] if x is None else f(x))], RI.rise_set_transit, b, y, mo, d, lat, lon)
@@ -303,7 +336,7 @@ def emit_eclipse():
         for jd in dates:
             kind, out = found(ecl, EC.next_eclipse, jd, solar)
             m.row(name, kind, f(jd), out)
-    for year in [2000, 1935, 2011, 1982, 0, -1000, 5000, 100000, -100000, *(rng.randrange(-2000, 4000) for _ in range(30))]:
-        got = EC.eclipses_in_year(year)
-        m.row("eclipse::eclipses_in_year", "D", [G.i(year)], [G.i(len(got)), *(t for x in got for t in ecl(x))])
+    for year in [2000, 1935, 2011, 1982, 0, -1000, 5000, 20000, 25000, 26000, -30000, -55000, -57000, 100000, -100000, *(rng.randrange(-2000, 4000) for _ in range(30))]:
+        kind, out = found(lambda got: [G.i(len(got)), *(t for x in got for t in ecl(x))], EC.eclipses_in_year, year)
+        m.row("eclipse::eclipses_in_year", kind, [G.i(year)], out)
     return m

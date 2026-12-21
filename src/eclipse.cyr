@@ -147,6 +147,25 @@ fn jyotish_eclipse_from_json(out: *JyotishEclipse, p, n, err: *JyotishError): i6
 
 # ── Meeus, chapter 54 ───────────────────────────────────────────────────────────────────────────────────────────────
 
+# The JD of TT of the mean lunation `k`, Meeus's (49.1).
+#must_use
+fn _jyotish_mean_lunation_jde(k: f64): f64 {
+    var t: f64 = k / 1236.85;
+    var t2: f64 = t * t;
+    var t3: f64 = t * t * t;
+    var t4: f64 = t * t * t * t;
+    return _JYOTISH_ECLIPSE_LUNATION_EPOCH + _JYOTISH_ECLIPSE_SYNODIC_MONTH * k + 0.00015437 * t2 - 0.000000150 * t3
+    + 0.00000000073 * t4;
+}
+
+# Meeus's E at the lunation `k`: the eccentricity of the Earth's orbit beside that of 2000 (47.6).
+#must_use
+fn _jyotish_lunation_eccentricity(k: f64): f64 {
+    var t: f64 = k / 1236.85;
+    var t2: f64 = t * t;
+    return 1.0 - 0.002516 * t - 0.0000074 * t2;
+}
+
 # 1, with three f64s at `out`, for the lunation `k`, a whole number for a New Moon, which a `solar` of 1 says, and a
 # half more for a Full Moon: the JD of TT of the greatest eclipse, γ, and the radius u of the umbra by the Earth's
 # centre, both in radii of the Earth. 0, with nothing written, when the Moon is too far from a node for an eclipse.
@@ -160,13 +179,12 @@ fn _jyotish_syzygy(out: *f64, k: f64, solar): i64 {
     var sin_f: f64 = _jyotish_sin(f);
     if (f64_abs(sin_f) > 0.36) { return 0; }
 
-    var mean_jde: f64 = _JYOTISH_ECLIPSE_LUNATION_EPOCH + _JYOTISH_ECLIPSE_SYNODIC_MONTH * k + 0.00015437 * t2
-    - 0.000000150 * t3 + 0.00000000073 * t4;
+    var mean_jde: f64 = _jyotish_mean_lunation_jde(k);
     var m: f64 = jyotish_deg_to_rad(2.5534 + 29.10535670 * k - 0.0000014 * t2 - 0.00000011 * t3);
     var mp: f64 = jyotish_deg_to_rad(201.5643 + 385.81693528 * k + 0.0107582 * t2 + 0.00001238 * t3
       - 0.000000058 * t4);
     var om: f64 = jyotish_deg_to_rad(124.7746 - 1.56375588 * k + 0.0020672 * t2 + 0.00000215 * t3);
-    var e: f64 = 1.0 - 0.002516 * t - 0.0000074 * t2;
+    var e: f64 = _jyotish_lunation_eccentricity(k);
     var sin_om: f64 = _jyotish_sin(om);
     var tilt: f64 = jyotish_deg_to_rad(0.02665);
     var f1: f64 = f - tilt * sin_om;
@@ -213,11 +231,20 @@ fn _jyotish_syzygy(out: *f64, k: f64, solar): i64 {
     return 1;
 }
 
-# The number of the first lunation whose New Moon, or for an `offset` of 0.5 whose Full Moon, can be after the JD `jd`.
+# The number of the first lunation whose New Moon, or for an `offset` of 0.5 whose Full Moon, can be after the JD `jd`:
+# by the whole of (49.1), whose months are not even, which makes six lunations 55,000 years ago. A NaN where Meeus's E
+# is not positive, after the year 25,501 and before −55,502: no orbit has such an eccentricity, and γ goes by it (ADR
+# 002 A24).
 #must_use
 fn _jyotish_first_k(jd: f64, offset: f64): f64 {
-    var gone: f64 = (jd - _JYOTISH_ECLIPSE_LUNATION_EPOCH) / _JYOTISH_ECLIPSE_SYNODIC_MONTH - offset;
-    return f64_floor(gone) - 1.0 + offset;
+    var k: f64 = (jd - _JYOTISH_ECLIPSE_LUNATION_EPOCH) / _JYOTISH_ECLIPSE_SYNODIC_MONTH;
+    for (var pass = 0; pass < 2; pass += 1) {
+        var late: f64 = _jyotish_mean_lunation_jde(k) - jd;
+        k = k - late / _JYOTISH_ECLIPSE_SYNODIC_MONTH;
+    }
+    var e: f64 = _jyotish_lunation_eccentricity(k);
+    if (e > 0.0) { return f64_floor(k - offset) - 1.0 + offset; }                    # lit: an orbit has some (A24)
+    return F64_NAN;
 }
 
 # How large the Moon looks beside the Sun where the eclipse is greatest, for a shadow axis `g` radii of the Earth from
@@ -288,6 +315,9 @@ fn _jyotish_next_eclipse(out: *JyotishEclipse, jd: f64, solar, err: *JyotishErro
         word = "solar";
     }
     var k: f64 = _jyotish_first_k(jd, offset);
+    if (_jyotish_is_nan(k) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "JD {} is too far off for Meeus's eclipses", jd, 0);
+    }
     for (var n = 0; n < _JYOTISH_ECLIPSE_MAX_SEARCH_LUNATIONS + 2; n += 1) {
         var sz: f64[3];
         if (_jyotish_syzygy(&sz, k, solar) == 1 && sz[0] > jd) {
@@ -313,8 +343,9 @@ fn _jyotish_next_eclipse(out: *JyotishEclipse, jd: f64, solar, err: *JyotishErro
 }
 
 # Puts at `out` the next solar eclipse after the JD `jd` of TT, wherever on the Earth it is seen.
-# JYOTISH_ERR_INVALID_PARAMETER for a JD that is not finite, and JYOTISH_ERR_EPHEMERIS when four years bring none, which
-# only a date over a hundred thousand years off does. The reason is in `err`, which may be 0, and `out` is as it was.
+# JYOTISH_ERR_INVALID_PARAMETER for a JD that is not finite, and JYOTISH_ERR_EPHEMERIS for one that Meeus's formulas do
+# not reach, after the year 25,501 and before −55,502 (ADR 002 A24). The reason is in `err`, which may be 0, and
+# `out` is as it was.
 fn jyotish_next_solar_eclipse(out: *JyotishEclipse, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::eclipse::next_solar_eclipse");
@@ -339,8 +370,8 @@ fn _jyotish_eclipse_jd(ecl: *JyotishEclipse): f64 { return ecl.jd_max; }
 # Puts in `out`, an array that jyotish_buf_init has made, every eclipse of the Gregorian year `year`, solar and lunar,
 # in order of time: Rust's `eclipses_in_year`. An element is a JyotishEclipse, and a year has four to seven. What `out`
 # held is replaced. A year that jyotish_gregorian_to_jd refuses, or whose next it does, is
-# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and memory that is refused is
-# JYOTISH_ERR_OUT_OF_MEMORY; `out` is then as it was.
+# JYOTISH_ERR_INVALID_PARAMETER, one that Meeus's formulas do not reach is JYOTISH_ERR_EPHEMERIS, with the reason in
+# `err`, which may be 0, and memory that is refused is JYOTISH_ERR_OUT_OF_MEMORY; `out` is then as it was.
 fn jyotish_eclipses_in_year(out: *JyotishBuf, year, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::eclipse::eclipses_in_year");
@@ -359,10 +390,11 @@ fn jyotish_eclipses_in_year(out: *JyotishBuf, year, err: *JyotishError): i64 {
         var from: f64 = start[0];
         for (var k = 0; k < 20; k += 1) {
             var ecl: JyotishEclipse;
-            if (solar == 1) { e = jyotish_next_solar_eclipse(&ecl, from, 0); } else {
-                e = jyotish_next_lunar_eclipse(&ecl, from, 0);
+            if (solar == 1) { e = jyotish_next_solar_eclipse(&ecl, from, err); } else {
+                e = jyotish_next_lunar_eclipse(&ecl, from, err);
             }
-            if (e != JYOTISH_ERR_NONE || (ecl.jd_max < end[0]) == 0) { break; }
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            if ((ecl.jd_max < end[0]) == 0) { break; }
             from = ecl.jd_max + 20.0;
             var at = n;                                     # past the last that is no later
             while (at > 0 && _jyotish_total_cmp(_jyotish_eclipse_jd(&all + (at - 1) * size), ecl.jd_max) > 0) {

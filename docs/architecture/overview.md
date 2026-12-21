@@ -16,7 +16,7 @@ One bundle, `dist/jyotish.cyr`. The order is the dependency order in `cyrius.cym
 | `sun`, `moon`, `planetary`, `aberration`, `apparent` | M4 | geometric places, then light-time, deflection, aberration and nutation; the Meeus forms |
 | `star`, `refraction`, `parallax`, `physical` | M5 | the 58 navigational stars; the observer's sky; sizes, phases and elongations |
 | `zodiac`, `house`, `aspect` | M5 | signs and the Lahiri ayanamsa; four house systems; aspects |
-| `event`, `phase`, `transit`, `phenomena`, `riseset`, `eclipse` | M6 | seasons, conjunctions, lunar phases, ingresses, stations, elongations, rise and set, eclipses |
+| `event`, `phase`, `transit`, `phenomena`, `riseset`, `eclipse`; `search`, which they share | M6, 2.0.1 | seasons, conjunctions, lunar phases, ingresses, stations, elongations, rise and set, eclipses |
 | `jpl` | M7 | the reader of JPL's SPK kernels, `daf` in it, and apparent places from them |
 
 `orbital`, the bridge to falak, is not in 2.0.0 (D9).

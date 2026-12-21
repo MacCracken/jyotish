@@ -80,11 +80,13 @@ def emit_house():
     edge = [(x, s * lat, 23.44) for x in (0.0, 77.0, 180.0, 269.5) for s in (1.0, -1.0) for lat in (66.5, 66.55, math.nextafter(90.0 - 23.44, 0.0))]
     beyond = [(197.693, 66.56, 23.44), (197.693, 66.6, 23.44), (197.693, -66.6, 23.44), (197.693, 80.0, 23.44), (10.0, 90.0, 23.44), (10.0, -90.0, 23.44), (10.0, 0.0, 90.0), (10.0, 51.5, -40.0),
               (10.0, math.inf, 23.44), (10.0, 51.5, math.inf), (math.nan, 51.5, 23.44), (math.inf, -12.25, 23.44), (10.0, math.nan, 23.44), (10.0, 51.5, math.nan)]
-    for lst, lat, eps in places + edge + beyond:
+    # Past the polar circles, where the formula gives the point that sets for a part of the day (A22).
+    polar = [(15.0 * k, s * lat, 23.44) for k in range(24) for s in (1.0, -1.0) for lat in (69.65, 85.0)]
+    for lst, lat, eps in places + edge + beyond + polar:
         m.row("house::ascendant", "C", f(lst, lat, eps), f(HO.ascendant(lst, lat, eps)))
         m.row("house::midheaven", "C", f(lst, eps), f(HO.midheaven(lst, eps)))
         for system in HO.SYSTEMS:
-            refused = system == "Placidus" and (lst, lat, eps) in beyond
+            refused = system == "Placidus" and (lst, lat, eps) in beyond + polar
             m.row("house::compute_houses", "A" if refused else "C", [G.e("HouseSystem", system), *f(lst, lat, eps)], outcome(HO.compute_houses, system, lst, lat, eps, kinds="f" * 14))
     return m
 

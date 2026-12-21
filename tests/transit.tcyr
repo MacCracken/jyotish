@@ -34,6 +34,7 @@ include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
 include "src/apparent.cyr"
 include "src/zodiac.cyr"
+include "src/search.cyr"
 include "src/transit.cyr"
 
 var J2000: f64 = 2451545.0;
@@ -135,11 +136,11 @@ fn refusals() {
     jyotish_error_init(&err, 0);
     var g: JyotishIngress;
     g.planet = 77;
-    var why = "no Sun ingress within 40 days";
+    var why = "JD 10000000000000000 is too far off to search from";
     var e = jyotish_next_ingress(&g, JYOTISH_PLANET_SUN, 10000000000000000.0, &err);
     assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.msg.len == strlen(why),
       "an ingress after JD 1e16 (ADR 002 row 20)");
-    assert_eq(memeq(err.msg.ptr, why, strlen(why)), 1, "with 1.1.0's message");
+    assert_eq(memeq(err.msg.ptr, why, strlen(why)), 1, "and says why");
     var x: f64[1];
     x[0] = 7.0;
     var bad = jyotish_next_ingress(&g, 10, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;

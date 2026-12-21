@@ -110,3 +110,7 @@ gated.
 - **M7, 2026-12-21** (`tests/jpl.bcyr`; the least window, load average 0.2): the kernel reader, of which 1.1.0 has no bench, so there is no Rust figure. On a small
   kernel with DE440's numbers of coefficients: the Moon from the Earth 1.17 µs from the records held and 3.02 µs with both read again, a seek and a read each; Mars's
   apparent place 13.9 µs, over half of it the IAU 2000B nutation; opening a kernel of five segments and closing it 11.8 µs.
+- **The repairs of 2.0.1, 2026-12-21** (12 suites, 23 figures; 2.0.0's tree and the repaired one by turns, twice each, the least window, load average 7 falling to 3): two are
+  slower. `next_ingress_mars` is 2.97 ms beside 2.68, for one apparent place of Mars more, a step before the date (A21); and `whole_sign_houses` 0.79 µs beside 0.71, for the
+  arc from the Midheaven (A22). The other 21 are within the two trees' noise, which was up to 10 % that day, mostly in the repaired one's favour. The table keeps each module's
+  figure from when it landed.

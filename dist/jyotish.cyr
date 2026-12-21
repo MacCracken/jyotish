@@ -342,6 +342,9 @@ const _JYOTISH_RISESET_MOON_FACTOR = 0.7275;
 # How many parts of a day a body's places are taken at the ends of (ADR 002 A2).
 const _JYOTISH_RISESET_NODES = 4;
 
+# A part of a day, 1 / 1024, on either side of the moment a slope is taken at (ADR 002 A23).
+const _JYOTISH_RISESET_SLOPE_STEP = 0.0009765625;
+
 # ── top2013/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's MAX_POWER: TOP2013's README.
@@ -33992,15 +33995,28 @@ struct JyotishHouseCusps { system; cusps: f64[12]; ascendant: f64; midheaven: f6
 
 # ── the angles ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The Ascendant in degrees: the point of the ecliptic that rises in the east at the local sidereal time `lst_deg`, from
-# the geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
+# The Ascendant in degrees as jyotish_ascendant gives it, for one that has the Midheaven `mc` already.
 #must_use
-fn jyotish_ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64): f64 {
+fn _jyotish_ascendant_by(lst_deg: f64, lat_deg: f64, obliquity_deg: f64, mc: f64): f64 {
     var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
     var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat_deg));
     var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
     var down: f64 = sin_lst * cos_eps + tan_lat * sin_eps;
-    return jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(cos_lst, -down)));
+    var asc: f64 = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(cos_lst, -down)));
+    # The formula's own is right up to the polar circles.
+    var on: f64 = _jyotish_arc_between(mc, asc);
+    if (on > 180.0) { return jyotish_normalize_degrees(asc + 180.0); }
+    return asc;
+}
+
+# The Ascendant in degrees: the point of the ecliptic that rises in the east at the local sidereal time `lst_deg`, from
+# the geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees. It is within the
+# half circle on from the Midheaven everywhere: past the polar circles the formula gives the point that sets for a part
+# of the day, and 1.1.0 stops there (ADR 002 A22).
+#must_use
+fn jyotish_ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64): f64 {
+    var mc: f64 = jyotish_midheaven(lst_deg, obliquity_deg);
+    return _jyotish_ascendant_by(lst_deg, lat_deg, obliquity_deg, mc);
 }
 
 # The Midheaven in degrees: the point of the ecliptic on the meridian above the pole, at the local sidereal time
@@ -34130,8 +34146,8 @@ fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg
     _jyotish_span(SK_DEBUG, "jyotish::house::compute_houses");
     defer { sakshi_span_exit_at(SK_DEBUG); }
     #endif
-    var asc: f64 = jyotish_ascendant(lst_deg, lat_deg, obliquity_deg);
     var mc: f64 = jyotish_midheaven(lst_deg, obliquity_deg);
+    var asc: f64 = _jyotish_ascendant_by(lst_deg, lat_deg, obliquity_deg, mc);
     var cusps: f64[12];
     var e = JYOTISH_ERR_NONE;
     match system {
@@ -34385,6 +34401,92 @@ fn jyotish_find_all_aspects_with_orbs(out: *JyotishBuf, lon1: f64, lon2: f64, or
 #must_use
 fn _jyotish_aspect_strength_at(a: *JyotishAspect): f64 { return a.strength; }
 
+# --- search.cyr ---
+
+# search.cyr — what every search for an event shares beside num.cyr's root finder: where it begins, and how it sees an
+# event that is passed and come back to within a step.
+# own: 1.1.0's searches begin at the date itself, and miss such events (ADR 002 A19 and A21).
+
+# Puts at `out` where a search from the JD `jd` begins, for an event found to within `tol` days: a hair on, by twice
+# that and four times what an f64 of its size resolves, so that an event the search gave before is behind it (ADR 002
+# A19). JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, for a JD that is not finite, and for one so far off
+# that the hair is over a 128th of a day, by the year 24 billion.
+fn _jyotish_search_start(out: *f64, jd: f64, tol: f64, err: *JyotishError): i64 {
+    if (_jyotish_is_finite(jd) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "Julian date must be finite, got {}", jd, 0);
+    }
+    var margin: f64 = 2.0 * tol + f64_abs(jd) * (4.0 * F64_EPSILON);
+    if (margin > 0.0078125) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "JD {} is too far off to search from", jd, 0);
+    }
+    out[0] = jd + margin;
+    return JYOTISH_ERR_NONE;
+}
+
+# 1 when a curve that has these three values, a step apart, may have passed zero and come back in between: they are of
+# one sign, the middle one is the least, and it is no more than their second difference. A parabola goes on by an eighth
+# of that.
+#must_use
+fn _jyotish_comes_back(before: f64, at: f64, after: f64): i64 {
+    if ((before < 0.0) != (at < 0.0) || (at < 0.0) != (after < 0.0)) { return 0; }
+    var least: f64 = f64_abs(at);
+    var bend: f64 = before - 2.0 * at + after;
+    return least <= f64_abs(before) && least <= f64_abs(after) && least <= f64_abs(bend);
+}
+
+# An angle in degrees that a search goes by: a function as _jyotish_find_root takes it, and its context.
+struct JyotishCurve { cb; ctx; }
+
+# The rate of the curve's angle in degrees a day, as _jyotish_longitude_rate takes it: for _jyotish_find_root.
+fn _jyotish_curve_rate(curve: *JyotishCurve, call: *JyotishRootCall): i64 {
+    var h: f64 = _JYOTISH_TRANSIT_RATE_STEP;
+    var gain: f64[2];                                       # over h either side, and over 2 h
+    for (var k = 0; k < 2; k += 1) {
+        var reach: f64 = f64_from(k + 1) * h;
+        var after: JyotishRootCall;
+        var before: JyotishRootCall;
+        after.x = call.x + reach;
+        before.x = call.x - reach;
+        var e = callptr(curve.cb, curve.ctx, &after);
+        if (e == JYOTISH_ERR_NONE) { e = callptr(curve.cb, curve.ctx, &before); }
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        gain[k] = _jyotish_half_turn(after.value - before.value);
+    }
+    call.value = (8.0 * gain[0] - gain[1]) / (12.0 * h);    # lit: as in _jyotish_longitude_rate
+    return JYOTISH_ERR_NONE;
+}
+
+# Where a curve turns back: `found` is 1, with the date and the value there, or 0.
+struct JyotishTurn { found; x: f64; value: f64; }
+
+# Puts at `out` where the angle that `cb` gives of `ctx` turns back between `a` and `b`, the zero of its rate. There is
+# none to find when the rate has one sign at both.
+fn _jyotish_turning_point(out: *JyotishTurn, cb: *fn, ctx, a: f64, b: f64): i64 {
+    var curve: JyotishCurve;
+    curve.cb = cb;
+    curve.ctx = ctx;
+    var at_a: JyotishRootCall;
+    var at_b: JyotishRootCall;
+    at_a.x = a;
+    at_b.x = b;
+    out.found = 0;
+    var e = _jyotish_curve_rate(&curve, &at_a);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_curve_rate(&curve, &at_b); }
+    if (e != JYOTISH_ERR_NONE || (at_a.value < 0.0) == (at_b.value < 0.0)) { return e; }
+    var root: f64[1];
+    e = _jyotish_find_root(&_jyotish_curve_rate, &curve, a, b, at_a.value, at_b.value,
+      _JYOTISH_PHENOMENA_BISECT_TOL, &root);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var there: JyotishRootCall;
+    there.x = root[0];
+    e = callptr(cb, ctx, &there);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.found = 1;
+    out.x = there.x;
+    out.value = there.value;
+    return JYOTISH_ERR_NONE;
+}
+
 # --- event.cyr ---
 
 # event.cyr — the seasons, and the conjunctions and oppositions of any two bodies.
@@ -34491,9 +34593,9 @@ fn _jyotish_season_diff(target: *f64, call: *JyotishRootCall): i64 {
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the JD of TT of the first `season` from the JD `jd` on, to 1e-8 day: when the Sun's apparent longitude
-# is the season's. A number that is no season and a JD that is not finite are JYOTISH_ERR_INVALID_PARAMETER, and a JD
-# past what the Sun's theory can carry, where there is no longitude, is JYOTISH_ERR_EPHEMERIS.
+# Puts at `out` the JD of TT of the first `season` after the JD `jd`, to 1e-8 day: when the Sun's apparent longitude is
+# the season's. Asked again from there it gives the next year's. A number that is no season, and a JD that is not finite
+# or is too large to search from, are JYOTISH_ERR_INVALID_PARAMETER.
 fn jyotish_event_next_season(out: *f64, season, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::event::next_season");
@@ -34508,7 +34610,9 @@ fn jyotish_event_next_season(out: *f64, season, jd: f64, err: *JyotishError): i6
     target[0] = jyotish_season_target_longitude(season);
     # The Sun goes about 1° a day, so 20 days either side of the estimate hold the crossing. If it was before `jd`, the
     # Sun being just past the target, the next is a year later.
-    var from: f64 = jd;
+    var from: f64 = 0.0;
+    e = _jyotish_search_start(&from, jd, 0.00000001, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     for (var pass = 0; pass < 2; pass += 1) {
         var ahead: f64 = target[0] - _jyotish_apparent_sun_longitude(from);
         if (ahead <= 0.0) { ahead = ahead + 360.0; }
@@ -34522,7 +34626,7 @@ fn jyotish_event_next_season(out: *f64, season, jd: f64, err: *JyotishError): i6
         var at: f64[1];
         e = _jyotish_find_root(&_jyotish_season_diff, &target, lo.x, hi.x, lo.value, hi.value, 0.00000001, &at);
         if (e != JYOTISH_ERR_NONE) { return e; }
-        if (at[0] >= jd) {
+        if (at[0] > jd) {
             out[0] = at[0];
             return JYOTISH_ERR_NONE;
         }
@@ -34584,14 +34688,25 @@ fn _jyotish_mean_motion(planet): f64 {
     return F64_NAN;
 }
 
-# The (step, window) in days of a search on two bodies: a synodic period by their mean motions and 15 % more for the
-# loops they make, and at least 800 days, for the inner planets are uneven. The Moon passes everything in a month.
+# A body's mean motion in longitude seen from the Earth: Mercury and Venus go round with the Sun.
+#must_use
+fn _jyotish_seen_motion(planet): f64 {
+    if (planet == JYOTISH_PLANET_MERCURY || planet == JYOTISH_PLANET_VENUS) {
+        return _jyotish_mean_motion(JYOTISH_PLANET_SUN);
+    }
+    return _jyotish_mean_motion(planet);
+}
+
+# The (step, window) in days of a search on two bodies: a synodic period by their mean motions and 30 % more for the
+# loops they make, and at least 800 days. The longest wait in 12,000 years is 23 % more, for Venus and Mars; 1.1.0 has
+# 15 %, of the motions about the Sun (ADR 002 A20). The Moon passes everything in a month.
 #must_use
 fn _jyotish_synodic_search_span(body1, body2): (f64, f64) {
     if (body1 == JYOTISH_PLANET_MOON || body2 == JYOTISH_PLANET_MOON) { return (0.5, 40.0); }
-    var apart: f64 = _jyotish_mean_motion(body1) - _jyotish_mean_motion(body2);
+    var apart: f64 = _jyotish_seen_motion(body1) - _jyotish_seen_motion(body2);
+    if (apart == 0.0) { return (5.0, 800.0); }              # lit: the Sun, Mercury and Venus stay together (A20)
     var synodic: f64 = 360.0 / f64_abs(apart);
-    var window: f64 = _jyotish_max(1.15 * synodic, 800.0);
+    var window: f64 = _jyotish_max(1.3 * synodic, 800.0);                                   # lit: over 1.23 (A20)
     if (window > 20000.0) { return (10.0, window); }
     return (5.0, window);
 }
@@ -34634,9 +34749,15 @@ fn _jyotish_find_synodic_event(out: *JyotishSynodicEvent, body1, body2, jd: f64,
     if (opposition == 1) { pair.target = 180.0; }
     var step, window = _jyotish_synodic_search_span(body1, body2);
     var steps = f64_to_i64_sat(f64_ceil(window / step));
+    var begin: f64[1];
+    e = _jyotish_search_start(&begin, jd, 0.00000001, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var before: JyotishRootCall;
     var prev: JyotishRootCall;
-    prev.x = jd;
-    e = _jyotish_synodic_diff(&pair, &prev);
+    before.x = begin[0] - step;
+    prev.x = begin[0];
+    e = _jyotish_synodic_diff(&pair, &before);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_synodic_diff(&pair, &prev); }
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < steps; k += 1) {
         var curr: JyotishRootCall;
@@ -34644,10 +34765,30 @@ fn _jyotish_find_synodic_event(out: *JyotishSynodicEvent, body1, body2, jd: f64,
         e = _jyotish_synodic_diff(&pair, &curr);
         if (e != JYOTISH_ERR_NONE) { return e; }
         # Opposite signs and both small: the target is passed, and not the point 180° from it.
-        if (prev.value * curr.value < 0.0 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
+        var a: JyotishRootCall;
+        var b: JyotishRootCall;
+        a.x = prev.x;
+        a.value = prev.value;
+        b.x = curr.x;
+        b.value = curr.value;
+        var passed = (prev.value < 0.0) != (curr.value < 0.0) && f64_abs(prev.value) < 90.0;
+        passed = passed && f64_abs(curr.value) < 90.0;
+        # Of one sign, but passed and come back to in between (ADR 002 A21).
+        if (_jyotish_comes_back(before.value, prev.value, curr.value) == 1) {
+            var turn: JyotishTurn;
+            e = _jyotish_turning_point(&turn, &_jyotish_synodic_diff, &pair, before.x, curr.x);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            passed = turn.found == 1 && turn.x > begin[0] && (turn.value < 0.0) != (prev.value < 0.0);
+            b.x = turn.x;
+            b.value = turn.value;
+            if (before.x >= begin[0]) {
+                a.x = before.x;
+                a.value = before.value;
+            }
+        }
+        if (passed == 1) {
             var at: f64[1];
-            e = _jyotish_find_root(&_jyotish_synodic_diff, &pair, prev.x, curr.x, prev.value, curr.value, 0.00000001,
-              &at);
+            e = _jyotish_find_root(&_jyotish_synodic_diff, &pair, a.x, b.x, a.value, b.value, 0.00000001, &at);
             if (e != JYOTISH_ERR_NONE) { return e; }
             var v1: f64[2];
             var v2: f64[2];
@@ -34665,6 +34806,8 @@ fn _jyotish_find_synodic_event(out: *JyotishSynodicEvent, body1, body2, jd: f64,
                 return JYOTISH_ERR_NONE;
             }
         }
+        before.x = prev.x;
+        before.value = prev.value;
         prev.x = curr.x;
         prev.value = curr.value;
     }
@@ -34673,9 +34816,10 @@ fn _jyotish_find_synodic_event(out: *JyotishSynodicEvent, body1, body2, jd: f64,
 }
 
 # Puts at `out` the next conjunction of two bodies after the JD `jd` of TT, when their apparent longitudes are the same,
-# to 1e-8 day. The search goes a whole synodic period on, 20 years for Jupiter and Saturn and 170 for Uranus and
-# Neptune, so slow pairs take long. JYOTISH_ERR_INVALID_PARAMETER for a number that is no body, for one body twice, for
-# none in that time, and from Jupiter on for a JD that is not finite.
+# to 1e-8 day. Asked again from there it gives the one after that, however soon, as where a planet turns back past
+# another. The search goes a whole synodic period on, 20 years for Jupiter and Saturn and 170 for Uranus and Neptune, so
+# slow pairs take long. JYOTISH_ERR_INVALID_PARAMETER for a number that is no body, for one body twice, for none in that
+# time, and for a JD that is not finite or is too large to search from.
 fn jyotish_event_next_conjunction(out: *JyotishSynodicEvent, body1, body2, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::event::next_conjunction");
@@ -34817,9 +34961,10 @@ fn _jyotish_phase_diff(target: *f64, call: *JyotishRootCall): i64 {
 
 # ── the searches ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# Puts at `out` the first `phase` after the JD `jd` of TT, to 1e-8 day. JYOTISH_ERR_INVALID_PARAMETER, with the reason
-# in `err`, which may be 0, and `out` as it was, for a number that is no phase, and when none is found in the 52 days
-# that are looked through, which only a JD that is not finite, or past what the theories can carry, brings about.
+# Puts at `out` the first `phase` after the JD `jd` of TT, to 1e-8 day. Asked again from there it gives the next
+# month's. JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was, for a number
+# that is no phase, for a JD that is not finite or is too large to search from, and when none is found in the 52 days
+# that are looked through, which only a JD past what the theories can carry brings about.
 fn jyotish_next_phase(out: *JyotishPhaseInfo, phase, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::phase::next_phase");
@@ -34831,15 +34976,19 @@ fn jyotish_next_phase(out: *JyotishPhaseInfo, phase, jd: f64, err: *JyotishError
     var target: f64[1];
     target[0] = jyotish_lunar_phase_target_elongation(phase);
     var step: f64 = _JYOTISH_PHASE_QUARTER_SYNODIC / 2.0;           # the Moon gains some 45° in it
+    var begin: f64[1];
+    var refused = _jyotish_search_start(&begin, jd, 0.00000001, err);
+    if (refused != JYOTISH_ERR_NONE) { return refused; }
     var prev: JyotishRootCall;
-    prev.x = jd;
+    prev.x = begin[0];
     _jyotish_phase_diff(&target, &prev);
     for (var k = 0; k < 14; k += 1) {
         var curr: JyotishRootCall;
         curr.x = prev.x + step;
         _jyotish_phase_diff(&target, &curr);
         # Opposite signs and both small: the target is passed, and not the point 180° from it.
-        if (prev.value * curr.value < 0.0 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
+        var passed = (prev.value < 0.0) != (curr.value < 0.0);
+        if (passed == 1 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
             var at: f64[1];
             var e = _jyotish_find_root(&_jyotish_phase_diff, &target, prev.x, curr.x, prev.value, curr.value,
               0.00000001, &at);
@@ -35062,8 +35211,8 @@ struct JyotishIngress { planet; sign; jd: f64; }
 # A body, the longitude in degrees it is to pass, and where a refusal's reason goes.
 struct JyotishCrossing { planet; target: f64; err; }
 
-# The (step, window) in days of a search for an ingress: a step short enough not to miss a planet that dips back over a
-# sign's beginning, and a window longer than it stays in any sign, 31 years for Pluto.
+# The (step, window) in days of a search for an ingress: the window is longer than the planet stays in any sign, 31
+# years for Pluto.
 #must_use
 fn _jyotish_ingress_span(planet): (f64, f64) {
     match planet {
@@ -35100,41 +35249,84 @@ fn _jyotish_crossing_diff(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the next entry of `planet` into another sign after the JD `jd`, forward or back, to 1e-8 day. Besides
-# what every function here refuses, JYOTISH_ERR_INVALID_PARAMETER when there is none in the window: for a JD that is not
-# finite, or one so large that a step more leaves it as it is, where 1.1.0 goes round for ever (ADR 002 row 20).
+# 1 when a body `side` degrees past the middle of a sign is in it: from its beginning on, and up to the next.
+#must_use
+fn _jyotish_in_sign(side: f64): i64 {
+    return side >= -15.0 && side < 15.0;                    # lit: half a sign
+}
+
+# How far a body `side` degrees past the middle of a sign is from the nearer edge of it, and under 0 outside.
+#must_use
+fn _jyotish_to_edge(side: f64): f64 {
+    return 15.0 - f64_abs(side);                            # lit: half a sign
+}
+
+# Puts at `out` the next entry of `planet` into another sign after the JD `jd`, forward or back, to 1e-8 day. Asked
+# again from there it gives the one after that. A planet that turns back over a sign's edge is seen however short its
+# stay (ADR 002 A21). Besides what every function here refuses, a JD too large to search from is
+# JYOTISH_ERR_INVALID_PARAMETER, where 1.1.0 goes round for ever (row 20).
 fn jyotish_next_ingress(out: *JyotishIngress, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::transit::next_ingress");
     defer { sakshi_span_exit_at(SK_DEBUG); }
     #endif
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, 0.00000001, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var start = 0;
-    var e = _jyotish_apparent_sign(&start, planet, jd, err);
+    e = _jyotish_apparent_sign(&start, planet, begin[0], err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     var step, window = _jyotish_ingress_span(planet);
+    # How far it is past the middle of the sign it is in, at three dates a step apart.
+    var at: JyotishCrossing;
+    at.planet = planet;
+    at.target = jyotish_sign_cusp_longitude(start) + 15.0;  # lit: half a sign
+    at.err = err;
+    var before: JyotishRootCall;
     var a: JyotishRootCall;
     var b: JyotishRootCall;
-    a.x = jd;
-    b.x = jd;
-    var entered = start;
-    while (entered == start && b.x - jd < window) {
-        a.x = b.x;
+    before.x = begin[0] - step;
+    a.x = begin[0];
+    e = _jyotish_crossing_diff(&at, &before);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_crossing_diff(&at, &a); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var left = 0;
+    while (left == 0 && a.x - begin[0] < window) {
         b.x = a.x + step;
-        if (b.x == a.x) { break; }
-        e = _jyotish_apparent_sign(&entered, planet, b.x, err);
+        e = _jyotish_crossing_diff(&at, &b);
         if (e != JYOTISH_ERR_NONE) { return e; }
+        left = _jyotish_in_sign(b.value) == 0;
+        if (_jyotish_comes_back(_jyotish_to_edge(before.value), _jyotish_to_edge(a.value),
+            _jyotish_to_edge(b.value)) == 1) {
+            var turn: JyotishTurn;
+            e = _jyotish_turning_point(&turn, &_jyotish_crossing_diff, &at, before.x, b.x);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            if (turn.found == 1 && turn.x > begin[0] && _jyotish_in_sign(turn.value) == 0) {
+                left = 1;
+                a.x = _jyotish_max(before.x, begin[0]);
+                b.x = turn.x;
+                b.value = turn.value;
+            }
+        }
+        if (left == 0) {
+            before.x = a.x;
+            before.value = a.value;
+            a.x = b.x;
+            a.value = b.value;
+        }
     }
-    if (entered == start) {
+    if (left == 0) {
         return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "no {s} ingress within {} days",
           _jyotish_planet_name(planet), window);
     }
     # Forward it passes the beginning of the sign it enters, and back that of the one it leaves.
+    var entered = (start + 11) % 12;
     var cusp = start;
-    if (entered == (start + 1) % 12) { cusp = entered; }
-    var at: JyotishCrossing;
-    at.planet = planet;
+    if (b.value > 0.0) {                                    # lit: past the middle, not before it
+        entered = (start + 1) % 12;
+        cusp = entered;
+    }
     at.target = jyotish_sign_cusp_longitude(cusp);
-    at.err = err;
     e = _jyotish_crossing_diff(&at, &a);
     if (e == JYOTISH_ERR_NONE) { e = _jyotish_crossing_diff(&at, &b); }
     var root: f64[1];
@@ -35160,9 +35352,9 @@ fn _jyotish_station_rate(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
 }
 
 # Puts at `out` the JD at which `planet` next turns retrograde after the JD `jd`, the zero of its rate, to 1e-6 day. If
-# it is retrograde at `jd`, that is after it has turned direct. JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon,
-# which never do, and when 2.7 years bring none, which only a JD that is not finite, or past what the theories can
-# carry, does.
+# it is retrograde at `jd`, that is after it has turned direct, so asked again from there it gives the next.
+# JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon, which never do, for a JD that is not finite or is too large to
+# search from, and when 2.7 years bring none, which only one past what the theories can carry does.
 fn jyotish_next_retrograde_station(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::transit::next_retrograde_station");
@@ -35177,8 +35369,11 @@ fn jyotish_next_retrograde_station(out: *f64, planet, jd: f64, err: *JyotishErro
     at.err = err;
     var step: f64 = 5.0;
     var a: JyotishRootCall;
-    a.x = jd;
-    var e = _jyotish_station_rate(&at, &a);
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, 0.000001, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    a.x = begin[0];
+    e = _jyotish_station_rate(&at, &a);
     if (e != JYOTISH_ERR_NONE) { return e; }
     if (a.value < 0.0) {
         for (var k = 0; k < 200 && (a.value > 0.0) == 0; k += 1) {
@@ -35397,8 +35592,9 @@ fn _jyotish_phenomenon_at(out: *JyotishPhenomenonEvent, planet, phenomenon, jd: 
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the next greatest elongation of Mercury or Venus after the JD `jd`, east or west, to 1e-6 day.
-# JYOTISH_ERR_INVALID_PARAMETER for any other body, and when 500 days bring none, as for a JD that is not finite.
+# Puts at `out` the next greatest elongation of Mercury or Venus after the JD `jd`, east or west, to 1e-6 day. Asked
+# again from there it gives the one after that, as every search here does (ADR 002 A19). JYOTISH_ERR_INVALID_PARAMETER
+# for any other body, for a JD that is not finite or is too large to search from, and when 500 days bring none.
 fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_greatest_elongation");
@@ -35414,18 +35610,21 @@ fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, plan
     at.planet = planet;
     at.target = 0.0;
     at.err = err;
-    # From a day before `jd`, so that a top just after it is seen; one that turns out not to be after it is passed over.
+    # From a day before, so that a top just after the beginning is seen; one that turns out to be before is passed over.
+    var begin: f64[1];
+    e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var before: f64[1];
     var now: f64[1];
     var after: f64[1];
-    e = _jyotish_elongation_size(&before, planet, jd, -1.0, err);
-    if (e == JYOTISH_ERR_NONE) { e = _jyotish_elongation_size(&now, planet, jd, 0.0, err); }
+    e = _jyotish_elongation_size(&before, planet, begin[0], -1.0, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_elongation_size(&now, planet, begin[0], 0.0, err); }
     if (e != JYOTISH_ERR_NONE) { return e; }
-    var day: f64 = jd;
+    var day: f64 = begin[0];
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
         e = _jyotish_elongation_size(&after, planet, day, 1.0, err);
         if (e != JYOTISH_ERR_NONE) { return e; }
-        if (now[0] > before[0] && now[0] > after[0]) {
+        if (now[0] >= before[0] && now[0] > after[0]) {
             var a: JyotishRootCall;
             var b: JyotishRootCall;
             a.x = day - 1.0;
@@ -35436,7 +35635,7 @@ fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, plan
             e = _jyotish_find_root(&_jyotish_elongation_rate, &at, a.x, b.x, a.value, b.value,
               _JYOTISH_PHENOMENA_BISECT_TOL, &top);
             if (e != JYOTISH_ERR_NONE) { return e; }
-            if (top[0] > jd) {
+            if (top[0] > begin[0]) {
                 e = _jyotish_phenomenon_at(out, planet, JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST, top[0], err);
                 if (e == JYOTISH_ERR_NONE && out.elongation > 0.0) {
                     out.phenomenon = JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST;
@@ -35454,8 +35653,8 @@ fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, plan
 }
 
 # Puts at `out` the next station of a planet after the JD `jd`, where its rate is zero (ADR 002 A1), before it turns
-# retrograde or direct, to 1e-6 day. JYOTISH_ERR_INVALID_PARAMETER when seven years bring none. At a JD that is not
-# finite Mercury, Venus and Mars have one at a NaN, as in 1.1.0.
+# retrograde or direct, to 1e-6 day. JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon, for a JD that is not finite
+# or is too large to search from, and when seven years bring none.
 fn jyotish_phenomena_next_station(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_station");
@@ -35468,9 +35667,12 @@ fn jyotish_phenomena_next_station(out: *JyotishPhenomenonEvent, planet, jd: f64,
     at.planet = planet;
     at.target = 0.0;                                        # lit: a rate has no other
     at.err = err;
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var a: JyotishRootCall;
-    a.x = jd;
-    var e = _jyotish_station_rate(&at, &a);
+    a.x = begin[0];
+    e = _jyotish_station_rate(&at, &a);
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
         var b: JyotishRootCall;
@@ -35517,8 +35719,11 @@ fn jyotish_phenomena_next_opposition(out: *JyotishPhenomenonEvent, planet, jd: f
     pair.body2 = JYOTISH_PLANET_SUN;
     pair.target = 180.0;
     pair.err = err;
+    var begin: f64[1];
+    e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var a: JyotishRootCall;
-    a.x = jd;
+    a.x = begin[0];
     e = _jyotish_synodic_diff(&pair, &a);
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
@@ -35558,10 +35763,13 @@ fn jyotish_phenomena_next_conjunction(out: *JyotishPhenomenonEvent, planet, jd: 
     pair.body2 = JYOTISH_PLANET_SUN;
     pair.target = 0.0;                                      # lit: the Sun's longitude itself
     pair.err = err;
-    var day: f64 = jd;
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var day: f64 = begin[0];
     var before: f64[1];
     var after: f64[1];
-    var e = jyotish_phenomena_elongation_from_sun(&before, planet, day, err);
+    e = jyotish_phenomena_elongation_from_sun(&before, planet, day, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
         e = jyotish_phenomena_elongation_from_sun(&after, planet, day + 5.0, err);
@@ -35768,9 +35976,37 @@ fn _jyotish_newton_crossing(d: *JyotishRiseDay, m: f64, rising): (i64, f64) {
     return (0, 0.0);                                        # lit: of no crossing
 }
 
+# How much higher in degrees the body is some 84 s after the fraction `call.x` of the day than as long before it: for
+# _jyotish_find_root.
+fn _jyotish_day_slope(d: *JyotishRiseDay, call: *JyotishRootCall): i64 {
+    var f1, h1, dec1 = _jyotish_altitude_excess(d, call.x + _JYOTISH_RISESET_SLOPE_STEP);
+    var f0, h0, dec0 = _jyotish_altitude_excess(d, call.x - _JYOTISH_RISESET_SLOPE_STEP);
+    call.value = f1 - f0;
+    return JYOTISH_ERR_NONE;
+}
+
+# (1, the fraction of the day at which the body's altitude turns between the fractions `a` and `b`), or (0, 0) when it
+# goes one way at both.
+#must_use
+fn _jyotish_day_turning_point(d: *JyotishRiseDay, a: f64, b: f64): (i64, f64) {
+    var at_a: JyotishRootCall;
+    var at_b: JyotishRootCall;
+    at_a.x = a;
+    at_b.x = b;
+    _jyotish_day_slope(d, &at_a);
+    _jyotish_day_slope(d, &at_b);
+    if ((at_a.value < 0.0) == (at_b.value < 0.0)) { return (0, 0.0); }                      # lit: of no turn
+    var root: f64[1];
+    root[0] = a;
+    _jyotish_find_root(&_jyotish_day_slope, d, a, b, at_a.value, at_b.value, _JYOTISH_RISESET_M_TOL, &root);
+    return (1, root[0]);
+}
+
 # (1, the fraction of the day at which the body rises, or for a `rising` of 0 sets), or (0, 0) when it does not on this
 # day. From the guess, if there is one, by Newton's method; and where that does not come to it, by the polar circles or
-# for the Moon, the day is looked through ten minutes at a time and the crossing halved down.
+# for the Moon, the day is looked through ten minutes at a time and the crossing halved down. Where the altitude turns
+# beside the horizon the turn itself is looked at, so that a stay of a few minutes is found (ADR 002 A23): that takes a
+# step before the day and one after it.
 #must_use
 fn _jyotish_day_crossing(d: *JyotishRiseDay, guessed, guess: f64, rising): (i64, f64) {
     if (guessed == 1) {
@@ -35780,24 +36016,40 @@ fn _jyotish_day_crossing(d: *JyotishRiseDay, guessed, guess: f64, rising): (i64,
     #ifdef JYOTISH_LOGGING
     _jyotish_scan_event(guessed, guess, rising);
     #endif
+    var before_m: f64 = -1.0 / f64_from(_JYOTISH_RISESET_SCAN_STEPS);
     var prev_m: f64 = 0.0;
+    var before_f, before_h, before_dec = _jyotish_altitude_excess(d, before_m);
     var prev_f, prev_h, prev_dec = _jyotish_altitude_excess(d, 0.0);
-    for (var i = 1; i <= _JYOTISH_RISESET_SCAN_STEPS; i += 1) {
+    for (var i = 1; i <= _JYOTISH_RISESET_SCAN_STEPS + 1; i += 1) {
         var at: f64 = f64_from(i) / f64_from(_JYOTISH_RISESET_SCAN_STEPS);
         var f, h, dec = _jyotish_altitude_excess(d, at);
         var crosses = prev_f >= 0.0 && f < 0.0;
         if (rising == 1) { crosses = prev_f < 0.0 && f >= 0.0; }
+        var lo: f64 = prev_m;
+        var hi: f64 = at;
+        if (_jyotish_comes_back(before_f, prev_f, f) == 1) {
+            var turns, top = _jyotish_day_turning_point(d, before_m, at);
+            if (turns == 1) {
+                var top_f, top_h, top_dec = _jyotish_altitude_excess(d, top);
+                crosses = (top_f < 0.0) != (prev_f < 0.0);
+                # Up and down again, or down and up: the one that is asked for is before the turn or after it.
+                if ((prev_f < 0.0) == rising) {
+                    lo = before_m;
+                    hi = top;
+                } else { lo = top; }
+            }
+        }
         if (crosses == 1) {
-            var lo: f64 = prev_m;
-            var hi: f64 = at;
             while (hi - lo > _JYOTISH_RISESET_M_TOL) {
                 var mid: f64 = 0.5 * (lo + hi);
                 var mid_f, mid_h, mid_dec = _jyotish_altitude_excess(d, mid);
                 if ((mid_f < 0.0) == rising) { lo = mid; } else { hi = mid; }
             }
             var root: f64 = 0.5 * (lo + hi);
-            if (root < 1.0) { return (1, root); }
+            if (root >= 0.0 && root < 1.0) { return (1, root); }
         }
+        before_m = prev_m;
+        before_f = prev_f;
         prev_m = at;
         prev_f = f;
     }
@@ -36032,6 +36284,25 @@ fn jyotish_eclipse_from_json(out: *JyotishEclipse, p, n, err: *JyotishError): i6
 
 # ── Meeus, chapter 54 ───────────────────────────────────────────────────────────────────────────────────────────────
 
+# The JD of TT of the mean lunation `k`, Meeus's (49.1).
+#must_use
+fn _jyotish_mean_lunation_jde(k: f64): f64 {
+    var t: f64 = k / 1236.85;
+    var t2: f64 = t * t;
+    var t3: f64 = t * t * t;
+    var t4: f64 = t * t * t * t;
+    return _JYOTISH_ECLIPSE_LUNATION_EPOCH + _JYOTISH_ECLIPSE_SYNODIC_MONTH * k + 0.00015437 * t2 - 0.000000150 * t3
+    + 0.00000000073 * t4;
+}
+
+# Meeus's E at the lunation `k`: the eccentricity of the Earth's orbit beside that of 2000 (47.6).
+#must_use
+fn _jyotish_lunation_eccentricity(k: f64): f64 {
+    var t: f64 = k / 1236.85;
+    var t2: f64 = t * t;
+    return 1.0 - 0.002516 * t - 0.0000074 * t2;
+}
+
 # 1, with three f64s at `out`, for the lunation `k`, a whole number for a New Moon, which a `solar` of 1 says, and a
 # half more for a Full Moon: the JD of TT of the greatest eclipse, γ, and the radius u of the umbra by the Earth's
 # centre, both in radii of the Earth. 0, with nothing written, when the Moon is too far from a node for an eclipse.
@@ -36045,13 +36316,12 @@ fn _jyotish_syzygy(out: *f64, k: f64, solar): i64 {
     var sin_f: f64 = _jyotish_sin(f);
     if (f64_abs(sin_f) > 0.36) { return 0; }
 
-    var mean_jde: f64 = _JYOTISH_ECLIPSE_LUNATION_EPOCH + _JYOTISH_ECLIPSE_SYNODIC_MONTH * k + 0.00015437 * t2
-    - 0.000000150 * t3 + 0.00000000073 * t4;
+    var mean_jde: f64 = _jyotish_mean_lunation_jde(k);
     var m: f64 = jyotish_deg_to_rad(2.5534 + 29.10535670 * k - 0.0000014 * t2 - 0.00000011 * t3);
     var mp: f64 = jyotish_deg_to_rad(201.5643 + 385.81693528 * k + 0.0107582 * t2 + 0.00001238 * t3
       - 0.000000058 * t4);
     var om: f64 = jyotish_deg_to_rad(124.7746 - 1.56375588 * k + 0.0020672 * t2 + 0.00000215 * t3);
-    var e: f64 = 1.0 - 0.002516 * t - 0.0000074 * t2;
+    var e: f64 = _jyotish_lunation_eccentricity(k);
     var sin_om: f64 = _jyotish_sin(om);
     var tilt: f64 = jyotish_deg_to_rad(0.02665);
     var f1: f64 = f - tilt * sin_om;
@@ -36098,11 +36368,20 @@ fn _jyotish_syzygy(out: *f64, k: f64, solar): i64 {
     return 1;
 }
 
-# The number of the first lunation whose New Moon, or for an `offset` of 0.5 whose Full Moon, can be after the JD `jd`.
+# The number of the first lunation whose New Moon, or for an `offset` of 0.5 whose Full Moon, can be after the JD `jd`:
+# by the whole of (49.1), whose months are not even, which makes six lunations 55,000 years ago. A NaN where Meeus's E
+# is not positive, after the year 25,501 and before −55,502: no orbit has such an eccentricity, and γ goes by it (ADR
+# 002 A24).
 #must_use
 fn _jyotish_first_k(jd: f64, offset: f64): f64 {
-    var gone: f64 = (jd - _JYOTISH_ECLIPSE_LUNATION_EPOCH) / _JYOTISH_ECLIPSE_SYNODIC_MONTH - offset;
-    return f64_floor(gone) - 1.0 + offset;
+    var k: f64 = (jd - _JYOTISH_ECLIPSE_LUNATION_EPOCH) / _JYOTISH_ECLIPSE_SYNODIC_MONTH;
+    for (var pass = 0; pass < 2; pass += 1) {
+        var late: f64 = _jyotish_mean_lunation_jde(k) - jd;
+        k = k - late / _JYOTISH_ECLIPSE_SYNODIC_MONTH;
+    }
+    var e: f64 = _jyotish_lunation_eccentricity(k);
+    if (e > 0.0) { return f64_floor(k - offset) - 1.0 + offset; }                    # lit: an orbit has some (A24)
+    return F64_NAN;
 }
 
 # How large the Moon looks beside the Sun where the eclipse is greatest, for a shadow axis `g` radii of the Earth from
@@ -36173,6 +36452,9 @@ fn _jyotish_next_eclipse(out: *JyotishEclipse, jd: f64, solar, err: *JyotishErro
         word = "solar";
     }
     var k: f64 = _jyotish_first_k(jd, offset);
+    if (_jyotish_is_nan(k) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "JD {} is too far off for Meeus's eclipses", jd, 0);
+    }
     for (var n = 0; n < _JYOTISH_ECLIPSE_MAX_SEARCH_LUNATIONS + 2; n += 1) {
         var sz: f64[3];
         if (_jyotish_syzygy(&sz, k, solar) == 1 && sz[0] > jd) {
@@ -36198,8 +36480,9 @@ fn _jyotish_next_eclipse(out: *JyotishEclipse, jd: f64, solar, err: *JyotishErro
 }
 
 # Puts at `out` the next solar eclipse after the JD `jd` of TT, wherever on the Earth it is seen.
-# JYOTISH_ERR_INVALID_PARAMETER for a JD that is not finite, and JYOTISH_ERR_EPHEMERIS when four years bring none, which
-# only a date over a hundred thousand years off does. The reason is in `err`, which may be 0, and `out` is as it was.
+# JYOTISH_ERR_INVALID_PARAMETER for a JD that is not finite, and JYOTISH_ERR_EPHEMERIS for one that Meeus's formulas do
+# not reach, after the year 25,501 and before −55,502 (ADR 002 A24). The reason is in `err`, which may be 0, and
+# `out` is as it was.
 fn jyotish_next_solar_eclipse(out: *JyotishEclipse, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::eclipse::next_solar_eclipse");
@@ -36224,8 +36507,8 @@ fn _jyotish_eclipse_jd(ecl: *JyotishEclipse): f64 { return ecl.jd_max; }
 # Puts in `out`, an array that jyotish_buf_init has made, every eclipse of the Gregorian year `year`, solar and lunar,
 # in order of time: Rust's `eclipses_in_year`. An element is a JyotishEclipse, and a year has four to seven. What `out`
 # held is replaced. A year that jyotish_gregorian_to_jd refuses, or whose next it does, is
-# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and memory that is refused is
-# JYOTISH_ERR_OUT_OF_MEMORY; `out` is then as it was.
+# JYOTISH_ERR_INVALID_PARAMETER, one that Meeus's formulas do not reach is JYOTISH_ERR_EPHEMERIS, with the reason in
+# `err`, which may be 0, and memory that is refused is JYOTISH_ERR_OUT_OF_MEMORY; `out` is then as it was.
 fn jyotish_eclipses_in_year(out: *JyotishBuf, year, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::eclipse::eclipses_in_year");
@@ -36244,10 +36527,11 @@ fn jyotish_eclipses_in_year(out: *JyotishBuf, year, err: *JyotishError): i64 {
         var from: f64 = start[0];
         for (var k = 0; k < 20; k += 1) {
             var ecl: JyotishEclipse;
-            if (solar == 1) { e = jyotish_next_solar_eclipse(&ecl, from, 0); } else {
-                e = jyotish_next_lunar_eclipse(&ecl, from, 0);
+            if (solar == 1) { e = jyotish_next_solar_eclipse(&ecl, from, err); } else {
+                e = jyotish_next_lunar_eclipse(&ecl, from, err);
             }
-            if (e != JYOTISH_ERR_NONE || (ecl.jd_max < end[0]) == 0) { break; }
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            if ((ecl.jd_max < end[0]) == 0) { break; }
             from = ecl.jd_max + 20.0;
             var at = n;                                     # past the last that is no later
             while (at > 0 && _jyotish_total_cmp(_jyotish_eclipse_jd(&all + (at - 1) * size), ecl.jd_max) > 0) {

@@ -321,6 +321,9 @@ const _JYOTISH_RISESET_MOON_FACTOR = 0.7275;
 # How many parts of a day a body's places are taken at the ends of (ADR 002 A2).
 const _JYOTISH_RISESET_NODES = 4;
 
+# A part of a day, 1 / 1024, on either side of the moment a slope is taken at (ADR 002 A23).
+const _JYOTISH_RISESET_SLOPE_STEP = 0.0009765625;
+
 # ── top2013/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's MAX_POWER: TOP2013's README.

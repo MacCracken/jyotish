@@ -103,7 +103,8 @@ def port_constants():
         "parallax.rs": [("POLAR_RATIO", PA.POLAR_RATIO, "The Earth's polar radius over its equatorial one, 1 − f, of WGS-84. 1.1.0 has it to eight places (ADR 002 A8, C3).")],
         "physical.rs": [("ARCSEC_PER_RAD", PH.ARCSEC_PER_RAD, "The arcseconds in a radian. 1.1.0 has 206265 (ADR 002 A8, F4).")],
         "riseset.rs": [("MOON_FACTOR", RI.MOON_FACTOR, "What the Moon's parallax counts for in the altitude she rises at, her radius taken off (Meeus, ch. 15; ADR 002 A2)."),
-                       ("NODES", RI.NODES, "How many parts of a day a body's places are taken at the ends of (ADR 002 A2).")],
+                       ("NODES", RI.NODES, "How many parts of a day a body's places are taken at the ends of (ADR 002 A2)."),
+                       ("SLOPE_STEP", RI.SLOPE_STEP, "A part of a day, 1 / 1024, on either side of the moment a slope is taken at (ADR 002 A23).")],
         "transit.rs": [("RATE_STEP", TR.RATE_STEP, "Days between the longitudes a rate is taken from, a power of two, so that no date is rounded (ADR 002 A1).")],
         "aberration.rs": [(f"PERIHELION_{k}", AB.SUN["perihelion"][k], f"The longitude of the Earth's perihelion in degrees, its coefficient of T^{k} (Meeus, ch. 23). 1.1.0 "
                            "has the first alone (ADR 002 A7).") for k in range(3)],

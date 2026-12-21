@@ -156,8 +156,8 @@ struct JyotishIngress { planet; sign; jd: f64; }
 # A body, the longitude in degrees it is to pass, and where a refusal's reason goes.
 struct JyotishCrossing { planet; target: f64; err; }
 
-# The (step, window) in days of a search for an ingress: a step short enough not to miss a planet that dips back over a
-# sign's beginning, and a window longer than it stays in any sign, 31 years for Pluto.
+# The (step, window) in days of a search for an ingress: the window is longer than the planet stays in any sign, 31
+# years for Pluto.
 #must_use
 fn _jyotish_ingress_span(planet): (f64, f64) {
     match planet {
@@ -194,41 +194,84 @@ fn _jyotish_crossing_diff(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the next entry of `planet` into another sign after the JD `jd`, forward or back, to 1e-8 day. Besides
-# what every function here refuses, JYOTISH_ERR_INVALID_PARAMETER when there is none in the window: for a JD that is not
-# finite, or one so large that a step more leaves it as it is, where 1.1.0 goes round for ever (ADR 002 row 20).
+# 1 when a body `side` degrees past the middle of a sign is in it: from its beginning on, and up to the next.
+#must_use
+fn _jyotish_in_sign(side: f64): i64 {
+    return side >= -15.0 && side < 15.0;                    # lit: half a sign
+}
+
+# How far a body `side` degrees past the middle of a sign is from the nearer edge of it, and under 0 outside.
+#must_use
+fn _jyotish_to_edge(side: f64): f64 {
+    return 15.0 - f64_abs(side);                            # lit: half a sign
+}
+
+# Puts at `out` the next entry of `planet` into another sign after the JD `jd`, forward or back, to 1e-8 day. Asked
+# again from there it gives the one after that. A planet that turns back over a sign's edge is seen however short its
+# stay (ADR 002 A21). Besides what every function here refuses, a JD too large to search from is
+# JYOTISH_ERR_INVALID_PARAMETER, where 1.1.0 goes round for ever (row 20).
 fn jyotish_next_ingress(out: *JyotishIngress, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::transit::next_ingress");
     defer { sakshi_span_exit_at(SK_DEBUG); }
     #endif
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, 0.00000001, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var start = 0;
-    var e = _jyotish_apparent_sign(&start, planet, jd, err);
+    e = _jyotish_apparent_sign(&start, planet, begin[0], err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     var step, window = _jyotish_ingress_span(planet);
+    # How far it is past the middle of the sign it is in, at three dates a step apart.
+    var at: JyotishCrossing;
+    at.planet = planet;
+    at.target = jyotish_sign_cusp_longitude(start) + 15.0;  # lit: half a sign
+    at.err = err;
+    var before: JyotishRootCall;
     var a: JyotishRootCall;
     var b: JyotishRootCall;
-    a.x = jd;
-    b.x = jd;
-    var entered = start;
-    while (entered == start && b.x - jd < window) {
-        a.x = b.x;
+    before.x = begin[0] - step;
+    a.x = begin[0];
+    e = _jyotish_crossing_diff(&at, &before);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_crossing_diff(&at, &a); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var left = 0;
+    while (left == 0 && a.x - begin[0] < window) {
         b.x = a.x + step;
-        if (b.x == a.x) { break; }
-        e = _jyotish_apparent_sign(&entered, planet, b.x, err);
+        e = _jyotish_crossing_diff(&at, &b);
         if (e != JYOTISH_ERR_NONE) { return e; }
+        left = _jyotish_in_sign(b.value) == 0;
+        if (_jyotish_comes_back(_jyotish_to_edge(before.value), _jyotish_to_edge(a.value),
+            _jyotish_to_edge(b.value)) == 1) {
+            var turn: JyotishTurn;
+            e = _jyotish_turning_point(&turn, &_jyotish_crossing_diff, &at, before.x, b.x);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            if (turn.found == 1 && turn.x > begin[0] && _jyotish_in_sign(turn.value) == 0) {
+                left = 1;
+                a.x = _jyotish_max(before.x, begin[0]);
+                b.x = turn.x;
+                b.value = turn.value;
+            }
+        }
+        if (left == 0) {
+            before.x = a.x;
+            before.value = a.value;
+            a.x = b.x;
+            a.value = b.value;
+        }
     }
-    if (entered == start) {
+    if (left == 0) {
         return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "no {s} ingress within {} days",
           _jyotish_planet_name(planet), window);
     }
     # Forward it passes the beginning of the sign it enters, and back that of the one it leaves.
+    var entered = (start + 11) % 12;
     var cusp = start;
-    if (entered == (start + 1) % 12) { cusp = entered; }
-    var at: JyotishCrossing;
-    at.planet = planet;
+    if (b.value > 0.0) {                                    # lit: past the middle, not before it
+        entered = (start + 1) % 12;
+        cusp = entered;
+    }
     at.target = jyotish_sign_cusp_longitude(cusp);
-    at.err = err;
     e = _jyotish_crossing_diff(&at, &a);
     if (e == JYOTISH_ERR_NONE) { e = _jyotish_crossing_diff(&at, &b); }
     var root: f64[1];
@@ -254,9 +297,9 @@ fn _jyotish_station_rate(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
 }
 
 # Puts at `out` the JD at which `planet` next turns retrograde after the JD `jd`, the zero of its rate, to 1e-6 day. If
-# it is retrograde at `jd`, that is after it has turned direct. JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon,
-# which never do, and when 2.7 years bring none, which only a JD that is not finite, or past what the theories can
-# carry, does.
+# it is retrograde at `jd`, that is after it has turned direct, so asked again from there it gives the next.
+# JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon, which never do, for a JD that is not finite or is too large to
+# search from, and when 2.7 years bring none, which only one past what the theories can carry does.
 fn jyotish_next_retrograde_station(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::transit::next_retrograde_station");
@@ -271,8 +314,11 @@ fn jyotish_next_retrograde_station(out: *f64, planet, jd: f64, err: *JyotishErro
     at.err = err;
     var step: f64 = 5.0;
     var a: JyotishRootCall;
-    a.x = jd;
-    var e = _jyotish_station_rate(&at, &a);
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, 0.000001, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    a.x = begin[0];
+    e = _jyotish_station_rate(&at, &a);
     if (e != JYOTISH_ERR_NONE) { return e; }
     if (a.value < 0.0) {
         for (var k = 0; k < 200 && (a.value > 0.0) == 0; k += 1) {

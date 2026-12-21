@@ -1,6 +1,6 @@
 """Records of the oracle's long runs: what each ran on and what it said, so that the gate checks them in seconds.
 
-    python3 -I -B scripts/oracle/records.py --write truth .       # the truth gate in full and the presence check: half an hour on 14 cores
+    python3 -I -B scripts/oracle/records.py --write truth .       # the truth gate in full, the presence check and the first events: 40 minutes on 14 cores
     python3 -I -B scripts/oracle/records.py --write accuracy .    # probe P7, every documented accuracy: two minutes (gcc, the published sources)
     python3 -I -B scripts/oracle/records.py --write primitives .  # probe P2's quick run: ganita against MPFR on three targets, a minute
     python3 -I -B scripts/oracle/records.py --check               # the gate: each record passed, and is of the files as they are
@@ -27,7 +27,8 @@ RUNS = {
     # name: (its inputs beside COMMON, as globs under scripts/oracle; [(command, the verdict its output must have)])
     "truth": (["model/*.py", "truth/*.py", "truth_check.py"],
               [(["scripts/oracle/truth_check.py", "."], r"^truth_check: [1-9][0-9]* cases, [1-9][0-9]* rows, 0 past the bound K = 16\.0$"),
-               (["scripts/oracle/truth/presence.py", "600"], r"^presence: [1-9][0-9]* days, .*; 0 wrong; ")]),
+               (["scripts/oracle/truth/presence.py", "600"], r"^presence: [1-9][0-9]* days, .*; 0 wrong; "),
+               (["scripts/oracle/truth/first.py"], r"^first: [1-9][0-9]* dates, .*; 0 wrong$")]),
     "accuracy": (["erfa_ref.py", "../probes/p7_accuracy.py"],
                  [(["scripts/probes/p7_accuracy.py", "."], r"^p7_accuracy: [0-9]* documented claims fail in 1\.1\.0; 0 others fail$")]),
     "primitives": (["cr_verify.py", "../../cyrius.lock"],

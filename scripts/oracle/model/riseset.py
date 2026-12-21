@@ -6,10 +6,12 @@ from .delta_t import delta_t_jd
 from .num import abs_, acos, asin, clamp, cos, fmod, invalid, shown, sin
 from .nutation import nutation_components
 from .parallax import horizontal_parallax_au
+from .summing import comes_back, find_root
 from .transit import half_turn
 
 REFRACTION, SUN_LIMB, MOON_FACTOR = -34.0 / 60.0, -50.0 / 60.0, 0.7275
 NEWTON_ITERS, M_TOL, SCAN_STEPS, NODES = 20, 1e-8, 144, 4
+SLOPE_STEP = 0.0009765625                                                  # a day / 1024
 
 
 def standard_altitude(planet, distance_au):
@@ -79,6 +81,15 @@ class Day:
                     break
         return None
 
+    def slope(self, m):
+        """How much higher the body is some 84 s after `m` than as long before it."""
+        return self.excess(m + SLOPE_STEP)[0] - self.excess(m - SLOPE_STEP)[0]
+
+    def turning_point(self, a, b):
+        """Where the altitude turns between a and b, or None where it goes one way at both."""
+        at_a, at_b = self.slope(a), self.slope(b)
+        return None if (at_a < 0.0) == (at_b < 0.0) else find_root(self.slope, a, b, at_a, at_b, M_TOL)
+
     def crossing(self, guess, rising):
         if guess is not None:
             m = guess
@@ -94,12 +105,20 @@ class Day:
                     if 0.0 <= m < 1.0 and abs_(f) < 1e-6 and (h < 0.0 if rising else h > 0.0):
                         return m
                     break
-        prev_m, prev_f = 0.0, self.excess(0.0)[0]
-        for i in range(1, SCAN_STEPS + 1):
+        before_m, prev_m = -1.0 / float(SCAN_STEPS), 0.0
+        before_f, prev_f = self.excess(before_m)[0], self.excess(prev_m)[0]
+        for i in range(1, SCAN_STEPS + 2):
             m = float(i) / float(SCAN_STEPS)
             f = self.excess(m)[0]
-            if (prev_f < 0.0 and f >= 0.0) if rising else (prev_f >= 0.0 and f < 0.0):
-                lo, hi = prev_m, m
+            ends = None
+            if comes_back(before_f, prev_f, f):                           # up over the horizon and down again within a step or two, or the other way (A23)
+                top = self.turning_point(before_m, m)
+                if top is not None and (self.excess(top)[0] < 0.0) != (prev_f < 0.0):
+                    ends = (before_m, top) if (prev_f < 0.0) == rising else (top, m)
+            elif (prev_f < 0.0 and f >= 0.0) if rising else (prev_f >= 0.0 and f < 0.0):
+                ends = prev_m, m
+            if ends:
+                lo, hi = ends
                 while hi - lo > M_TOL:
                     mid = 0.5 * (lo + hi)
                     if (self.excess(mid)[0] < 0.0) == rising:
@@ -107,9 +126,9 @@ class Day:
                     else:
                         hi = mid
                 root = 0.5 * (lo + hi)
-                if root < 1.0:
+                if 0.0 <= root < 1.0:
                     return root
-            prev_m, prev_f = m, f
+            before_m, before_f, prev_m, prev_f = prev_m, prev_f, m, f
         return None
 
 

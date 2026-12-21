@@ -51,15 +51,28 @@ struct JyotishHouseCusps { system; cusps: f64[12]; ascendant: f64; midheaven: f6
 
 # ── the angles ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The Ascendant in degrees: the point of the ecliptic that rises in the east at the local sidereal time `lst_deg`, from
-# the geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
+# The Ascendant in degrees as jyotish_ascendant gives it, for one that has the Midheaven `mc` already.
 #must_use
-fn jyotish_ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64): f64 {
+fn _jyotish_ascendant_by(lst_deg: f64, lat_deg: f64, obliquity_deg: f64, mc: f64): f64 {
     var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
     var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat_deg));
     var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
     var down: f64 = sin_lst * cos_eps + tan_lat * sin_eps;
-    return jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(cos_lst, -down)));
+    var asc: f64 = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(cos_lst, -down)));
+    # The formula's own is right up to the polar circles.
+    var on: f64 = _jyotish_arc_between(mc, asc);
+    if (on > 180.0) { return jyotish_normalize_degrees(asc + 180.0); }
+    return asc;
+}
+
+# The Ascendant in degrees: the point of the ecliptic that rises in the east at the local sidereal time `lst_deg`, from
+# the geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees. It is within the
+# half circle on from the Midheaven everywhere: past the polar circles the formula gives the point that sets for a part
+# of the day, and 1.1.0 stops there (ADR 002 A22).
+#must_use
+fn jyotish_ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64): f64 {
+    var mc: f64 = jyotish_midheaven(lst_deg, obliquity_deg);
+    return _jyotish_ascendant_by(lst_deg, lat_deg, obliquity_deg, mc);
 }
 
 # The Midheaven in degrees: the point of the ecliptic on the meridian above the pole, at the local sidereal time
@@ -189,8 +202,8 @@ fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg
     _jyotish_span(SK_DEBUG, "jyotish::house::compute_houses");
     defer { sakshi_span_exit_at(SK_DEBUG); }
     #endif
-    var asc: f64 = jyotish_ascendant(lst_deg, lat_deg, obliquity_deg);
     var mc: f64 = jyotish_midheaven(lst_deg, obliquity_deg);
+    var asc: f64 = _jyotish_ascendant_by(lst_deg, lat_deg, obliquity_deg, mc);
     var cusps: f64[12];
     var e = JYOTISH_ERR_NONE;
     match system {

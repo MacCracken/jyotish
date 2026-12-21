@@ -41,6 +41,7 @@ DROPPED = {
     ("apparent.rs", "moon_light_time_corrected"): (["384400.0", "299792.458", "86400.0"], "the generated constant MEAN_TAU is their quotient"),
     ("calendar.rs", "gmst_degrees"): (["280.46061837", "360.98564736629", "1.0", "38710000.0", "0.000387933"], "A8"),
     ("coords.rs", "ecliptic_to_equatorial"): (["1.0", "1.0"], "A16"),
+    ("event.rs", "synodic_search_span"): (["1.15"], "A20"),
     ("house.rs", "placidus_cusp"): (["1e-12"], "A14"),
     ("nutation.rs", "precess_ecliptic_from_j2000"): (["1.0", "1.0"], "A16"),
     ("nutation.rs", "precession_equatorial_meeus"): (["0.6406161", "0.0000839", "0.0000050", "0.6406161", "0.0003041", "0.0000051", "0.5567530", "0.0001185",

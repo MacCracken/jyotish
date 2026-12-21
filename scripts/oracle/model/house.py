@@ -6,8 +6,10 @@ SYSTEMS = ("Placidus", "Equal", "WholeSign", "Porphyry")
 
 
 def ascendant(lst_deg, lat_deg, obliquity_deg):
+    """The point that rises is within the half circle on from the Midheaven. Past the polar circles the formula can give the one that sets (A22)."""
     lst, lat, eps = deg_to_rad(lst_deg), deg_to_rad(lat_deg), deg_to_rad(obliquity_deg)
-    return normalize_degrees(rad_to_deg(atan2(cos(lst), -(sin(lst) * cos(eps) + tan(lat) * sin(eps)))))
+    asc = normalize_degrees(rad_to_deg(atan2(cos(lst), -(sin(lst) * cos(eps) + tan(lat) * sin(eps)))))
+    return normalize_degrees(asc + 180.0) if arc_between(midheaven(lst_deg, obliquity_deg), asc) > 180.0 else asc
 
 
 def midheaven(lst_deg, obliquity_deg):

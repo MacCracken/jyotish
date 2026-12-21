@@ -34,6 +34,7 @@ include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
 include "src/apparent.cyr"
 include "src/parallax.cyr"
+include "src/search.cyr"
 include "src/riseset.cyr"
 
 # 1 when |got − want| < tol.

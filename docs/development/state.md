@@ -46,10 +46,22 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M8 part 1: the integration tests, the documentation examples, the completeness checks | done 2026-12-21 (d4845fb) |
 | M8 part 2: the documents, the release workflow and its rehearsal | done 2026-12-21 (c122192). **M8 is complete**, and with it the port |
 | `VERSION` 2.0.0, by the maintainer's word | done 2026-12-21 (c0000f1), tagged and released |
-| 2.0.1 part 1: the audit of 2.0.0, and the repairs of memory and of what is not finite | done 2026-12-21, not yet committed |
-| 2.0.1 part 2: the repairs of the searches and the houses | — |
+| 2.0.1 part 1: the audit of 2.0.0, and the repairs of memory and of what is not finite | done 2026-12-21 (786340d) |
+| 2.0.1 part 2: the repairs of the searches and the houses | done 2026-12-21, not yet committed |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### 2.0.1 part 2, 2026-12-21
+
+- **Findings 9 to 16 are repaired**, and with them all sixteen of the [audit](../audit/2026-12-21-audit.md)'s: rows A19 to A24, and row 20 for every search. They wait for the
+  maintainer.
+- **`src/search.cyr`** has what the searches share: where one begins, and how a curve that turns back beside its target is seen and followed.
+- **The windows are measured**: every pair of the nine bodies over 12,000 years, every five days. The longest wait is 1.23 of the period seen from the Earth, for Venus and Mars;
+  the window is 1.3.
+- **The truth gate asks two things more**: that a search's event is the first (`truth/first.py`), and whether a body that only just clears the horizon is up
+  (`truth/presence.py`). Both fail on 2.0.0's model.
+- **Eclipses have limits now**, the years −55,502 and 25,501, where Meeus's eccentricity of the Earth's orbit passes zero.
+- `tests/searches.tcyr`, on the bundle: 15 of its 17 assertions fail on 2.0.0.
 
 ### 2.0.1 part 1, 2026-12-21
 
@@ -61,7 +73,7 @@ The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to 
 - **A success holds finite numbers** (ADR 002 row 22), by one check in `error.cyr` that every result for a date goes through. `tests/finite.tcyr` asks 20 functions for every
   body at sixteen dates, 3,840 calls; on 2.0.0, 1,252 of them are not sound.
 - **Two accuracy rows**: A17, the Moon from a place on the Earth, up to 0.12″, where the truth gate's own formula had the slip too; and A18, the last digits of a small
-  separation. Rows 22, 23, A17 and A18 wait for the maintainer.
+  separation. The maintainer accepted rows 22, 23, A17 and A18 the same day.
 - **falak and tara had the overflow's line too**, and are repaired in falak 2.1.1 and tara 2.1.2, both of 2026-12-21.
 
 ### M8 part 2, 2026-12-21
@@ -462,14 +474,14 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 48 files in `[lib]`: 8,166 lines by hand, and 28,959 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 49 files in `[lib]`: 8,444 lines by hand, and 28,962 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-37 suites, 1,151 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 390 are ported,
+40 suites, 1,191 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 390 are ported,
 13 are held with the falak bridge and one is not carried (ADR 002 row 14); of its 114 documentation examples, 109 are ported and 5 held. All 49 of its benches have
-their twins. The golden replay is 49,633 rows, bit for bit, and the sky gate 11,318 places.
+their twins. The golden replay is 50,461 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -483,7 +495,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**2.0.1 part 2**: findings 9 to 16 of the audit, the searches and the houses. Then `VERSION` 2.0.1 on the maintainer's word.
+**2.0.1**: `VERSION` on the maintainer's word.
 
 **2.1.0**: bridges, those alone whose library is in Cyrius already; one that waits for a port waits. The zugot recipe and the agnosticos page follow 2.1.0.
 Each part ends with the full gate run, a summary and a request to commit.
@@ -491,8 +503,8 @@ Each part ends with the full gate run, a summary and a request to commit.
 **Worth knowing**
 
 - `bash scripts/gates.sh` takes minutes. Run it alone: it times the benches, and it uses wine and qemu.
-- After a change to a model, a truth or the published record, the gate fails until the long runs are done again: `truth_mutants.py .` (27 minutes on 14
-  workers) and `records.py --write truth .` (30 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
+- After a change to a model, a truth or the published record, the gate fails until the long runs are done again: `truth_mutants.py .` (30 minutes on 14
+  workers) and `records.py --write truth .` (40 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
   when they end: an empty log is not a hang.
 - **A `test-win` that fails for a suite with "exit 0, but no assert summary" is Wine losing output**, not the port: `logging.tcyr` did it once at M8 part 1, on a busy
   host, and then passed nine times. Run it again.

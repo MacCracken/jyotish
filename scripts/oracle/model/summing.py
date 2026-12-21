@@ -1,5 +1,7 @@
 """num.rs: Kahan's compensated sum, and the bracketed root finder every search uses."""
-from .num import NAN, max_, min_
+import math
+
+from .num import NAN, abs_, invalid, max_, min_, shown
 
 
 class Kahan:
@@ -16,6 +18,23 @@ class Kahan:
 
     def sum(self):
         return self.total
+
+
+def search_start(jd, tol):
+    """Where a search from `jd` begins, for an event found to `tol` days: far enough on that one it gave before is behind it (ADR 002 A19)."""
+    if not math.isfinite(jd):
+        raise invalid(f"Julian date must be finite, got {shown(jd)}")
+    margin = 2.0 * tol + abs_(jd) * 2.0 ** -50
+    if margin > 0.0078125:
+        raise invalid(f"JD {shown(jd)} is too far off to search from")
+    return jd + margin
+
+
+def comes_back(before, at, after):
+    """Whether a curve with these three values, a step apart, may have passed zero and come back between them: they are of one sign, the middle one is the
+    least, and it is no more than their second difference. A parabola goes an eighth of that further."""
+    return ((before < 0.0) == (at < 0.0) == (after < 0.0) and abs_(at) <= abs_(before) and abs_(at) <= abs_(after)
+            and abs_(at) <= abs_(before - 2.0 * at + after))
 
 
 def find_root(f, a, b, fa, fb, tol):

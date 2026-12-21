@@ -192,8 +192,9 @@ fn _jyotish_phenomenon_at(out: *JyotishPhenomenonEvent, planet, phenomenon, jd: 
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the next greatest elongation of Mercury or Venus after the JD `jd`, east or west, to 1e-6 day.
-# JYOTISH_ERR_INVALID_PARAMETER for any other body, and when 500 days bring none, as for a JD that is not finite.
+# Puts at `out` the next greatest elongation of Mercury or Venus after the JD `jd`, east or west, to 1e-6 day. Asked
+# again from there it gives the one after that, as every search here does (ADR 002 A19). JYOTISH_ERR_INVALID_PARAMETER
+# for any other body, for a JD that is not finite or is too large to search from, and when 500 days bring none.
 fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_greatest_elongation");
@@ -209,18 +210,21 @@ fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, plan
     at.planet = planet;
     at.target = 0.0;
     at.err = err;
-    # From a day before `jd`, so that a top just after it is seen; one that turns out not to be after it is passed over.
+    # From a day before, so that a top just after the beginning is seen; one that turns out to be before is passed over.
+    var begin: f64[1];
+    e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var before: f64[1];
     var now: f64[1];
     var after: f64[1];
-    e = _jyotish_elongation_size(&before, planet, jd, -1.0, err);
-    if (e == JYOTISH_ERR_NONE) { e = _jyotish_elongation_size(&now, planet, jd, 0.0, err); }
+    e = _jyotish_elongation_size(&before, planet, begin[0], -1.0, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_elongation_size(&now, planet, begin[0], 0.0, err); }
     if (e != JYOTISH_ERR_NONE) { return e; }
-    var day: f64 = jd;
+    var day: f64 = begin[0];
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
         e = _jyotish_elongation_size(&after, planet, day, 1.0, err);
         if (e != JYOTISH_ERR_NONE) { return e; }
-        if (now[0] > before[0] && now[0] > after[0]) {
+        if (now[0] >= before[0] && now[0] > after[0]) {
             var a: JyotishRootCall;
             var b: JyotishRootCall;
             a.x = day - 1.0;
@@ -231,7 +235,7 @@ fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, plan
             e = _jyotish_find_root(&_jyotish_elongation_rate, &at, a.x, b.x, a.value, b.value,
               _JYOTISH_PHENOMENA_BISECT_TOL, &top);
             if (e != JYOTISH_ERR_NONE) { return e; }
-            if (top[0] > jd) {
+            if (top[0] > begin[0]) {
                 e = _jyotish_phenomenon_at(out, planet, JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST, top[0], err);
                 if (e == JYOTISH_ERR_NONE && out.elongation > 0.0) {
                     out.phenomenon = JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST;
@@ -249,8 +253,8 @@ fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, plan
 }
 
 # Puts at `out` the next station of a planet after the JD `jd`, where its rate is zero (ADR 002 A1), before it turns
-# retrograde or direct, to 1e-6 day. JYOTISH_ERR_INVALID_PARAMETER when seven years bring none. At a JD that is not
-# finite Mercury, Venus and Mars have one at a NaN, as in 1.1.0.
+# retrograde or direct, to 1e-6 day. JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon, for a JD that is not finite
+# or is too large to search from, and when seven years bring none.
 fn jyotish_phenomena_next_station(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
     _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_station");
@@ -263,9 +267,12 @@ fn jyotish_phenomena_next_station(out: *JyotishPhenomenonEvent, planet, jd: f64,
     at.planet = planet;
     at.target = 0.0;                                        # lit: a rate has no other
     at.err = err;
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var a: JyotishRootCall;
-    a.x = jd;
-    var e = _jyotish_station_rate(&at, &a);
+    a.x = begin[0];
+    e = _jyotish_station_rate(&at, &a);
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
         var b: JyotishRootCall;
@@ -312,8 +319,11 @@ fn jyotish_phenomena_next_opposition(out: *JyotishPhenomenonEvent, planet, jd: f
     pair.body2 = JYOTISH_PLANET_SUN;
     pair.target = 180.0;
     pair.err = err;
+    var begin: f64[1];
+    e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
     var a: JyotishRootCall;
-    a.x = jd;
+    a.x = begin[0];
     e = _jyotish_synodic_diff(&pair, &a);
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
@@ -353,10 +363,13 @@ fn jyotish_phenomena_next_conjunction(out: *JyotishPhenomenonEvent, planet, jd: 
     pair.body2 = JYOTISH_PLANET_SUN;
     pair.target = 0.0;                                      # lit: the Sun's longitude itself
     pair.err = err;
-    var day: f64 = jd;
+    var begin: f64[1];
+    var e = _jyotish_search_start(&begin, jd, _JYOTISH_PHENOMENA_BISECT_TOL, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var day: f64 = begin[0];
     var before: f64[1];
     var after: f64[1];
-    var e = jyotish_phenomena_elongation_from_sun(&before, planet, day, err);
+    e = jyotish_phenomena_elongation_from_sun(&before, planet, day, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
         e = jyotish_phenomena_elongation_from_sun(&after, planet, day + 5.0, err);

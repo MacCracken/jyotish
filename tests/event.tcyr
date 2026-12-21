@@ -35,6 +35,7 @@ include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
 include "src/apparent.cyr"
 include "src/aspect.cyr"
+include "src/search.cyr"
 include "src/event.cyr"
 
 var J2000: f64 = 2451545.0;
@@ -136,9 +137,9 @@ fn refusals() {
     bad += jyotish_event_seasons_of_year(&at, F64_NAN, &err) == JYOTISH_ERR_INVALID_PARAMETER;
     assert_eq(bad, 4, "numbers that are no body and no season, and a year of a NaN");
     var far: f64 = 1000000000000000000000000.0;
-    far = far * far * far * far;                            # 1e96: its powers overflow
+    far = far * far * far * far;                            # 1e96
     e = jyotish_event_next_season(&at, JYOTISH_SEASON_VERNAL_EQUINOX, far, &err);
-    assert(e == JYOTISH_ERR_EPHEMERIS && err.code == e, "a date the Sun's theory cannot carry");
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.code == e, "a date too far to search from");
     assert(s.body1 == 77 && at[0] == 7.0, "and nothing is written");
     jyotish_error_drop(&err);
 }

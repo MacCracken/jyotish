@@ -147,6 +147,11 @@ def correct_lunar_position(jd_tt, observer):
     return topocentric_moon(lon, lat, dist, local_sidereal_time_tt(jd_tt, observer[1]), true_obliquity(jd_tt), observer)
 
 
+def ascendant(lst_deg, lat_deg, obliquity_deg):
+    lst, lat, eps = deg_to_rad(lst_deg), deg_to_rad(lat_deg), deg_to_rad(obliquity_deg)
+    return normalize_degrees(rad_to_deg(atan2(cos(lst), -(sin(lst) * cos(eps) + tan(lat) * sin(eps)))))
+
+
 def angular_separation(lon1, lon2):
     diff = normalize_degrees(lon1 - lon2)
     return 360.0 - diff if diff > 180.0 else diff

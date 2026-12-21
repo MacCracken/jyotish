@@ -1,0 +1,83 @@
+# search.cyr — what every search for an event shares beside num.cyr's root finder: where it begins, and how it sees an
+# event that is passed and come back to within a step.
+# own: 1.1.0's searches begin at the date itself, and miss such events (ADR 002 A19 and A21).
+
+# Puts at `out` where a search from the JD `jd` begins, for an event found to within `tol` days: a hair on, by twice
+# that and four times what an f64 of its size resolves, so that an event the search gave before is behind it (ADR 002
+# A19). JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, for a JD that is not finite, and for one so far off
+# that the hair is over a 128th of a day, by the year 24 billion.
+fn _jyotish_search_start(out: *f64, jd: f64, tol: f64, err: *JyotishError): i64 {
+    if (_jyotish_is_finite(jd) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "Julian date must be finite, got {}", jd, 0);
+    }
+    var margin: f64 = 2.0 * tol + f64_abs(jd) * (4.0 * F64_EPSILON);
+    if (margin > 0.0078125) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "JD {} is too far off to search from", jd, 0);
+    }
+    out[0] = jd + margin;
+    return JYOTISH_ERR_NONE;
+}
+
+# 1 when a curve that has these three values, a step apart, may have passed zero and come back in between: they are of
+# one sign, the middle one is the least, and it is no more than their second difference. A parabola goes on by an eighth
+# of that.
+#must_use
+fn _jyotish_comes_back(before: f64, at: f64, after: f64): i64 {
+    if ((before < 0.0) != (at < 0.0) || (at < 0.0) != (after < 0.0)) { return 0; }
+    var least: f64 = f64_abs(at);
+    var bend: f64 = before - 2.0 * at + after;
+    return least <= f64_abs(before) && least <= f64_abs(after) && least <= f64_abs(bend);
+}
+
+# An angle in degrees that a search goes by: a function as _jyotish_find_root takes it, and its context.
+struct JyotishCurve { cb; ctx; }
+
+# The rate of the curve's angle in degrees a day, as _jyotish_longitude_rate takes it: for _jyotish_find_root.
+fn _jyotish_curve_rate(curve: *JyotishCurve, call: *JyotishRootCall): i64 {
+    var h: f64 = _JYOTISH_TRANSIT_RATE_STEP;
+    var gain: f64[2];                                       # over h either side, and over 2 h
+    for (var k = 0; k < 2; k += 1) {
+        var reach: f64 = f64_from(k + 1) * h;
+        var after: JyotishRootCall;
+        var before: JyotishRootCall;
+        after.x = call.x + reach;
+        before.x = call.x - reach;
+        var e = callptr(curve.cb, curve.ctx, &after);
+        if (e == JYOTISH_ERR_NONE) { e = callptr(curve.cb, curve.ctx, &before); }
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        gain[k] = _jyotish_half_turn(after.value - before.value);
+    }
+    call.value = (8.0 * gain[0] - gain[1]) / (12.0 * h);    # lit: as in _jyotish_longitude_rate
+    return JYOTISH_ERR_NONE;
+}
+
+# Where a curve turns back: `found` is 1, with the date and the value there, or 0.
+struct JyotishTurn { found; x: f64; value: f64; }
+
+# Puts at `out` where the angle that `cb` gives of `ctx` turns back between `a` and `b`, the zero of its rate. There is
+# none to find when the rate has one sign at both.
+fn _jyotish_turning_point(out: *JyotishTurn, cb: *fn, ctx, a: f64, b: f64): i64 {
+    var curve: JyotishCurve;
+    curve.cb = cb;
+    curve.ctx = ctx;
+    var at_a: JyotishRootCall;
+    var at_b: JyotishRootCall;
+    at_a.x = a;
+    at_b.x = b;
+    out.found = 0;
+    var e = _jyotish_curve_rate(&curve, &at_a);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_curve_rate(&curve, &at_b); }
+    if (e != JYOTISH_ERR_NONE || (at_a.value < 0.0) == (at_b.value < 0.0)) { return e; }
+    var root: f64[1];
+    e = _jyotish_find_root(&_jyotish_curve_rate, &curve, a, b, at_a.value, at_b.value,
+      _JYOTISH_PHENOMENA_BISECT_TOL, &root);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var there: JyotishRootCall;
+    there.x = root[0];
+    e = callptr(cb, ctx, &there);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.found = 1;
+    out.x = there.x;
+    out.value = there.value;
+    return JYOTISH_ERR_NONE;
+}

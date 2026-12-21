@@ -1,7 +1,7 @@
 """transit.rs: motion in longitude, sign ingresses, retrograde stations at the zero of the rate (A1)."""
 from .apparent import apparent_longitude
 from .num import abs_, finite_at, invalid, rem_euclid, shown
-from .summing import find_root
+from .summing import comes_back, find_root, search_start
 from .zodiac import SIGNS, sign_of
 
 THRESHOLD = {"Mercury": 0.10, "Venus": 0.06, "Mars": 0.04, "Jupiter": 0.012, "Saturn": 0.007, "Uranus": 0.003, "Neptune": 0.002, "Pluto": 0.002,
@@ -23,12 +23,26 @@ def daily_motion(planet, jd):
 RATE_STEP = 0.125                                                         # days, a power of two, so that jd ± h is exact
 
 
-def longitude_rate(planet, jd):
-    """The rate of the apparent longitude, degrees a day: the fourth-order central difference."""
+def rate(f, jd):
+    """The rate of `f`, an angle in degrees, in degrees a day: the fourth-order central difference."""
     h = RATE_STEP
-    near = half_turn(apparent_longitude(planet, jd + h) - apparent_longitude(planet, jd - h))
-    far = half_turn(apparent_longitude(planet, jd + 2.0 * h) - apparent_longitude(planet, jd - 2.0 * h))
+    near = half_turn(f(jd + h) - f(jd - h))
+    far = half_turn(f(jd + 2.0 * h) - f(jd - 2.0 * h))
     return (8.0 * near - far) / (12.0 * h)
+
+
+def longitude_rate(planet, jd):
+    """The rate of the apparent longitude."""
+    return rate(lambda t: apparent_longitude(planet, t), jd)
+
+
+def turning_point(f, a, b):
+    """(t, f(t)) where the angle `f` turns back between a and b, or None where its rate has one sign at both."""
+    at_a, at_b = rate(f, a), rate(f, b)
+    if (at_a < 0.0) == (at_b < 0.0):
+        return None
+    t = find_root(lambda x: rate(f, x), a, b, at_a, at_b, 1e-6)
+    return t, f(t)
 
 
 def motion_state(planet, jd):
@@ -41,32 +55,42 @@ def motion_state(planet, jd):
 
 
 def next_ingress(planet, jd):
-    start = sign_of(apparent_longitude(planet, jd))[0]
+    begin = search_start(jd, 1e-8)
+    start = SIGNS.index(sign_of(apparent_longitude(planet, begin))[0])
     step, window = SPAN[planet]
-    jd_a = jd_b = jd
-    entered = None
-    while jd_b - jd < window:
-        jd_b = jd_a + step
-        sign = sign_of(apparent_longitude(planet, jd_b))[0]
-        if sign != start:
-            entered = sign
-            break
-        jd_a = jd_b
-    if entered is None:
-        raise invalid(f"no {planet} ingress within {shown(window)} days")
-    i, j = SIGNS.index(entered), SIGNS.index(start)
-    cusp = float(i if i == (j + 1) % 12 else j) * 30.0
 
-    def offset(t):
-        return rem_euclid(apparent_longitude(planet, t) - cusp + 540.0, 360.0) - 180.0
-    return entered, find_root(offset, jd_a, jd_b, offset(jd_a), offset(jd_b), 1e-8)
+    def past(longitude):
+        return lambda t: rem_euclid(apparent_longitude(planet, t) - longitude + 540.0, 360.0) - 180.0
+    side = past(float(start) * 30.0 + 15.0)                               # of the sign's middle: it is in the sign from −15 up to 15
+    before, a = begin - step, begin
+    side_before, side_a = side(before), side(a)
+    ends = None
+    while a - begin < window:
+        b = a + step
+        side_b = side(b)
+        if comes_back(*(15.0 - abs_(x) for x in (side_before, side_a, side_b))):
+            turn = turning_point(side, before, b)                         # a planet that dips over the sign's edge and back within a step (A21)
+            if turn and turn[0] > begin and not -15.0 <= turn[1] < 15.0:
+                ends = max(before, begin), turn[0], turn[1]
+                break
+        if not -15.0 <= side_b < 15.0:
+            ends = a, b, side_b
+            break
+        before, a, side_before, side_a = a, b, side_a, side_b
+    if ends is None:
+        raise invalid(f"no {planet} ingress within {shown(window)} days")
+    a, b, off = ends
+    onward = off > 0.0
+    offset = past(float((start + 1) % 12 if onward else start) * 30.0)
+    return SIGNS[(start + (1 if onward else 11)) % 12], find_root(offset, a, b, offset(a), offset(b), 1e-8)
 
 
 def next_retrograde_station(planet, jd):
     if planet in ("Sun", "Moon"):
         raise invalid("Sun and Moon do not go retrograde")
     step, max_steps = 5.0, 200
-    jd_a, motion_a = jd, longitude_rate(planet, jd)
+    jd_a = search_start(jd, 1e-6)
+    motion_a = longitude_rate(planet, jd_a)
     if motion_a < 0.0:
         for _ in range(max_steps):
             jd_a += step

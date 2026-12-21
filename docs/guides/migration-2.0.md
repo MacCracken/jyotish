@@ -208,7 +208,7 @@ jyotish_buf_drop(&text);
 **The last digits of everything** (row 10). 2.0.0 rounds every transcendental function correctly, where 1.1.0 took its platform's. Results are
 the same on every target, and differ from 1.1.0's in the last digits.
 
-**Past the last digits, every difference is a correction.** ADR 002 has them as its rows A1 to A18, each with what it moves. If you pinned a
+**Past the last digits, every difference is a correction.** ADR 002 has them as its rows A1 to A24, each with what it moves. If you pinned a
 number of 1.1.0's, look for its function here:
 
 | What | Moves by | Rows |
@@ -222,12 +222,19 @@ number of 1.1.0's, look for its function here:
 | Far from J2000.0: `vsop87d_to_iau2006`, sidereal time, aberration | 0.24″ at ten centuries, 0.02″ at five, 0.05″ in 1500 | A6, A7, A8 |
 | Angles beside 0°, 180° and the poles | 0.004″, and only there | A16 |
 | The Moon from a place on the Earth: `correct_lunar_position` | up to 0.12″, since 2.0.1 | A17 |
+| The Ascendant and its houses past the polar circles | 180° for a part of the day, since 2.0.1 | A22 |
+| Rises and sets on the first and last days of a polar night or day | stays under ten minutes, since 2.0.1 | A23 |
+| Eclipses over 23,000 years off | refused or no longer skipped, since 2.0.1 | A24 |
 | The Moon's series, Placidus's cusps, rounded constants, small separations | digits that no use will show | A8, A9, A14, A18 |
 
 **1.1.0's documentation gave some accuracies as better than they are** (A11): the Moon of Meeus's chapter 47 is within 17″ at worst, not 6″, and
 six bodies' worst places were found on 40 dates, which is too few. The [README](../../README.md#accuracy) has what 2.0.0 was measured to do.
 
-**`next_ingress` always returns** (row 20). At a date some 10¹³ years off, 1.1.0 never did.
+**A search goes on** (A19 to A21, since 2.0.1). Asked again from the date it gave, it gives the next event, so a loop over a year's events needs no
+nudge. 1.1.0 gives the same event about half the time. If you add a day to the date yourself, you can stop. An event that soon follows
+another is no longer passed over, so a list of conjunctions or ingresses can be longer than 1.1.0's.
+
+**`next_ingress` always returns** (row 20). At a date some 10¹³ years off, 1.1.0 never did. Every search refuses such a date now.
 
 ## Speed
 

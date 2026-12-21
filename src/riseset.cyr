@@ -178,9 +178,37 @@ fn _jyotish_newton_crossing(d: *JyotishRiseDay, m: f64, rising): (i64, f64) {
     return (0, 0.0);                                        # lit: of no crossing
 }
 
+# How much higher in degrees the body is some 84 s after the fraction `call.x` of the day than as long before it: for
+# _jyotish_find_root.
+fn _jyotish_day_slope(d: *JyotishRiseDay, call: *JyotishRootCall): i64 {
+    var f1, h1, dec1 = _jyotish_altitude_excess(d, call.x + _JYOTISH_RISESET_SLOPE_STEP);
+    var f0, h0, dec0 = _jyotish_altitude_excess(d, call.x - _JYOTISH_RISESET_SLOPE_STEP);
+    call.value = f1 - f0;
+    return JYOTISH_ERR_NONE;
+}
+
+# (1, the fraction of the day at which the body's altitude turns between the fractions `a` and `b`), or (0, 0) when it
+# goes one way at both.
+#must_use
+fn _jyotish_day_turning_point(d: *JyotishRiseDay, a: f64, b: f64): (i64, f64) {
+    var at_a: JyotishRootCall;
+    var at_b: JyotishRootCall;
+    at_a.x = a;
+    at_b.x = b;
+    _jyotish_day_slope(d, &at_a);
+    _jyotish_day_slope(d, &at_b);
+    if ((at_a.value < 0.0) == (at_b.value < 0.0)) { return (0, 0.0); }                      # lit: of no turn
+    var root: f64[1];
+    root[0] = a;
+    _jyotish_find_root(&_jyotish_day_slope, d, a, b, at_a.value, at_b.value, _JYOTISH_RISESET_M_TOL, &root);
+    return (1, root[0]);
+}
+
 # (1, the fraction of the day at which the body rises, or for a `rising` of 0 sets), or (0, 0) when it does not on this
 # day. From the guess, if there is one, by Newton's method; and where that does not come to it, by the polar circles or
-# for the Moon, the day is looked through ten minutes at a time and the crossing halved down.
+# for the Moon, the day is looked through ten minutes at a time and the crossing halved down. Where the altitude turns
+# beside the horizon the turn itself is looked at, so that a stay of a few minutes is found (ADR 002 A23): that takes a
+# step before the day and one after it.
 #must_use
 fn _jyotish_day_crossing(d: *JyotishRiseDay, guessed, guess: f64, rising): (i64, f64) {
     if (guessed == 1) {
@@ -190,24 +218,40 @@ fn _jyotish_day_crossing(d: *JyotishRiseDay, guessed, guess: f64, rising): (i64,
     #ifdef JYOTISH_LOGGING
     _jyotish_scan_event(guessed, guess, rising);
     #endif
+    var before_m: f64 = -1.0 / f64_from(_JYOTISH_RISESET_SCAN_STEPS);
     var prev_m: f64 = 0.0;
+    var before_f, before_h, before_dec = _jyotish_altitude_excess(d, before_m);
     var prev_f, prev_h, prev_dec = _jyotish_altitude_excess(d, 0.0);
-    for (var i = 1; i <= _JYOTISH_RISESET_SCAN_STEPS; i += 1) {
+    for (var i = 1; i <= _JYOTISH_RISESET_SCAN_STEPS + 1; i += 1) {
         var at: f64 = f64_from(i) / f64_from(_JYOTISH_RISESET_SCAN_STEPS);
         var f, h, dec = _jyotish_altitude_excess(d, at);
         var crosses = prev_f >= 0.0 && f < 0.0;
         if (rising == 1) { crosses = prev_f < 0.0 && f >= 0.0; }
+        var lo: f64 = prev_m;
+        var hi: f64 = at;
+        if (_jyotish_comes_back(before_f, prev_f, f) == 1) {
+            var turns, top = _jyotish_day_turning_point(d, before_m, at);
+            if (turns == 1) {
+                var top_f, top_h, top_dec = _jyotish_altitude_excess(d, top);
+                crosses = (top_f < 0.0) != (prev_f < 0.0);
+                # Up and down again, or down and up: the one that is asked for is before the turn or after it.
+                if ((prev_f < 0.0) == rising) {
+                    lo = before_m;
+                    hi = top;
+                } else { lo = top; }
+            }
+        }
         if (crosses == 1) {
-            var lo: f64 = prev_m;
-            var hi: f64 = at;
             while (hi - lo > _JYOTISH_RISESET_M_TOL) {
                 var mid: f64 = 0.5 * (lo + hi);
                 var mid_f, mid_h, mid_dec = _jyotish_altitude_excess(d, mid);
                 if ((mid_f < 0.0) == rising) { lo = mid; } else { hi = mid; }
             }
             var root: f64 = 0.5 * (lo + hi);
-            if (root < 1.0) { return (1, root); }
+            if (root >= 0.0 && root < 1.0) { return (1, root); }
         }
+        before_m = prev_m;
+        before_f = prev_f;
         prev_m = at;
         prev_f = f;
     }

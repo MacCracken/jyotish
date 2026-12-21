@@ -420,9 +420,11 @@ def lahiri(jd):
 
 
 def ascendant(lst, lat, eps):
-    """The point of the ecliptic on the eastern horizon."""
+    """The point of the ecliptic on the eastern horizon: of the two where it meets the horizon, the one whose direction is east of the meridian."""
     th, f, e = (Real(x) * S.deg() for x in (lst, lat, eps))
-    return atan2(cos(th) * cos(f), -(sin(th) * cos(e) * cos(f) + sin(f) * sin(e))) / S.deg()
+    lam = atan2(cos(th) * cos(f), -(sin(th) * cos(e) * cos(f) + sin(f) * sin(e)))
+    east = cos(th) * sin(lam) * cos(e) - sin(th) * cos(lam)
+    return lam / S.deg() if east > 0 else lam / S.deg() + 180
 
 
 def midheaven(lst, eps):

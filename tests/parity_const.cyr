@@ -298,6 +298,10 @@ fn _par_const(p, n): (i64, i64) {
         return (1, load64(&x));
     }
     if (_par_eq(p, n, "riseset.rs::NODES") == 1) { return (1, _JYOTISH_RISESET_NODES); }
+    if (_par_eq(p, n, "riseset.rs::SLOPE_STEP") == 1) {
+        x = _JYOTISH_RISESET_SLOPE_STEP;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "top2013/mod.rs::MAX_POWER") == 1) { return (1, _JYOTISH_TOP2013_MAX_POWER); }
     if (_par_eq(p, n, "top2013/mod.rs::MU") == 1) {
         x = _JYOTISH_TOP2013_MU;

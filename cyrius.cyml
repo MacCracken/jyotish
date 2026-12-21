@@ -78,6 +78,7 @@ modules = [
     "src/zodiac.cyr",
     "src/house.cyr",
     "src/aspect.cyr",
+    "src/search.cyr",
     "src/event.cyr",
     "src/phase.cyr",
     "src/transit.cyr",
