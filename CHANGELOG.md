@@ -89,6 +89,8 @@ release milestone.
   oppositions and conjunctions. 387 golden rows replay bit for bit; 1.1.0's 22 tests of the module and its three benches are ported.
 - **M6 part 4, rise, transit and set**: `src/riseset.cyr`, on apparent places through the day and each body's own parallax (ADR 002 A2 and A5): times move by up to 30 s
   for the Moon and 5 s for the Sun at 60° N. 198 golden rows replay bit for bit; 1.1.0's 11 tests of the module and its bench are ported.
+- **M6 part 5, eclipses**: `src/eclipse.cyr`, solar and lunar, by Meeus's chapter 54. The next solar eclipse takes 3.2 µs, where 1.1.0's takes 26, and the next lunar
+  one 1.7 µs, where it takes 11. 859 golden rows replay bit for bit; 1.1.0's 16 tests of the module and its two benches are ported. M6 is whole.
 
 ### Changed
 

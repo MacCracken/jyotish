@@ -635,10 +635,10 @@ MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_row
            EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
            EO.emit_physical, ECH.emit_zodiac, ECH.emit_house, ECH.emit_aspect,
            EEV.emit_event, EEV.emit_synodic, EEV.emit_phase, EEV.emit_transit, EEV.emit_station,
-           EEV.emit_phenomena, EEV.emit_stations, EEV.emit_riseset)
+           EEV.emit_phenomena, EEV.emit_stations, EEV.emit_riseset, EEV.emit_eclipse)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
             "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical", "zodiac", "house", "aspect", "event",
-            "synodic", "phase", "transit", "station", "phenomena", "stations", "riseset")   # tests/golden/modules.txt
+            "synodic", "phase", "transit", "station", "phenomena", "stations", "riseset", "eclipse")   # tests/golden/modules.txt
 
 
 def committed():

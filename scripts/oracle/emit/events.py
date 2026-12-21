@@ -1,5 +1,5 @@
 """The golden modules `event`, `synodic`, which is event's conjunctions and oppositions, `phase`, `transit`, `station`, which is transit's
-stations, `phenomena`, `stations`, which is phenomena's, and `riseset`, by their models, which the truth gate holds to the exact values. The seasons and
+stations, `phenomena`, `stations`, which is phenomena's, `riseset` and `eclipse`, by their models, which the truth gate holds to the exact values. The seasons and
 phases, with the angles 1.1.0 documents for each, and the refusals are class A; a search's window, class B; an elongation, a motion and what
 is read off them, class C; what a search finds, class D. The searches that take the model seconds are asked for some weeks before what they
 find.
@@ -12,6 +12,7 @@ import re
 import golden as G
 import rustsrc as R
 from emit.calendar import outcome
+from model import eclipse as EC
 from model import event as EV
 from model import phase as PH
 from model import phenomena as PN
@@ -263,4 +264,46 @@ def emit_riseset():
         m.row("riseset::rise_set_transit", kind, [G.e("Planet", b), G.i(y), G.i(mo), G.i(d), *f(lat, lon)], out)
     if none < 15:
         raise ValueError(f"events.py: only {none} events that do not happen")
+    return m
+
+
+def emit_eclipse():
+    m = G.Module("eclipse")
+    rng = random.Random(54)
+    text = (R.SRC / "eclipse.rs").read_text(encoding="utf-8")
+    for name, *_ in next(e for e in R.enums("eclipse.rs") if e[0] == "EclipseType")[4]:
+        shown = re.search(rf'Self::{name} => write!\(f, "([^"]*)"\)', text)[1]
+        m.row("EclipseType::to_string", "A", [G.e("EclipseType", name)], [G.s(shown)])
+        jd, mag, gamma = rng.uniform(990557.5, 3912515.5), rng.uniform(0.0, 2.0), rng.uniform(-1.6, 1.6)
+        m.row("Eclipse::to_string", "A", [G.e("EclipseType", name), *f(jd, mag, gamma)],
+              [G.s(f"{shown} at JD {G.rust_fixed(jd, 4)} (mag={G.rust_fixed(mag, 4)}, gamma={G.rust_fixed(gamma, 4)})")])
+    ecl = lambda x: [G.e("EclipseType", x[0]), *f(*x[1:])]  # noqa: E731
+    for _ in range(150):
+        solar = rng.random() < 0.5
+        k = float(rng.randrange(-25000, 25000)) + (0.0 if solar else 0.5)
+        got = EC.syzygy(k, solar)
+        m.row("eclipse::syzygy", "C", [G.f(k), G.i(int(solar))], f(*got[:3]) if got else ["n:"])
+    # The kinds on either side of each of Meeus's limits.
+    near = lambda x: (math.nextafter(x, -math.inf), x, math.nextafter(x, math.inf))  # noqa: E731
+    solar = [(g, u) for u in (-0.0132, -0.0, 0.0, 0.002, *near(0.0047), 0.0147) for g in (0.0, 0.5, *near(0.9972), 0.9972 + abs(u) / 2.0, *near(0.9972 + abs(u)), *near(1.5433 + u), 1.6)]
+    solar += [(g, x) for g in (0.1, 0.7, 0.99) for x in near(0.00464 * math.sqrt(1.0 - g * g))]
+    for g, u in solar:
+        for sign in (1.0, -1.0):
+            jde = rng.uniform(2268923.5, 2634166.5)
+            got = EC.classify_solar(jde, sign * g, u, EC.lunar_distance_km(jde))
+            m.row("eclipse::classify_solar", "C", f(jde, sign * g, u), [G.e("EclipseType", got[0]), G.f(got[1])] if got else ["n:"])
+    lunar = [(g, u) for u in (-0.0132, 0.0, 0.0147) for g in (0.0, 0.3, *near(1.0128 - u - 0.5450), *near(1.0128 - u), 1.2, *near(1.5573 + u), 1.6)]
+    for g, u in lunar:
+        for sign in (1.0, -1.0):
+            got = EC.classify_lunar(0.0, sign * g, u, 0.0)
+            m.row("eclipse::classify_lunar", "B", f(sign * g, u), [G.e("EclipseType", got[0]), G.f(got[1])] if got else ["n:"])
+    for solar in (True, False):
+        name, at = ("eclipse::next_solar_eclipse", "eclipse::next_lunar_eclipse")[not solar], EC.next_eclipse(J2000, solar)[1]
+        dates = [J2000, J2000 - 30.0, *beside(at, -1e-6, 1e-6, -29.0), 1e6, 1e7, 1e9, 1e12, -1e9, 1e300, -1e300, math.nan, math.inf, -math.inf, *(rng.uniform(990557.5, 3912515.5) for _ in range(60))]
+        for jd in dates:
+            kind, out = found(ecl, EC.next_eclipse, jd, solar)
+            m.row(name, kind, f(jd), out)
+    for year in [2000, 1935, 2011, 1982, 0, -1000, 5000, 100000, -100000, *(rng.randrange(-2000, 4000) for _ in range(30))]:
+        got = EC.eclipses_in_year(year)
+        m.row("eclipse::eclipses_in_year", "D", [G.i(year)], [G.i(len(got)), *(t for x in got for t in ecl(x))])
     return m

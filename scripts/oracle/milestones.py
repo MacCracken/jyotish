@@ -8,7 +8,7 @@ rust_test_ledger.py its tests and benches. (falak 2.0.1's script, for jyotish's 
 LANDED = ["num.rs", "coords.rs", "error.rs", "planet.rs", "lib.rs", "logging.rs", "calendar.rs", "delta_t.rs", "nutation.rs", "nutation/iau2000a.rs", "frames.rs",
           "vsop87/mod.rs", "top2013/mod.rs", "elp2000/mod.rs", "sun.rs", "moon.rs", "planetary.rs",
           "aberration.rs", "apparent.rs", "star.rs", "refraction.rs", "parallax.rs", "physical.rs", "zodiac.rs",
-          "house.rs", "aspect.rs", "event.rs", "phase.rs", "transit.rs", "phenomena.rs", "riseset.rs"]
+          "house.rs", "aspect.rs", "event.rs", "phase.rs", "transit.rs", "phenomena.rs", "riseset.rs", "eclipse.rs"]
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "held"]
 FILES = {

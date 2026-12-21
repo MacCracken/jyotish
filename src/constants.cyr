@@ -96,6 +96,20 @@ const _JYOTISH_DELTA_T_CORRECTION = 0.000012932;
 # The year from which that correction is counted.
 const _JYOTISH_DELTA_T_CORRECTION_ORIGIN = 1955.0;
 
+# ── eclipse.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's MAX_SEARCH_LUNATIONS: a search window.
+const _JYOTISH_ECLIPSE_MAX_SEARCH_LUNATIONS = 50;
+
+# 1.1.0's EARTH_RADIUS_KM: Meeus, ch. 11.
+const _JYOTISH_ECLIPSE_EARTH_RADIUS_KM = 6378.14;
+
+# 1.1.0's SYNODIC_MONTH: Meeus 49.1.
+const _JYOTISH_ECLIPSE_SYNODIC_MONTH = 29.530588861;
+
+# 1.1.0's LUNATION_EPOCH: Meeus 49.1.
+const _JYOTISH_ECLIPSE_LUNATION_EPOCH = 2451550.09766;
+
 # ── elp2000/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's ARCSEC_PER_RAD: mathematics.

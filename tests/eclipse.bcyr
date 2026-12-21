@@ -1,0 +1,80 @@
+# eclipse.bcyr — the twins of 1.1.0's benches of eclipses.
+# rust benches/benchmarks.rs: next_solar_eclipse, next_lunar_eclipse
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/eclipse.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var jd_in: f64 = 2451545.0;
+var sink = 0;
+
+# `eclipse::next_solar_eclipse(JD)`.
+fn b_next_solar_eclipse(x): i64 {
+    var ecl: JyotishEclipse;
+    jyotish_next_solar_eclipse(&ecl, jd_in, 0);
+    var at: f64 = ecl.jd_max;
+    return load64(&at);
+}
+
+# `eclipse::next_lunar_eclipse(JD)`.
+fn b_next_lunar_eclipse(x): i64 {
+    var ecl: JyotishEclipse;
+    jyotish_next_lunar_eclipse(&ecl, jd_in, 0);
+    var at: f64 = ecl.jd_max;
+    return load64(&at);
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the two.
+fn main(): i64 {
+    alloc_init();
+    measure("next_solar_eclipse", &b_next_solar_eclipse, CALLS);
+    measure("next_lunar_eclipse", &b_next_lunar_eclipse, CALLS);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

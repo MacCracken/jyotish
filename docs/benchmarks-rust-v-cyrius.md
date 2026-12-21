@@ -42,8 +42,8 @@ gated.
 | `next_vernal_equinox` | 122.63 µs | 287 µs |
 | `lunar_phase_angle` | 58.46 µs | 90.7 µs |
 | `next_full_moon` | 1.21 ms | 1.20 ms |
-| `next_solar_eclipse` | 26.23 µs | — |
-| `next_lunar_eclipse` | 11.24 µs | — |
+| `next_solar_eclipse` | 26.23 µs | 3.16 µs |
+| `next_lunar_eclipse` | 11.24 µs | 1.68 µs |
 | `elongation_from_sun` | 39.93 µs | 122 µs |
 | `next_greatest_elongation_mercury` | 5.25 ms | 15.2 ms |
 | `next_opposition_mars` | 9.13 ms | 34.1 ms |
@@ -105,3 +105,5 @@ gated.
   day at a time to the top and then finds the zero of the rate, four elongations a pass (A15).
 - **M6 part 4, 2026-12-20** (`tests/riseset.bcyr`; the least window, load average 1.1): `sun_rise_set` is five apparent places of the Sun, each with an IAU 2000B
   nutation, where 1.1.0 has three geometric ones and none (A5). P6's floor for that is 172 µs.
+- **M6 part 5, 2026-12-20** (`tests/eclipse.bcyr`; the least window, load average 2.8): both are far under P6's floors of 29 and 15 µs, which count ELP/MPP02's distance
+  for each lunation, as 1.1.0 has it. The port asks for it only where a magnitude needs it, at a central solar eclipse, and the first after J2000.0 is partial.

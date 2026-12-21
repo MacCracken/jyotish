@@ -1,0 +1,285 @@
+# eclipse.tcyr — solar and lunar eclipses: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/eclipse.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The code of the next eclipse after `jd`, solar for a `solar` of 1, put at `x`.
+fn next(x: *JyotishEclipse, jd: f64, solar): i64 {
+    if (solar == 1) { return jyotish_next_solar_eclipse(x, jd, 0); }
+    return jyotish_next_lunar_eclipse(x, jd, 0);
+}
+
+# rust src/eclipse.rs: next_solar_eclipse_after_j2000, next_lunar_eclipse_after_j2000, eclipse_magnitude_valid_range
+# rust src/eclipse.rs: solar_eclipse_gamma_in_range
+fn after_j2000() {
+    test_group("the first after J2000.0");
+    var x: JyotishEclipse;
+    var e = next(&x, J2000, 1);
+    assert(e == JYOTISH_ERR_NONE && close(x.jd_max, 2451580.0, 5.0) == 1, "of the Sun is on 2000 February 5");
+    assert(x.eclipse_type == JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL && x.magnitude > 0.0 && x.magnitude < 2.0,
+      "and partial");
+    assert(f64_abs(x.gamma) < 1.6, "within 1.6 radii of the Earth's centre");
+    e = next(&x, J2000 - 30.0, 0);
+    assert(e == JYOTISH_ERR_NONE && close(x.jd_max, 2451564.0, 5.0) == 1, "of the Moon on January 21");
+    e = next(&x, J2000, 0);
+    assert(x.eclipse_type == JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL && x.magnitude > 1.0 && x.magnitude < 5.0, "and total");
+}
+
+# rust src/eclipse.rs: meeus_54a_partial_solar_1993, meeus_54b_penumbral_lunar_1973
+fn meeus() {
+    test_group("Meeus's examples");
+    var x: JyotishEclipse;
+    next(&x, 2449108.5, 1);
+    assert_eq(x.eclipse_type, JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL, "54.a: 1993 May 21 is partial");
+    assert(close(x.jd_max, 2449129.0979, 0.001) == 1 && close(x.gamma, 1.1348, 0.0001) == 1,
+      "at JDE 2449129.0979, with γ 1.1348");
+    assert_eq(close(x.magnitude, 0.740, 0.001), 1, "and a magnitude of 0.740");
+    next(&x, 2441840.5, 0);
+    assert_eq(x.eclipse_type, JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL, "54.b: 1973 June 15 is penumbral");
+    assert(close(x.jd_max, 2441849.3687, 0.001) == 1 && close(x.gamma, -1.3249, 0.001) == 1,
+      "at JDE 2441849.3687, with γ −1.3249");
+    assert_eq(close(x.magnitude, 0.4625, 0.001), 1, "and a magnitude of 0.4625");
+}
+
+# 1 when the next eclipse after `start` is NASA's: of the kind `kind`, at `jd` to ten minutes, with `gamma` to 0.01 and
+# `magnitude` to 0.015.
+fn is_nasas(start: f64, kind, jd: f64, gamma: f64, magnitude: f64): i64 {
+    var x: JyotishEclipse;
+    var e = next(&x, start, kind <= JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID);
+    var same = e == JYOTISH_ERR_NONE && x.eclipse_type == kind && close(x.jd_max, jd, 10.0 / 1440.0) == 1;
+    return same && close(x.gamma, gamma, 0.01) == 1 && close(x.magnitude, magnitude, 0.015) == 1;
+}
+
+# rust src/eclipse.rs: solar_eclipses_match_nasa, lunar_eclipses_match_nasa
+fn nasa() {
+    test_group("NASA's canon");
+    var total = JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL;
+    var annular = JYOTISH_ECLIPSE_TYPE_SOLAR_ANNULAR;
+    var hybrid = JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID;
+    assert_eq(is_nasas(2460400.5, total, 2460409.263, 0.3431, 1.0566), 1, "2024 April 8, total");
+    assert_eq(is_nasas(2457970.5, total, 2457987.269, 0.4367, 1.0306), 1, "2017 August 21, total");
+    assert_eq(is_nasas(2460220.5, annular, 2460232.251, 0.3753, 0.9520), 1, "2023 October 14, annular");
+    assert_eq(is_nasas(2460040.5, hybrid, 2460054.679, -0.3952, 1.0132), 1, "2023 April 20, hybrid");
+    assert_eq(is_nasas(2453460.5, hybrid, 2453469.359, -0.3473, 1.0074), 1, "2005 April 8, hybrid");
+    assert_eq(is_nasas(2463180.5, hybrid, 2463185.380, 0.3080, 1.0106), 1, "2031 November 14, hybrid");
+    assert_eq(is_nasas(2456770.5, annular, 2456776.753, -1.0000, 0.9868), 1, "2014 April 29, annular off the centre");
+    assert_eq(is_nasas(2467330.5, total, 2467349.290, 1.0003, 1.0095), 1, "2043 April 9, total off the centre");
+    var partial = JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL;
+    assert_eq(is_nasas(2459870.5, partial, 2459877.959, 1.0701, 0.8619), 1, "2022 October 25, partial");
+    total = JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL;
+    assert_eq(is_nasas(2459880.5, total, 2459891.959, 0.2570, 1.3589), 1, "2022 November 8, the Moon's, total");
+    assert_eq(is_nasas(2460740.5, total, 2460748.792, 0.3485, 1.1784), 1, "2025 March 14, total");
+    partial = JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL;
+    assert_eq(is_nasas(2460560.5, partial, 2460571.615, -0.9792, 0.0849), 1, "2024 September 18, partial");
+    var penumbral = JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL;
+    assert_eq(is_nasas(2460060.5, penumbral, 2460070.225, -1.0347, 0.9636), 1, "2023 May 5, penumbral");
+}
+
+# 1 when the solar eclipse of the date is found, and partial.
+fn is_partial(year, month, day): i64 {
+    var at: f64[1];
+    jyotish_gregorian_to_jd(&at, year, month, day, 0, 0, 0.0, 0);
+    var x: JyotishEclipse;
+    var e = next(&x, at[0] - 3.0, 1);
+    return e == JYOTISH_ERR_NONE && x.eclipse_type == JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL && close(x.jd_max, at[0],
+      1.5) == 1;
+}
+
+# rust src/eclipse.rs: low_latitude_cut_no_longer_drops_partials
+fn far_from_the_node() {
+    test_group("partial ones with the Moon over 1.5° from the ecliptic");
+    var ok = is_partial(1917, 7, 19) + is_partial(1928, 6, 17) + is_partial(1942, 8, 12);
+    ok += is_partial(1971, 7, 22) + is_partial(2083, 7, 15);
+    assert_eq(ok, 5, "are found, all five");
+}
+
+# The eclipse at `x`, for a pointer into an array.
+fn eclipse_at(x: *JyotishEclipse): *JyotishEclipse { return x; }
+
+# rust src/eclipse.rs: eclipses_in_year_2000, eclipses_in_1935
+fn years() {
+    test_group("the eclipses of a year");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var size = sizeof(JyotishEclipse);
+    var all: JyotishBuf;
+    jyotish_buf_init(&all, 0);
+    var e = jyotish_eclipses_in_year(&all, 2000, 0);
+    var ok = 0;
+    for (var k = 0; k < all.len; k += 1) {
+        var x: *JyotishEclipse = eclipse_at(all.ptr + k * size);
+        ok += x.magnitude > 0.0 && (k == 0 || x.jd_max >= _jyotish_eclipse_jd(all.ptr + (k - 1) * size));
+    }
+    assert(e == JYOTISH_ERR_NONE && all.len == 6 && ok == 6, "2000 has six, in order, each with a magnitude");
+    e = jyotish_eclipses_in_year(&all, 1935, 0);
+    var solar = 0;
+    for (var k = 0; k < all.len; k += 1) {
+        var x: *JyotishEclipse = eclipse_at(all.ptr + k * size);
+        solar += x.eclipse_type <= JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID;
+    }
+    assert(e == JYOTISH_ERR_NONE && all.len == 6 && solar == 4,
+      "1935 has six, four of them the Sun's: the fifth, a graze of 0.0013, is missed");
+    var want = JYOTISH_ERR_INVALID_PARAMETER;
+    var bad = jyotish_eclipses_in_year(&all, 2147483647, 0) == want;
+    bad += jyotish_eclipses_in_year(&all, 3000000000, 0) == want;
+    assert_eq(bad, 2, "a year whose next is past an i32 is refused");
+    assert_eq(all.len, 6, "and the list is as it was");
+    jyotish_buf_drop(&all);
+    fl_fail_after(0);
+    e = jyotish_eclipses_in_year(&all, 2000, 0);
+    fl_fail_after(0 - 1);
+    assert(e == JYOTISH_ERR_OUT_OF_MEMORY && all.len == 0 && all.ptr == 0, "without memory there is none");
+    assert_eq(fl_live_count(), live, "and no block is left");
+}
+
+# rust src/eclipse.rs: eclipse_type_display, eclipse_type_serde_roundtrip, eclipse_display
+fn texts() {
+    test_group("the names, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = JYOTISH_ERR_NONE;
+    for (var k = 0; k < 7; k += 1) { e = e | jyotish_eclipse_type_display(k, &text) | _jyotish_buf_cstr(&text, ";"); }
+    var suns = "Total Solar Eclipse;Annular Solar Eclipse;Partial Solar Eclipse;Hybrid Solar Eclipse;";
+    var moons = "Total Lunar Eclipse;Partial Lunar Eclipse;Penumbral Lunar Eclipse;";
+    var n = strlen(suns);
+    assert(e == JYOTISH_ERR_NONE && text.len == n + strlen(moons) && memeq(text.ptr, suns, n) == 1,
+      "the four of the Sun");
+    assert_eq(memeq(text.ptr + n, moons, strlen(moons)), 1, "and the three of the Moon");
+    var ok = 0;
+    for (var k = 0; k < 7; k += 1) {
+        text.len = 0;
+        var back = 9;
+        e = jyotish_eclipse_type_to_json(k, &text) | jyotish_eclipse_type_from_json(&back, text.ptr, text.len, 0);
+        ok += e == JYOTISH_ERR_NONE && back == k;
+    }
+    assert_eq(ok, 7, "each reads as itself");
+    var x: JyotishEclipse;
+    x.eclipse_type = JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL;
+    x.jd_max = 2451580.1234;
+    x.magnitude = 1.024;
+    x.gamma = 0.123;
+    text.len = 0;
+    var want = "Total Solar Eclipse at JD 2451580.1234 (mag=1.0240, gamma=0.1230)";
+    e = jyotish_eclipse_display(&x, &text);
+    assert(e == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1,
+      "an eclipse in words");
+    x.eclipse_type = 7;
+    text.len = 0;
+    var bad = JYOTISH_ERR_INVALID_PARAMETER;
+    ok = jyotish_eclipse_display(&x, &text) == bad && jyotish_eclipse_to_json(&x, &text) == bad;
+    ok += jyotish_eclipse_type_display(7, &text) == bad && jyotish_eclipse_type_to_json(0 - 1, &text) == bad;
+    assert(ok == 2 && text.len == 0, "a number that is no kind has none, nor its eclipse");
+    jyotish_buf_drop(&text);
+}
+
+# rust src/eclipse.rs: eclipse_struct_serde_roundtrip
+fn records() {
+    test_group("an eclipse to JSON and back");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var x: JyotishEclipse;
+    x.eclipse_type = JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL;
+    x.jd_max = 2451580.0;
+    x.magnitude = 1.024;
+    x.gamma = 0.123;
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_eclipse_to_json(&x, &text);
+    var want = "{\"eclipse_type\":\"SolarTotal\",\"jd_max\":2451580.0,\"magnitude\":1.024,\"gamma\":0.123}";
+    assert(e == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1,
+      "is serde_json's text");
+    var back: JyotishEclipse;
+    e = jyotish_eclipse_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && jyotish_eclipse_eq(&x, &back) == 1, "and reads as the same eclipse");
+    back.gamma = F64_NAN;
+    assert_eq(jyotish_eclipse_eq(&back, &back), 0, "one with a NaN equals nothing");
+    back.eclipse_type = 77;
+    var refused = 0;
+    for (var n = 0; n < text.len; n += 1) {
+        refused += jyotish_eclipse_from_json(&back, text.ptr, n, 0) == JYOTISH_ERR_DESERIALIZE;
+    }
+    assert(refused == text.len && back.eclipse_type == 77,
+      "a text cut short anywhere is refused, with nothing written");
+    var small: JyotishBuf;
+    jyotish_buf_init(&small, 0);
+    var tries = 0;
+    e = JYOTISH_ERR_OUT_OF_MEMORY;
+    while (e == JYOTISH_ERR_OUT_OF_MEMORY && small.len == 0 && tries < 50) {
+        fl_fail_after(tries);
+        e = jyotish_eclipse_to_json(&x, &small);
+        fl_fail_after(0 - 1);
+        tries += 1;
+    }
+    assert(e == JYOTISH_ERR_NONE && small.len == text.len && tries > 1 && tries < 50,
+      "nor is anything when memory is refused at any point");
+    jyotish_buf_drop(&small);
+    jyotish_buf_drop(&text);
+    assert_eq(fl_live_count(), live, "and no block is left");
+}
+
+# rust src/eclipse.rs: non_finite_input_errors
+fn refusals() {
+    test_group("what is refused");
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var x: JyotishEclipse;
+    x.eclipse_type = 77;
+    var e = jyotish_next_solar_eclipse(&x, F64_NAN, &err);
+    var why = "non-finite Julian Date NaN";
+    var says = err.msg.len == strlen(why) && memeq(err.msg.ptr, why, err.msg.len) == 1;
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && says, "a date that is a NaN");
+    assert_eq(jyotish_next_lunar_eclipse(&x, F64_INFINITY, &err), JYOTISH_ERR_INVALID_PARAMETER, "or an infinity");
+    e = jyotish_next_lunar_eclipse(&x, 1000000000.0, &err);
+    assert(e == JYOTISH_ERR_EPHEMERIS && err.code == e, "and one two million years off, where none is found");
+    assert_eq(x.eclipse_type, 77, "with nothing written");
+    jyotish_error_drop(&err);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    after_j2000();
+    meeus();
+    nasa();
+    far_from_the_node();
+    years();
+    texts();
+    records();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

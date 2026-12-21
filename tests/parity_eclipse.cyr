@@ -1,0 +1,90 @@
+# parity_eclipse.cyr — the dispatcher of the golden module `eclipse` for tests/parity.tcyr. A refusal is its variant and
+# its Display text. Each row leaves no block behind.
+
+# Records an eclipse.
+fn _par_got_eclipse(x: *JyotishEclipse): i64 {
+    _par_got_enum("EclipseType.", _jyotish_eclipse_type_name(x.eclipse_type));
+    return _par_got_f3(x.jd_max, x.magnitude, x.gamma);
+}
+
+# Records the kind and the magnitude at `x`, or that there is no eclipse.
+fn _par_got_class(is_one, x: *JyotishEclipse): i64 {
+    if (is_one == 0) { return _par_got(110, 0); }
+    _par_got_enum("EclipseType.", _jyotish_eclipse_type_name(x.eclipse_type));
+    return _par_got_f(x.magnitude);
+}
+
+# The texts and Meeus's formulas: 1, or 0 for another function.
+fn _par_eclipse_parts(fp, n, out: *JyotishBuf): i64 {
+    var x: JyotishEclipse;
+    var kind = _par_in_enum(0, &_jyotish_eclipse_type_name, _JYOTISH_ECLIPSE_TYPES);
+    if (_par_eq(fp, n, "EclipseType::to_string") == 1) {
+        if (jyotish_eclipse_type_display(kind, out) == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+        return 1;
+    }
+    if (_par_eq(fp, n, "Eclipse::to_string") == 1) {
+        x.eclipse_type = kind;
+        x.jd_max = _par_f(1);
+        x.magnitude = _par_f(2);
+        x.gamma = _par_f(3);
+        if (jyotish_eclipse_display(&x, out) == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+        return 1;
+    }
+    if (_par_eq(fp, n, "eclipse::syzygy") == 1) {
+        var sz: f64[3];
+        if (_jyotish_syzygy(&sz, _par_f(0), _par_i(1)) == 1) {
+            _par_got_f3(sz[0], sz[1], sz[2]);
+        } else {
+            _par_got(110, 0);
+        }
+        return 1;
+    }
+    if (_par_eq(fp, n, "eclipse::classify_solar") == 1) {
+        _par_got_class(_jyotish_classify_solar(&x, _par_f(0), _par_f(1), _par_f(2)), &x);
+        return 1;
+    }
+    if (_par_eq(fp, n, "eclipse::classify_lunar") == 1) {
+        _par_got_class(_jyotish_classify_lunar(&x, _par_f(0), _par_f(1)), &x);
+        return 1;
+    }
+    return 0;
+}
+
+# What a search finds, recorded if it is there: its code, or -1 for another function.
+fn _par_eclipse_search(fp, n, out: *JyotishBuf, err: *JyotishError): i64 {
+    var x: JyotishEclipse;
+    var e = 0 - 1;
+    if (_par_eq(fp, n, "eclipse::eclipses_in_year") == 1) {
+        e = jyotish_eclipses_in_year(out, _par_i(0), err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        _par_got(105, out.len);
+        for (var k = 0; k < out.len; k += 1) { _par_got_eclipse(out.ptr + k * sizeof(JyotishEclipse)); }
+        return e;
+    }
+    if (_par_eq(fp, n, "eclipse::next_solar_eclipse") == 1) { e = jyotish_next_solar_eclipse(&x, _par_f(0), err); }
+    if (_par_eq(fp, n, "eclipse::next_lunar_eclipse") == 1) { e = jyotish_next_lunar_eclipse(&x, _par_f(0), err); }
+    if (e == JYOTISH_ERR_NONE) { _par_got_eclipse(&x); }
+    return e;
+}
+
+# eclipse, with the enum that is its.
+fn _par_eclipse(fp, n): i64 {
+    var live = fl_live_count();
+    var out: JyotishBuf;
+    var why: JyotishBuf;
+    var err: JyotishError;
+    jyotish_buf_init(&out, 0);
+    jyotish_buf_init(&why, 0);
+    jyotish_error_init(&err, 0);
+    var known = _par_eclipse_parts(fp, n, &out);
+    if (known == 0) {
+        var e = _par_eclipse_search(fp, n, &out, &err);
+        if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &why); }
+        known = e >= 0;
+    }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&why);
+    jyotish_buf_drop(&out);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known;
+}

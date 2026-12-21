@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**333 of 404 tests, 0 of 114 documentation examples, 47 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**349 of 404 tests, 0 of 114 documentation examples, 49 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -14,7 +14,7 @@
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
 | M5 | 102 of 102 |  | 10 of 10 |
-| M6 | 76 of 92 |  | 9 of 11 |
+| M6 | 92 of 92 |  | 11 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
 | held | 0 of 13 | 0 of 5 |  |
@@ -95,22 +95,22 @@
 | `src/delta_t.rs` | `ut1_tt_roundtrip` | M2 | `tests/delta_t.tcyr:65` |
 | `src/delta_t.rs` | `delta_t_monotonic_recent` | M2 | `tests/delta_t.tcyr:77` |
 | `src/delta_t.rs` | `delta_t_continuity_at_boundaries` | M2 | `tests/delta_t.tcyr:77` |
-| `src/eclipse.rs` | `next_solar_eclipse_after_j2000` | M6 | — |
-| `src/eclipse.rs` | `next_lunar_eclipse_after_j2000` | M6 | — |
-| `src/eclipse.rs` | `eclipses_in_year_2000` | M6 | — |
-| `src/eclipse.rs` | `eclipse_magnitude_valid_range` | M6 | — |
-| `src/eclipse.rs` | `eclipse_type_display` | M6 | — |
-| `src/eclipse.rs` | `eclipse_type_serde_roundtrip` | M6 | — |
-| `src/eclipse.rs` | `eclipse_struct_serde_roundtrip` | M6 | — |
-| `src/eclipse.rs` | `eclipse_display` | M6 | — |
-| `src/eclipse.rs` | `solar_eclipse_gamma_in_range` | M6 | — |
-| `src/eclipse.rs` | `meeus_54a_partial_solar_1993` | M6 | — |
-| `src/eclipse.rs` | `meeus_54b_penumbral_lunar_1973` | M6 | — |
-| `src/eclipse.rs` | `solar_eclipses_match_nasa` | M6 | — |
-| `src/eclipse.rs` | `lunar_eclipses_match_nasa` | M6 | — |
-| `src/eclipse.rs` | `low_latitude_cut_no_longer_drops_partials` | M6 | — |
-| `src/eclipse.rs` | `eclipses_in_1935` | M6 | — |
-| `src/eclipse.rs` | `non_finite_input_errors` | M6 | — |
+| `src/eclipse.rs` | `next_solar_eclipse_after_j2000` | M6 | `tests/eclipse.tcyr:43` |
+| `src/eclipse.rs` | `next_lunar_eclipse_after_j2000` | M6 | `tests/eclipse.tcyr:43` |
+| `src/eclipse.rs` | `eclipses_in_year_2000` | M6 | `tests/eclipse.tcyr:130` |
+| `src/eclipse.rs` | `eclipse_magnitude_valid_range` | M6 | `tests/eclipse.tcyr:43` |
+| `src/eclipse.rs` | `eclipse_type_display` | M6 | `tests/eclipse.tcyr:166` |
+| `src/eclipse.rs` | `eclipse_type_serde_roundtrip` | M6 | `tests/eclipse.tcyr:166` |
+| `src/eclipse.rs` | `eclipse_struct_serde_roundtrip` | M6 | `tests/eclipse.tcyr:206` |
+| `src/eclipse.rs` | `eclipse_display` | M6 | `tests/eclipse.tcyr:166` |
+| `src/eclipse.rs` | `solar_eclipse_gamma_in_range` | M6 | `tests/eclipse.tcyr:44` |
+| `src/eclipse.rs` | `meeus_54a_partial_solar_1993` | M6 | `tests/eclipse.tcyr:59` |
+| `src/eclipse.rs` | `meeus_54b_penumbral_lunar_1973` | M6 | `tests/eclipse.tcyr:59` |
+| `src/eclipse.rs` | `solar_eclipses_match_nasa` | M6 | `tests/eclipse.tcyr:84` |
+| `src/eclipse.rs` | `lunar_eclipses_match_nasa` | M6 | `tests/eclipse.tcyr:84` |
+| `src/eclipse.rs` | `low_latitude_cut_no_longer_drops_partials` | M6 | `tests/eclipse.tcyr:119` |
+| `src/eclipse.rs` | `eclipses_in_1935` | M6 | `tests/eclipse.tcyr:130` |
+| `src/eclipse.rs` | `non_finite_input_errors` | M6 | `tests/eclipse.tcyr:251` |
 | `src/elp2000/mod.rs` | `evaluator_matches_generator` | M3 | `tests/elp2000.tcyr:91` |
 | `src/elp2000/mod.rs` | `official_check_values` | M3 | `tests/elp2000.tcyr:130` |
 | `src/elp2000/mod.rs` | `matches_de441` | M3 | `tests/elp2000.tcyr:151` |
@@ -572,8 +572,8 @@
 | `benches/benchmarks.rs` | `next_vernal_equinox` | M6 | `tests/event.bcyr:2` |
 | `benches/benchmarks.rs` | `lunar_phase_angle` | M6 | `tests/phase.bcyr:2` |
 | `benches/benchmarks.rs` | `next_full_moon` | M6 | `tests/phase.bcyr:2` |
-| `benches/benchmarks.rs` | `next_solar_eclipse` | M6 | — |
-| `benches/benchmarks.rs` | `next_lunar_eclipse` | M6 | — |
+| `benches/benchmarks.rs` | `next_solar_eclipse` | M6 | `tests/eclipse.bcyr:2` |
+| `benches/benchmarks.rs` | `next_lunar_eclipse` | M6 | `tests/eclipse.bcyr:2` |
 | `benches/benchmarks.rs` | `elongation_from_sun` | M6 | `tests/phenomena.bcyr:2` |
 | `benches/benchmarks.rs` | `next_greatest_elongation_mercury` | M6 | `tests/phenomena.bcyr:2` |
 | `benches/benchmarks.rs` | `next_opposition_mars` | M6 | `tests/phenomena.bcyr:2` |

@@ -1,0 +1,381 @@
+# eclipse.cyr — solar and lunar eclipses, by Meeus's chapter 54.
+# spec: eclipse.rs
+#
+# Each lunation's mean elements give the time of its greatest eclipse, how far the shadow's axis goes from the Earth's
+# centre, and the shadow's size, and from these come its kind and its magnitude. It is the eclipse of the whole Earth
+# and not of a place on it. Against NASA's canon of 1901 to 2100 the times are within 1.2 minutes; γ is off by 0.0009
+# rms for solar eclipses and by 0.003 rms, 0.007 at most, for lunar ones; and three grazing eclipses, of magnitude
+# 0.0013 to 0.0047, are missed (ADR 002 A11).
+
+# ── the kinds ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A kind of eclipse: 1.1.0's `EclipseType`. Its members are append-only, and a number that is none of them is refused
+# (ADR 002 row 8).
+enum JyotishEclipseType {
+    # The Moon covers the whole Sun.
+    JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL = 0;
+    # The Moon is too far to, and leaves a ring.
+    JYOTISH_ECLIPSE_TYPE_SOLAR_ANNULAR = 1;
+    # The Moon covers a part of it.
+    JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL = 2;
+    # Annular in some places and total in others.
+    JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID = 3;
+    # The Moon is wholly in the Earth's umbra.
+    JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL = 4;
+    # A part of her is.
+    JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL = 5;
+    # She is in the penumbra alone.
+    JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL = 6;
+}
+
+# How many kinds `JyotishEclipseType` has.
+const _JYOTISH_ECLIPSE_TYPES = 7;
+
+# The name of the kind `k`, as 1.1.0's serde writes it; "" for a number that is none.
+#must_use
+fn _jyotish_eclipse_type_name(k): cstring {
+    match k {
+        JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL => { return "SolarTotal"; }
+        JYOTISH_ECLIPSE_TYPE_SOLAR_ANNULAR => { return "SolarAnnular"; }
+        JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL => { return "SolarPartial"; }
+        JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID => { return "SolarHybrid"; }
+        JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL => { return "LunarTotal"; }
+        JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL => { return "LunarPartial"; }
+        JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL => { return "LunarPenumbral"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The text of the kind `k`, as 1.1.0's Display writes it; "" for a number that is none.
+#must_use
+fn _jyotish_eclipse_type_text(k): cstring {
+    match k {
+        JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL => { return "Total Solar Eclipse"; }
+        JYOTISH_ECLIPSE_TYPE_SOLAR_ANNULAR => { return "Annular Solar Eclipse"; }
+        JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL => { return "Partial Solar Eclipse"; }
+        JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID => { return "Hybrid Solar Eclipse"; }
+        JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL => { return "Total Lunar Eclipse"; }
+        JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL => { return "Partial Lunar Eclipse"; }
+        JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL => { return "Penumbral Lunar Eclipse"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the kind's text to `out`: Rust's `eclipse_type.to_string()`, "Total Solar Eclipse".
+# JYOTISH_ERR_INVALID_PARAMETER, with nothing written, for a number that is none; JYOTISH_ERR_OUT_OF_MEMORY, with `out`
+# as it was, when the text does not fit.
+fn jyotish_eclipse_type_display(eclipse_type, out: *JyotishBuf): i64 {
+    return _jyotish_buf_name(out, _jyotish_eclipse_type_text(eclipse_type));
+}
+
+# Appends the kind as serde_json writes it: `"SolarTotal"`. Refuses as jyotish_eclipse_type_display does.
+fn jyotish_eclipse_type_to_json(eclipse_type, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(eclipse_type, &_jyotish_eclipse_type_name, _JYOTISH_ECLIPSE_TYPES, out);
+}
+
+# Reads the `n` bytes at `p`, `"LunarTotal"` or `{"LunarTotal":null}` as serde_json reads a unit variant, into the word
+# at `out`. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as
+# it was.
+fn jyotish_eclipse_type_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_eclipse_type_name, _JYOTISH_ECLIPSE_TYPES);
+}
+
+# ── an eclipse ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# An eclipse: 1.1.0's `Eclipse`. `eclipse_type` is a JYOTISH_ECLIPSE_TYPE_* and `jd_max` the JD of TT of its greatest
+# moment. The magnitude is, for a central solar eclipse, the Moon's apparent diameter over the Sun's there; for a
+# partial one the part of the Sun's diameter that is covered; and for a lunar one the part of the Moon's in the umbra,
+# or of a penumbral one in the penumbra. `gamma` is how far the shadow's axis goes from the Earth's centre, or for a
+# lunar eclipse the Moon's centre from the axis, in radii of the Earth, north positive.
+struct JyotishEclipse { eclipse_type; jd_max: f64; magnitude: f64; gamma: f64; }
+
+# 1 when the two are equal, field by field: Rust's `a == b`, so a NaN equals nothing.
+#must_use
+fn jyotish_eclipse_eq(a: *JyotishEclipse, b: *JyotishEclipse): i64 {
+    return a.eclipse_type == b.eclipse_type && a.jd_max == b.jd_max && a.magnitude == b.magnitude && a.gamma == b.gamma;
+}
+
+# Appends the eclipse to `out` as Rust's `{}` writes it: "Total Solar Eclipse at JD 2451580.1234 (mag=1.0240,
+# gamma=0.1230)". Refuses as jyotish_eclipse_type_display does.
+fn jyotish_eclipse_display(ecl: *JyotishEclipse, out: *JyotishBuf): i64 {
+    var text = _jyotish_eclipse_type_text(ecl.eclipse_type);
+    if (strlen(text) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_format(out, "{s} at JD {:.4} (mag={:.4}, gamma={:.4})", text, ecl.jd_max, ecl.magnitude,
+      ecl.gamma);
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Appends the eclipse as serde_json writes it: its fields in order, a non-finite f64 as `null`. Refuses as
+# jyotish_eclipse_type_display does.
+fn jyotish_eclipse_to_json(ecl: *JyotishEclipse, out: *JyotishBuf): i64 {
+    var name = _jyotish_eclipse_type_name(ecl.eclipse_type);
+    if (strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, "{");
+    e = e | _jyotish_json_put_key(out, "eclipse_type") | _jyotish_json_put_name(out, name);
+    e = e | _jyotish_json_put_key(out, "jd_max") | _jyotish_json_put_f64(out, ecl.jd_max);
+    e = e | _jyotish_json_put_key(out, "magnitude") | _jyotish_json_put_f64(out, ecl.magnitude);
+    e = e | _jyotish_json_put_key(out, "gamma") | _jyotish_json_put_f64(out, ecl.gamma);
+    e = e | _jyotish_buf_cstr(out, "}");
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as serde_json reads an Eclipse: an object of its fields by name, unknown ones passed over,
+# or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may
+# be 0, and `out` as it was.
+fn jyotish_eclipse_from_json(out: *JyotishEclipse, p, n, err: *JyotishError): i64 {
+    var r: JyotishJson;
+    var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 4);
+    var named = _jyotish_json_field(&r, v, 0, "eclipse_type");
+    var kind = _jyotish_json_variant(&r, named, &_jyotish_eclipse_type_name, _JYOTISH_ECLIPSE_TYPES);
+    var jd_max: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 1, "jd_max"));
+    var magnitude: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 2, "magnitude"));
+    var gamma: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 3, "gamma"));
+    var e = _jyotish_json_close(&r);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.eclipse_type = kind;
+    out.jd_max = jd_max;
+    out.magnitude = magnitude;
+    out.gamma = gamma;
+    return JYOTISH_ERR_NONE;
+}
+
+# ── Meeus, chapter 54 ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1, with three f64s at `out`, for the lunation `k`, a whole number for a New Moon, which a `solar` of 1 says, and a
+# half more for a Full Moon: the JD of TT of the greatest eclipse, γ, and the radius u of the umbra by the Earth's
+# centre, both in radii of the Earth. 0, with nothing written, when the Moon is too far from a node for an eclipse.
+#must_use
+fn _jyotish_syzygy(out: *f64, k: f64, solar): i64 {
+    var t: f64 = k / 1236.85;
+    var t2: f64 = t * t;
+    var t3: f64 = t * t * t;
+    var t4: f64 = t * t * t * t;
+    var f: f64 = jyotish_deg_to_rad(160.7108 + 390.67050284 * k - 0.0016118 * t2 - 0.00000227 * t3 + 0.000000011 * t4);
+    var sin_f: f64 = _jyotish_sin(f);
+    if (f64_abs(sin_f) > 0.36) { return 0; }
+
+    var mean_jde: f64 = _JYOTISH_ECLIPSE_LUNATION_EPOCH + _JYOTISH_ECLIPSE_SYNODIC_MONTH * k + 0.00015437 * t2
+    - 0.000000150 * t3 + 0.00000000073 * t4;
+    var m: f64 = jyotish_deg_to_rad(2.5534 + 29.10535670 * k - 0.0000014 * t2 - 0.00000011 * t3);
+    var mp: f64 = jyotish_deg_to_rad(201.5643 + 385.81693528 * k + 0.0107582 * t2 + 0.00001238 * t3
+      - 0.000000058 * t4);
+    var om: f64 = jyotish_deg_to_rad(124.7746 - 1.56375588 * k + 0.0020672 * t2 + 0.00000215 * t3);
+    var e: f64 = 1.0 - 0.002516 * t - 0.0000074 * t2;
+    var sin_om: f64 = _jyotish_sin(om);
+    var tilt: f64 = jyotish_deg_to_rad(0.02665);
+    var f1: f64 = f - tilt * sin_om;
+    var sin_a1: f64 = _jyotish_sin(jyotish_deg_to_rad(299.77 + 0.107408 * k - 0.009173 * t2));
+
+    # The sines and cosines the three sums below take.
+    var sin_m, cos_m = _jyotish_sin_cos(m);
+    var sin_mp, cos_mp = _jyotish_sin_cos(mp);
+    var sin_f1, cos_f1 = _jyotish_sin_cos(f1);
+    var sin_2m, cos_2m = _jyotish_sin_cos(2.0 * m);
+    var sin_2mp, cos_2mp = _jyotish_sin_cos(2.0 * mp);
+    var sin_sum, cos_sum = _jyotish_sin_cos(mp + m);
+    var sin_dif, cos_dif = _jyotish_sin_cos(mp - m);
+    var two_f1: f64 = 2.0 * f1;
+    var sin_2f1: f64 = _jyotish_sin(two_f1);
+    var sin_mp_2f1: f64 = _jyotish_sin(mp - two_f1);
+    var sin_mp_and_2f1: f64 = _jyotish_sin(mp + two_f1);
+    var sin_2mp_and_m: f64 = _jyotish_sin(2.0 * mp + m);
+    var sin_3mp: f64 = _jyotish_sin(3.0 * mp);
+    var sin_m_and_2f1: f64 = _jyotish_sin(m + two_f1);
+    var sin_m_2f1: f64 = _jyotish_sin(m - two_f1);
+    var sin_2mp_m: f64 = _jyotish_sin(2.0 * mp - m);
+
+    var c_mp: f64 = -0.4065;
+    var c_m: f64 = 0.1727;
+    if (solar == 1) {
+        c_mp = -0.4075;
+        c_m = 0.1721;
+    }
+    var jde: f64 = mean_jde + c_mp * sin_mp + c_m * e * sin_m + 0.0161 * sin_2mp - 0.0097 * sin_2f1;
+    jde = jde + 0.0073 * e * sin_dif - 0.0050 * e * sin_sum;
+    jde = jde - 0.0023 * sin_mp_2f1 + 0.0021 * e * sin_2m + 0.0012 * sin_mp_and_2f1 + 0.0006 * e * sin_2mp_and_m;
+    jde = jde - 0.0004 * sin_3mp - 0.0003 * e * sin_m_and_2f1 + 0.0003 * sin_a1 - 0.0002 * e * sin_m_2f1;
+    jde = jde - 0.0002 * e * sin_2mp_m - 0.0002 * sin_om;
+
+    var p: f64 = 0.2070 * e * sin_m + 0.0024 * e * sin_2m - 0.0392 * sin_mp + 0.0116 * sin_2mp;
+    p = p - 0.0073 * e * sin_sum + 0.0067 * e * sin_dif + 0.0118 * sin_2f1;
+    var q: f64 = 5.2207 - 0.0048 * e * cos_m + 0.0020 * e * cos_2m - 0.3299 * cos_mp;
+    q = q - 0.0060 * e * cos_sum + 0.0041 * e * cos_dif;
+    var w: f64 = f64_abs(cos_f1);
+    out[0] = jde;
+    out[1] = (p * cos_f1 + q * sin_f1) * (1.0 - 0.0048 * w);
+    out[2] = 0.0059 + 0.0046 * e * cos_m - 0.0182 * cos_mp + 0.0004 * cos_2mp - 0.0005 * cos_sum;
+    return 1;
+}
+
+# The number of the first lunation whose New Moon, or for an `offset` of 0.5 whose Full Moon, can be after the JD `jd`.
+#must_use
+fn _jyotish_first_k(jd: f64, offset: f64): f64 {
+    var gone: f64 = (jd - _JYOTISH_ECLIPSE_LUNATION_EPOCH) / _JYOTISH_ECLIPSE_SYNODIC_MONTH - offset;
+    return f64_floor(gone) - 1.0 + offset;
+}
+
+# How large the Moon looks beside the Sun where the eclipse is greatest, for a shadow axis `g` radii of the Earth from
+# its centre at the JD `jde`: she is nearer there than from the centre.
+#must_use
+fn _jyotish_central_ratio(jde: f64, g: f64): f64 {
+    var sun_au: f64 = jyotish_sun_distance_au(jde);
+    var moon_km: f64 = jyotish_moon_distance_km(jde);
+    var sun_sd: f64 = 959.63 / sun_au;
+    var off: f64 = _jyotish_max(1.0 - g * g, 0.0);
+    var near: f64 = moon_km - _JYOTISH_ECLIPSE_EARTH_RADIUS_KM * f64_sqrt(off);
+    return (358473400.0 / near) / sun_sd;
+}
+
+# Puts at `out` the kind and the magnitude of the solar eclipse whose greatest moment, γ and u are given, and returns 1;
+# or returns 0, with nothing written, when there is none. Where the axis misses the Earth the magnitude goes by how far
+# past the limb it goes, and the umbra may still graze it.
+#must_use
+fn _jyotish_classify_solar(out: *JyotishEclipse, jde: f64, gamma: f64, u: f64): i64 {
+    var g: f64 = f64_abs(gamma);
+    if (g > 1.5433 + u) { return 0; }
+    var kind = JYOTISH_ECLIPSE_TYPE_SOLAR_ANNULAR;
+    if (u < 0.0) { kind = JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL; }
+    if (g < 0.9972) {
+        if (u >= 0.0 && (u > 0.0047) == 0) {
+            var edge: f64 = 0.00464 * f64_sqrt(1.0 - g * g);
+            if (u < edge) { kind = JYOTISH_ECLIPSE_TYPE_SOLAR_HYBRID; }
+        }
+        out.magnitude = _jyotish_central_ratio(jde, g);
+    } else {
+        if (g >= 0.9972 + f64_abs(u)) { kind = JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL; }
+        out.magnitude = (1.5433 + u - g) / (0.5461 + 2.0 * u);
+    }
+    out.eclipse_type = kind;
+    return 1;
+}
+
+# Puts at `out` the kind and the magnitude of the lunar eclipse whose γ and u are given, and returns 1; or returns 0,
+# with nothing written, when there is none. The magnitude is the umbra's for a total or a partial one and the penumbra's
+# for a penumbral one.
+#must_use
+fn _jyotish_classify_lunar(out: *JyotishEclipse, gamma: f64, u: f64): i64 {
+    var g: f64 = f64_abs(gamma);
+    var penumbral: f64 = (1.5573 + u - g) / 0.5450;
+    var umbral: f64 = (1.0128 - u - g) / 0.5450;
+    if (penumbral <= 0.0) { return 0; }
+    out.eclipse_type = JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL;
+    out.magnitude = penumbral;
+    if (umbral > 0.0) {
+        out.eclipse_type = JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL;
+        if (umbral >= 1.0) { out.eclipse_type = JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL; }
+        out.magnitude = umbral;
+    }
+    return 1;
+}
+
+# ── the searches ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the first eclipse after the JD `jd`, solar for a `solar` of 1 and else lunar.
+fn _jyotish_next_eclipse(out: *JyotishEclipse, jd: f64, solar, err: *JyotishError): i64 {
+    if (_jyotish_is_finite(jd) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "non-finite Julian Date {}", jd, 0);
+    }
+    var offset: f64 = 0.5;
+    var word = "lunar";
+    if (solar == 1) {
+        offset = 0.0;
+        word = "solar";
+    }
+    var k: f64 = _jyotish_first_k(jd, offset);
+    for (var n = 0; n < _JYOTISH_ECLIPSE_MAX_SEARCH_LUNATIONS + 2; n += 1) {
+        var sz: f64[3];
+        if (_jyotish_syzygy(&sz, k, solar) == 1 && sz[0] > jd) {
+            var found: JyotishEclipse;
+            var is_one = 0;
+            if (solar == 1) {
+                is_one = _jyotish_classify_solar(&found, sz[0], sz[1], sz[2]);
+            } else {
+                is_one = _jyotish_classify_lunar(&found, sz[1], sz[2]);
+            }
+            if (is_one == 1) {
+                out.eclipse_type = found.eclipse_type;
+                out.jd_max = sz[0];
+                out.magnitude = found.magnitude;
+                out.gamma = sz[1];
+                return JYOTISH_ERR_NONE;
+            }
+        }
+        k = k + 1.0;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "no {s} eclipse found within {i} lunations", word,
+      _JYOTISH_ECLIPSE_MAX_SEARCH_LUNATIONS);
+}
+
+# Puts at `out` the next solar eclipse after the JD `jd` of TT, wherever on the Earth it is seen.
+# JYOTISH_ERR_INVALID_PARAMETER for a JD that is not finite, and JYOTISH_ERR_EPHEMERIS when four years bring none, which
+# only a date over a hundred thousand years off does. The reason is in `err`, which may be 0, and `out` is as it was.
+fn jyotish_next_solar_eclipse(out: *JyotishEclipse, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::eclipse::next_solar_eclipse");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    return _jyotish_next_eclipse(out, jd, 1, err);
+}
+
+# Puts at `out` the next lunar eclipse after the JD `jd` of TT. Refuses as jyotish_next_solar_eclipse does.
+fn jyotish_next_lunar_eclipse(out: *JyotishEclipse, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::eclipse::next_lunar_eclipse");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    return _jyotish_next_eclipse(out, jd, 0, err);
+}
+
+# The greatest moment of the eclipse at `ecl`.
+#must_use
+fn _jyotish_eclipse_jd(ecl: *JyotishEclipse): f64 { return ecl.jd_max; }
+
+# Puts in `out`, an array that jyotish_buf_init has made, every eclipse of the Gregorian year `year`, solar and lunar,
+# in order of time: Rust's `eclipses_in_year`. An element is a JyotishEclipse, and a year has four to seven. What `out`
+# held is replaced. A year that jyotish_gregorian_to_jd refuses, or whose next it does, is
+# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and memory that is refused is
+# JYOTISH_ERR_OUT_OF_MEMORY; `out` is then as it was.
+fn jyotish_eclipses_in_year(out: *JyotishBuf, year, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::eclipse::eclipses_in_year");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var start: f64[1];
+    var end: f64[1];
+    var e = jyotish_gregorian_to_jd(&start, year, 1, 1, 0, 0, 0.0, err);
+    if (e == JYOTISH_ERR_NONE) { e = jyotish_gregorian_to_jd(&end, year + 1, 1, 1, 0, 0, 0.0, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var size = sizeof(JyotishEclipse);
+    # Each is 20 days or more past the last of its sort, so a year has room for 19 of either.
+    var all: JyotishEclipse[40];
+    var n = 0;
+    for (var solar = 1; solar >= 0; solar -= 1) {
+        var from: f64 = start[0];
+        for (var k = 0; k < 20; k += 1) {
+            var ecl: JyotishEclipse;
+            if (solar == 1) { e = jyotish_next_solar_eclipse(&ecl, from, 0); } else {
+                e = jyotish_next_lunar_eclipse(&ecl, from, 0);
+            }
+            if (e != JYOTISH_ERR_NONE || (ecl.jd_max < end[0]) == 0) { break; }
+            from = ecl.jd_max + 20.0;
+            var at = n;                                     # past the last that is no later
+            while (at > 0 && _jyotish_total_cmp(_jyotish_eclipse_jd(&all + (at - 1) * size), ecl.jd_max) > 0) {
+                memcpy(&all + at * size, &all + (at - 1) * size, size);
+                at -= 1;
+            }
+            memcpy(&all + at * size, &ecl, size);
+            n += 1;
+        }
+    }
+    e = _jyotish_buf_reserve(out, n, size);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    memcpy(out.ptr, &all, n * size);
+    out.len = n;
+    return JYOTISH_ERR_NONE;
+}

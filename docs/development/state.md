@@ -40,11 +40,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M6 part 1: `event` and `phase` | done 2026-12-20 (e4cd047) |
 | M6 part 2: `transit` | done 2026-12-20 (7df8e5c) |
 | M6 part 3: `phenomena` | done 2026-12-20 (d9b5468) |
-| M6 part 4: `riseset` | done 2026-12-20, not yet committed |
-| M6, the rest: `eclipse` | — |
+| M6 part 4: `riseset` | done 2026-12-20 (ace7190) |
+| M6 part 5: `eclipse` | done 2026-12-20, not yet committed |
 | M7, M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M6 part 5, 2026-12-20
+
+- **M6 is whole**: 101 of 101 items of its surface, its 92 tests and its 11 benches. All 49 of 1.1.0's benches have their twins now.
+- **`src/eclipse.cyr`**: the next solar and lunar eclipse, the eclipses of a year, and an eclipse with its words and its JSON, by Meeus's chapter 54 as 1.1.0 has it.
+  What P7 measured against NASA's canon is in the module's head (A11).
+- **The Moon's distance is worked out for a central solar eclipse alone**, the only one whose magnitude needs it; 1.1.0 does it for every lunation it looks at. So
+  `next_solar_eclipse` takes 3.2 µs and `next_lunar_eclipse` 1.7 µs, where 1.1.0's record has 26 µs and 11 µs, with the same bits as the model.
+- **A year's eclipses are an owned array** (ADR 002 row 7), made whole before it is filled, so memory that is refused leaves the caller's as it was. A year has four
+  to seven, by a count of every fourth year from −1000 to 3000.
+- **The bits gate**: 44,430 rows, 663 of them `eclipse`'s, 196 the enum's and the record's JSON and 4 constants. **Tests**: 1.1.0's 16, what is refused, and the
+  record's JSON cut short at every byte and refused memory at every point.
 
 ### M6 part 4, 2026-12-20
 
@@ -392,13 +404,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 46 files in `[lib]`, through M6 part 4: 6,639 lines by hand, and 28,895 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 47 files in `[lib]`, through M6: 7,020 lines by hand, and 28,909 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-32 suites, 830 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 333 are ported, and 47
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 43,567 rows, bit for bit, and the sky gate 11,318 places.
+33 suites, 877 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 349 are ported, and all
+49 of its benches; its 114 documentation examples wait for M8. The golden replay is 44,430 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -412,7 +424,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M6 part 5**: `eclipse`, solar and lunar, by Meeus's chapter 54, which ends M6. Then M7, the JPL kernels.
+**M7**: `jpl`, the reader of JPL's SPK kernels, with fuzzed headers, summaries and records. Then M8, the release.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

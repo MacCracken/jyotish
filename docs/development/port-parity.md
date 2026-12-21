@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M6 part 5 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `eclipse` | 663 | the kinds' texts and an eclipse's; Meeus's sums for 150 lunations over −20 to 4020, most of them too far from a node; the kind and magnitude for 304 shadows, on each of Meeus's limits and the numbers beside it, north and south; the next eclipse of either sort from 78 dates, the moment of one among them, to 1e300; the eclipses of 39 years, −100000 to 100000 |
+| `json` | +196 | `EclipseType` and `Eclipse` as serde_json writes and reads them |
+
+**How far the method goes**: from some 180,000 years off its sums find no eclipse in 50 lunations, and the search says so.
+
 ## M6 part 4 (2026-12-20)
 
 | Module | Rows | What |
