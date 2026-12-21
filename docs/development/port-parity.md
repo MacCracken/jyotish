@@ -263,6 +263,13 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M4 part 2 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `planetary` | 1,147 | the Earth's place, and each planet's heliocentric place, its place on another date's equinox, its geocentric place and its Keplerian one, at 25 dates over −2000 to 6000 and 1e300; all eight at once at 8 of them; the turn from heliocentric to geocentric 150 times; Kepler's equation at 128 anomalies, among them those it cannot solve; the Sun, the Moon and the dates that are refused, with 1.1.0's messages |
+| `nutation` | +108 | the ecliptic precession back to J2000.0, the inverse of the one before it, at the same places |
+
 ## M4 part 1 (2026-12-20)
 
 | Module | Rows | What |

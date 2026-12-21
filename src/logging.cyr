@@ -133,13 +133,16 @@ fn _jyotish_span(level, name: cstring): i64 {
     return sakshi_span_enter_at(level, name, n);
 }
 
-# One of 1.1.0's events with a field that is an f64: "<target>: <message> <key>=<value>" at `level`, the value as Rust's
-# `{}` writes it, when the level lets it through. Text that memory refuses is left out, and the event still goes.
-fn _jyotish_event_f64(level, target: cstring, message: cstring, key: cstring, value: f64): i64 {
+# One of 1.1.0's events: "<target>: <message> <fields>" at `level`, when the level lets it through. `fields` is as
+# "year={}", its placeholders filled from a, b and c as _jyotish_buf_format fills them, an f64 as Rust's `{}` writes it.
+# Text that memory refuses is left out, and the event still goes.
+fn _jyotish_event(level, target: cstring, message: cstring, fields: cstring, a, b, c): i64 {
     if (level > sakshi_get_level()) { return 0; }
     var ev: JyotishBuf;
     jyotish_buf_init(&ev, 0);
-    if (_jyotish_buf_format(&ev, "{s}: {s} {s}={}", target, message, key, value) != JYOTISH_ERR_NONE) { ev.len = 0; }
+    var e = _jyotish_buf_format(&ev, "{s}: {s} ", target, message, 0, 0);
+    e = e | _jyotish_buf_format(&ev, fields, a, b, c, 0);
+    if (e != JYOTISH_ERR_NONE) { ev.len = 0; }
     if (level == SK_ERROR) { sakshi_error(ev.ptr, ev.len); }
     if (level == SK_WARN) { sakshi_warn(ev.ptr, ev.len); }
     if (level == SK_INFO) { sakshi_info(ev.ptr, ev.len); }

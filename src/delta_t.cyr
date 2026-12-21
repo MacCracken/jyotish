@@ -124,8 +124,8 @@ fn jyotish_delta_t(year: f64): f64 {
     if (year > last && year < _JYOTISH_DELTA_T_LONG_TERM_JOIN) { return _jyotish_predicted_delta_t(year); }
     #ifdef JYOTISH_LOGGING
     if ((year >= -500.0 && year < _JYOTISH_DELTA_T_LONG_TERM_JOIN) == 0) {
-        _jyotish_event_f64(SK_DEBUG, "jyotish::delta_t",
-          "ΔT extrapolated outside −500…2150 (uncertainty grows ~quadratically)", "year", year);
+        _jyotish_event(SK_DEBUG, "jyotish::delta_t",
+          "ΔT extrapolated outside −500…2150 (uncertainty grows ~quadratically)", "year={}", year, 0, 0);
     }
     #endif
     if (year < first) {

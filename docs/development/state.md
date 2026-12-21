@@ -29,11 +29,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M3 part 1: `vsop87` | done 2026-12-20 (f0147d0) |
 | M3 part 2: `top2013` | done 2026-12-20 (ba30e2f) |
 | M3 part 3: `elp2000` | done 2026-12-20 (1445152) |
-| M4 part 1: `sun` and `moon` | done 2026-12-20, not yet committed |
-| M4, the rest: `planetary`, `aberration`, `apparent`, the sky gate | — |
+| M4 part 1: `sun` and `moon` | done 2026-12-20 (e8ddc1b) |
+| M4 part 2: `planetary` | done 2026-12-20, not yet committed |
+| M4, the rest: `aberration`, `apparent`, the sky gate | — |
 | M5–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M4 part 2, 2026-12-20
+
+- **`src/planetary.cyr`**: a planet's geocentric place, all eight at once, and the Keplerian orbits of the Meeus tier with JPL's mean elements, generated in
+  `src/planetary_tables.cyr`. `jyotish_compute_all_positions` writes eight records to room its caller has, since there are always eight, and evaluates the Earth
+  once, where 1.1.0 does it for each: the same bits, in 502 µs.
+- **For A12**, which `apparent` will use: a planet's place at one date on the equinox of another, and in `nutation` the inverse of the ecliptic precession, which
+  1.1.0 has not.
+- **1.1.0's second event**: a Kepler solver that does not converge, at error, with its three fields. `_jyotish_event` takes a line of fields now, in place of the
+  one f64 of before, and will serve the three events still to come. `logging.tcyr` has its text; the replay takes such events and prints nothing.
+- **The bits gate**: 33,640 rows, 1,147 of them `planetary`'s and 108 the inverse precession's. **Tests**: 1.1.0's 12. **Benches**: Mars 107.7 µs and all eight
+  501.9 µs (1.1.0's record 29.2 and 206.8 µs), and those of part 1 taken again.
 
 ### M4 part 1, 2026-12-20
 
@@ -42,7 +55,7 @@ The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to 
   here, where the planets will find it.
 - **`src/moon.cyr`**: ELP/MPP02's place under the Moon's own names, her position, and Meeus's chapter 47 from two generated tables, `src/moon_tables.cyr`, in his
   order, which is 1.1.0's.
-- **The bits gate**: 32,385 rows, 630 of them `sun`'s and 420 `moon`'s. **Tests**: 1.1.0's 7 and 8. **Benches**: four twins, taken on a busy host and to be retaken.
+- **The bits gate**: 32,385 rows, 630 of them `sun`'s and 420 `moon`'s. **Tests**: 1.1.0's 7 and 8. **Benches**: four twins, taken again in part 2 on a quieter host.
 - **Found by the bits gate**: `1 | -1 =>` in a `match` is not two patterns but the value −1, so the terms with M once took E² for E, 1e-6° in the longitude. Nothing
   else in `src/` had it. No compiler or lint warning says so.
 
@@ -246,13 +259,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 29 files in `[lib]`, through M4 part 1: 3,268 lines by hand, and 28,475 generated (the constants, ΔT's observations, the nutation series,
-  VSOP87D, TOP2013, ELP/MPP02 and Meeus's Moon). `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 31 files in `[lib]`, through M4 part 2: 3,471 lines by hand, and 28,513 generated (the constants, ΔT's observations, the nutation series,
+  VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon and JPL's mean elements). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-16 suites, 435 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 122 are ported, and 21
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 32,385 rows, bit for bit.
+17 suites, 463 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 134 are ported, and 23
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 33,640 rows, bit for bit.
 
 ## Dependencies
 
@@ -266,8 +279,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M4 part 2**: `planetary`, the geocentric places of the planets with their light-time, and its Meeus forms; then `aberration` (A7) and `apparent` (A12, A13), and with
-them the sky gate, which compares with DE440 and DE441 (ADR 003). These are the first of the repairs that move an apparent place.
+**M4 part 3**: `aberration`, with Meeus's terms in T (A7) and the light-time callbacks (ADR 007). Then `apparent` (A12, A13), and with it the sky gate, which
+compares with DE440 and DE441 (ADR 003). These are the first of the repairs that move an apparent place.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -282,7 +295,6 @@ Each part ends with the full gate run, a summary and a request to commit.
   tables need it, never by loosening the count.
 - `cyrius distlib` refuses a module past 1,024 KB. A larger table goes in more than one file.
 - In a `match`, `1 | 2 =>` is the one value 3, not two patterns, and nothing warns. Give each value an arm of its own, or use `if`.
-- The benches of `sun` and `moon` want taking again on a quiet host: theirs were taken at a load of 5.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.

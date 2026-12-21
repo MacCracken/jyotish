@@ -318,6 +318,25 @@ fn _jyotish_precess_ecliptic_from_j2000(lon_deg: f64, lat_deg: f64, t: f64): (f6
     return (lon, _jyotish_to_degrees(lat));
 }
 
+# The place (longitude, latitude) in degrees on the ecliptic and equinox of J2000.0 of a place `lon_deg`, `lat_deg` on
+# the mean ecliptic and equinox `t` centuries on: the inverse of _jyotish_precess_ecliptic_from_j2000. 1.1.0 has none; a
+# planet's apparent place needs it (ADR 002 A12).
+#must_use
+fn _jyotish_precess_ecliptic_to_j2000(lon_deg: f64, lat_deg: f64, t: f64): (f64, f64) {
+    var eta_deg, big_pi_deg = jyotish_precession_ecliptic(t);
+    var p: f64 = jyotish_precession_longitude(t);
+    var sin_eta, cos_eta = _jyotish_sin_cos(_jyotish_to_radians(eta_deg));
+    var sin_u, cos_u = _jyotish_sin_cos(_jyotish_to_radians(big_pi_deg + p - lon_deg));
+    var sin_lat, cos_lat = _jyotish_sin_cos(_jyotish_to_radians(lat_deg));
+    var a: f64 = cos_eta * cos_lat * sin_u + sin_eta * sin_lat;
+    var b: f64 = cos_lat * cos_u;
+    var c: f64 = cos_eta * sin_lat - sin_eta * cos_lat * sin_u;
+    var turn: f64 = _jyotish_to_degrees(_jyotish_atan2(a, b));
+    var lon: f64 = jyotish_normalize_degrees(big_pi_deg - turn);
+    var lat: f64 = _jyotish_atan2(c, _jyotish_hypot(a, b));
+    return (lon, _jyotish_to_degrees(lat));
+}
+
 # The IAU 2006 equatorial precession angles (ζ_A, z_A, θ_A) in degrees at `t` (IERS Conventions 2010, eq. 5.40).
 #must_use
 fn jyotish_precession_equatorial(t: f64): (f64, f64, f64) {

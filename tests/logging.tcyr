@@ -10,14 +10,31 @@
 
 include "src/constants.cyr"
 include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
 include "src/numtext.cyr"
 include "src/owned.cyr"
 include "src/error.cyr"
 include "src/logging.cyr"
-include "src/coords.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
 include "src/calendar.cyr"
 include "src/delta_t_observed.cyr"
 include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/sun.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
@@ -173,6 +190,27 @@ fn delta_t_event() {
     return 0;
 }
 
+# The event of a Kepler solver that does not converge: 1.1.0's `tracing::error!`, with its three fields.
+fn kepler_event() {
+    test_group("the event of a Kepler solver that does not converge");
+    fl_poison_enable();
+    var live = fl_live_count();
+    forget(SK_ERROR);
+    var ea: f64 = _jyotish_solve_kepler(0.0, 1.0);
+    assert_eq(seen, 1, "one event where E − e sin E is flat");
+    assert_streq(&trail, "1:jyotish::planetary: Kepler solver did not converge m_rad=0 e=1 ea=0 ",
+      "... at error, with its fields");
+    forget(SK_ERROR);
+    ea = _jyotish_solve_kepler(F64_NAN, 0.25);
+    assert_streq(&trail, "1:jyotish::planetary: Kepler solver did not converge m_rad=NaN e=0.25 ea=NaN ",
+      "and for a NaN");
+    forget(SK_TRACE);
+    ea = _jyotish_solve_kepler(1.0, 0.25);
+    assert_eq(seen, 0, "none when it converges");
+    assert_eq(fl_live_count(), live, "every event's text was freed");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -181,6 +219,7 @@ fn main(): i64 {
     spans();
     spans_balance();
     delta_t_event();
+    kepler_event();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

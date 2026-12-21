@@ -48,4 +48,6 @@ def emit():
     places += [(rng.uniform(-360.0, 720.0), rng.uniform(-90.0, 90.0), rng.uniform(-30.0, 30.0)) for _ in range(200)]
     for lon, lat, t in places:
         m.row("nutation::precess_ecliptic_from_j2000", "C", f(lon, lat, t), f(*NU.precess_ecliptic_from_j2000(lon, lat, t)))
+    for lon, lat, t in places[:108]:
+        m.row("nutation::precess_ecliptic_to_j2000", "C", f(lon, lat, t), f(*NU.precess_ecliptic_to_j2000(lon, lat, t)))
     return m

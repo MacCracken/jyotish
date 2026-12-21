@@ -5,14 +5,14 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**122 of 404 tests, 0 of 114 documentation examples, 21 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**134 of 404 tests, 0 of 114 documentation examples, 23 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
-| M4 | 15 of 48 |  | 4 of 11 |
+| M4 | 27 of 48 |  | 6 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
@@ -275,18 +275,18 @@
 | `src/planet.rs` | `planet_display` | M1 | `tests/planet.tcyr:32` |
 | `src/planet.rs` | `planet_serde_roundtrip` | M1 | `tests/planet.tcyr:47` |
 | `src/planet.rs` | `position_serde_roundtrip` | M1 | `tests/planet.tcyr:60` |
-| `src/planetary.rs` | `kepler_circular_orbit` | M4 | — |
-| `src/planetary.rs` | `kepler_small_eccentricity` | M4 | — |
-| `src/planetary.rs` | `kepler_high_eccentricity` | M4 | — |
-| `src/planetary.rs` | `compute_venus_j2000` | M4 | — |
-| `src/planetary.rs` | `compute_mars_j2000` | M4 | — |
-| `src/planetary.rs` | `compute_jupiter_j2000` | M4 | — |
-| `src/planetary.rs` | `compute_all_planets` | M4 | — |
-| `src/planetary.rs` | `compute_pluto_high_eccentricity` | M4 | — |
-| `src/planetary.rs` | `heliocentric_dispatch` | M4 | — |
-| `src/planetary.rs` | `sun_moon_rejected` | M4 | — |
-| `src/planetary.rs` | `positions_vary_over_time` | M4 | — |
-| `src/planetary.rs` | `outer_planets_reasonable_distances` | M4 | — |
+| `src/planetary.rs` | `kepler_circular_orbit` | M4 | `tests/planetary.tcyr:40` |
+| `src/planetary.rs` | `kepler_small_eccentricity` | M4 | `tests/planetary.tcyr:40` |
+| `src/planetary.rs` | `kepler_high_eccentricity` | M4 | `tests/planetary.tcyr:40` |
+| `src/planetary.rs` | `compute_venus_j2000` | M4 | `tests/planetary.tcyr:60` |
+| `src/planetary.rs` | `compute_mars_j2000` | M4 | `tests/planetary.tcyr:60` |
+| `src/planetary.rs` | `compute_jupiter_j2000` | M4 | `tests/planetary.tcyr:60` |
+| `src/planetary.rs` | `compute_all_planets` | M4 | `tests/planetary.tcyr:76` |
+| `src/planetary.rs` | `compute_pluto_high_eccentricity` | M4 | `tests/planetary.tcyr:61` |
+| `src/planetary.rs` | `heliocentric_dispatch` | M4 | `tests/planetary.tcyr:99` |
+| `src/planetary.rs` | `sun_moon_rejected` | M4 | `tests/planetary.tcyr:150` |
+| `src/planetary.rs` | `positions_vary_over_time` | M4 | `tests/planetary.tcyr:76` |
+| `src/planetary.rs` | `outer_planets_reasonable_distances` | M4 | `tests/planetary.tcyr:61` |
 | `src/refraction.rs` | `bennett_at_horizon` | M5 | — |
 | `src/refraction.rs` | `bennett_at_zenith` | M5 | — |
 | `src/refraction.rs` | `bennett_at_10_degrees` | M5 | — |
@@ -553,8 +553,8 @@
 | `benches/benchmarks.rs` | `lunar_longitude` | M4 | `tests/moon.bcyr:2` |
 | `benches/benchmarks.rs` | `lunar_position` | M4 | `tests/moon.bcyr:2` |
 | `benches/benchmarks.rs` | `elp2000_coordinates` | M3 | `tests/elp2000.bcyr:2` |
-| `benches/benchmarks.rs` | `mars_position` | M4 | — |
-| `benches/benchmarks.rs` | `all_planet_positions` | M4 | — |
+| `benches/benchmarks.rs` | `mars_position` | M4 | `tests/planetary.bcyr:2` |
+| `benches/benchmarks.rs` | `all_planet_positions` | M4 | `tests/planetary.bcyr:2` |
 | `benches/benchmarks.rs` | `nutation_components` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `true_obliquity` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `nutation_components_2006a` | M2 | `tests/nutation.bcyr:2` |

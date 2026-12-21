@@ -545,15 +545,31 @@ def moon_tables_file():
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def planetary_tables_file():
+    """src/planetary_tables.cyr: JPL's mean elements for 1800–2050, the Earth and Moon's barycentre and then Mercury to Pluto."""
+    from model import planetary as PL
+    names = ("EM Bary", *PL.PLANETS)
+    lines = [MARK, "#", *(f"# {x}" for x in textwrap.wrap(
+        "Keplerian elements for approximate positions of the major planets (E. M. Standish, JPL), table 1, fitted over 1800–2050 on the mean ecliptic and "
+        "equinox of J2000.0, as the pages published.py pins have it; Pluto's row is from the page that JPL has since replaced. A row is the semi-major axis "
+        "in au, the eccentricity, and in degrees the inclination, the mean longitude and the longitudes of the perihelion and the node, each its value at "
+        "J2000.0 and then its rate a Julian century, as the bits of their binary64s (ADR 006).", 116)), "",
+        f"# {', '.join(names).replace('EM Bary', 'The barycentre')}.", f"var _jyotish_mean_elements: i64[{12 * len(names)}] = {{"]
+    for j, n in enumerate(names):
+        cells = [f"0x{M.bits(x):016X}" for pair in PL.ELEMENTS[n] for x in pair]
+        lines += [f"    {', '.join(cells[:4])},", f"    {', '.join(cells[4:8])},", f"    {', '.join(cells[8:])}{',' if j + 1 < len(names) else ''}"]
+    return "\n".join(lines + ["};"]) + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
              "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file,
-             "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file,
+             "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file, "src/planetary_tables.cyr": planetary_tables_file,
              **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
-           EPO.emit_sun, EPO.emit_moon)
+           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
-            "sun", "moon")   # tests/golden/modules.txt
+            "sun", "moon", "planetary")   # tests/golden/modules.txt
 
 
 def committed():

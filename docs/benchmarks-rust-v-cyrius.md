@@ -18,13 +18,13 @@ gated.
 | `gmst_degrees` | 34.5 ns | 27 ns |
 | `unix_to_jd` | 2.4 ns | 5 ns |
 | `delta_t` | 60.9 ns | 53 ns |
-| `solar_longitude` | 4.57 µs | 18.8 µs |
-| `solar_position` | 8.55 µs | 31.8 µs |
-| `lunar_longitude` | 15.86 µs | 42.1 µs |
-| `lunar_position` | 29.63 µs | 78.9 µs |
+| `solar_longitude` | 4.57 µs | 17.3 µs |
+| `solar_position` | 8.55 µs | 29.0 µs |
+| `lunar_longitude` | 15.86 µs | 37.1 µs |
+| `lunar_position` | 29.63 µs | 69.8 µs |
 | `elp2000_coordinates` | 29.73 µs | 68.3 µs |
-| `mars_position` | 29.18 µs | — |
-| `all_planet_positions` | 206.84 µs | — |
+| `mars_position` | 29.18 µs | 107.7 µs |
+| `all_planet_positions` | 206.84 µs | 501.9 µs |
 | `nutation_components` | 2.62 µs | 9.0 µs |
 | `true_obliquity` | 2.64 µs | 9.0 µs |
 | `nutation_components_2006a` | 118.46 µs | 186 µs |
@@ -80,6 +80,6 @@ gated.
 - **M3 part 3, 2026-12-20** (`tests/elp2000.bcyr`; two runs, 69.2 and 68.3 µs, load average 1.5 to 2.8): `elp2000_coordinates`. P6's floor is 47.6 µs: 6,663 complex
   products, 2,963 Kahan additions and 13 sin_cos. The rest is finding each factor's place. It took 89 µs with the places read by index; written out for each count
   of factors, the products gained 3 % more, which was not worth the code.
-- **M4 part 1, 2026-12-20** (`tests/sun.bcyr`, `tests/moon.bcyr`): `solar_longitude`, `solar_position`, `lunar_longitude` and `lunar_position`. **Taken on a busy host**,
-  load average 5 to 6 from another program's tests: the least window of two runs, and still high. `lunar_position` is `elp2000_coordinates` and little more, which
-  took 68.3 µs on a quiet one. To be taken again. P6's floors are 15.7, 25.9, 25.2 and 47.6 µs.
+- **M4 parts 1 and 2, 2026-12-20** (`tests/sun.bcyr`, `tests/moon.bcyr`, `tests/planetary.bcyr`; the least window, load average 3.3, falling, with another
+  program's work beside it): the Sun's and the Moon's two each, `mars_position` and `all_planet_positions`. P6's floors are 15.7, 25.9, 25.2, 47.6, 96.7 and
+  625.2 µs. The last is under its floor because the port evaluates the Earth once for the eight planets, where 1.1.0, and so P6's count, does it eight times.

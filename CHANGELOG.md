@@ -59,6 +59,9 @@ release milestone.
 - **M4 part 1, the Sun and the Moon**: `src/sun.cyr` and `src/moon.cyr`, with Meeus's chapters 25 and 47 and his tables 47.A and 47.B generated. The equation of
   time takes the whole of Meeus's eccentricity (ADR 002 A8). 1,050 golden rows replay bit for bit; 1.1.0's 15 tests of the two modules and their four benches are
   ported.
+- **M4 part 2, the planets**: `src/planetary.cyr`, the geocentric places of Mercury to Pluto, one or all eight, and those of the Keplerian orbits with JPL's mean
+  elements, generated. The Earth is evaluated once for all eight. 1.1.0's event of a Kepler solver that does not converge is in, under `-D JYOTISH_LOGGING`. 1,255
+  golden rows replay bit for bit; 1.1.0's 12 tests of the module and its two benches are ported.
 
 ### Changed
 

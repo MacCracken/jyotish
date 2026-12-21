@@ -35,6 +35,8 @@ include "src/elp2000.cyr"
 include "src/sun.cyr"
 include "src/moon_tables.cyr"
 include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_json.cyr"
@@ -284,9 +286,18 @@ fn _par_replay(p, n): i64 {
     return rows;
 }
 
+#ifdef JYOTISH_LOGGING
+# Takes the events of the rows past what a formula can do, a date of 1e300 or NaN, so that the replay's output is the
+# same with the spans compiled in: they are built and freed, and not printed. logging.tcyr has their text.
+fn _par_quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
 # Replays every module modules.txt lists, and says how it went.
 fn main(): i64 {
     alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&_par_quiet);
+    #endif
     fl_poison_enable();          # so that fl_live_count counts, and a write outside a block is caught
     test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
     var size = 0;

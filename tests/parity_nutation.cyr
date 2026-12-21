@@ -62,6 +62,10 @@ fn _par_precessions(fp, n, x: f64, y: f64, z: f64): i64 {
         var lon, lat = _jyotish_precess_ecliptic_from_j2000(x, y, z);
         return 1 + _par_got_f2(lon, lat);
     }
+    if (_par_eq(fp, n, "nutation::precess_ecliptic_to_j2000") == 1) {
+        var lon0, lat0 = _jyotish_precess_ecliptic_to_j2000(x, y, z);
+        return 1 + _par_got_f2(lon0, lat0);
+    }
     if (_par_eq(fp, n, "nutation::precess_longitude") == 1) { return 1 + _par_got_f(jyotish_precess_longitude(x, y)); }
     if (_par_eq(fp, n, "nutation::deprecess_longitude") == 1) {
         return 1 + _par_got_f(jyotish_deprecess_longitude(x, y));

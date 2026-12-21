@@ -1,0 +1,178 @@
+# planetary.tcyr — the planets' geocentric places: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's,
+# and the event of a Kepler solver that does not converge is logging.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/sun.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/planetary.rs: kepler_circular_orbit, kepler_small_eccentricity, kepler_high_eccentricity
+fn kepler() {
+    test_group("Kepler's equation");
+    assert_eq(close(_jyotish_solve_kepler(1.5, 0.0), 1.5, 0.000000000001), 1, "in a circle E is M");
+    var a: f64 = _jyotish_solve_kepler(1.0, 0.01);
+    var sin_a: f64 = _jyotish_sin(a);
+    assert_eq(close(a - 0.01 * sin_a, 1.0, 0.000000000001), 1, "for e = 0.01 it holds to 1e-12");
+    var b: f64 = _jyotish_solve_kepler(0.5, 0.9);
+    var sin_b: f64 = _jyotish_sin(b);
+    assert_eq(close(b - 0.9 * sin_b, 0.5, 0.000000000001), 1, "and for e = 0.9");
+}
+
+# 1 when `planet` at J2000.0 is `least` to `most` au away, with its longitude in [0°, 360°) and its own name on it.
+fn away(planet, least: f64, most: f64): i64 {
+    var p: JyotishPlanetaryPosition;
+    if (jyotish_compute_position(&p, planet, J2000, 0) != JYOTISH_ERR_NONE) { return 0; }
+    if (p.planet != planet || p.longitude_deg < 0.0 || p.longitude_deg >= 360.0) { return 0; }
+    return p.distance_au > least && p.distance_au < most && f64_abs(p.latitude_deg) < 20.0;
+}
+
+# rust src/planetary.rs: compute_venus_j2000, compute_mars_j2000, compute_jupiter_j2000
+# rust src/planetary.rs: compute_pluto_high_eccentricity, outer_planets_reasonable_distances
+fn distances() {
+    test_group("the planets at J2000.0");
+    var p: JyotishPlanetaryPosition;
+    assert_eq(away(JYOTISH_PLANET_VENUS, 0.2, 1.8), 1, "Venus is 0.2 to 1.8 au away");
+    assert_eq(jyotish_compute_position(&p, JYOTISH_PLANET_VENUS, J2000, 0), JYOTISH_ERR_NONE, "... and there");
+    assert(f64_abs(p.latitude_deg) < 5.0, "... within 5° of the ecliptic");
+    assert_eq(away(JYOTISH_PLANET_MARS, 0.3, 2.7), 1, "Mars 0.3 to 2.7");
+    assert_eq(away(JYOTISH_PLANET_JUPITER, 3.9, 6.5), 1, "Jupiter 3.9 to 6.5");
+    assert_eq(away(JYOTISH_PLANET_SATURN, 7.0, 12.0), 1, "Saturn 7 to 12");
+    assert_eq(away(JYOTISH_PLANET_URANUS, 17.0, 22.0), 1, "Uranus 17 to 22");
+    assert_eq(away(JYOTISH_PLANET_NEPTUNE, 28.0, 32.0), 1, "Neptune 28 to 32");
+    assert_eq(away(JYOTISH_PLANET_PLUTO, 25.0, 55.0), 1, "and Pluto 25 to 55");
+}
+
+# rust src/planetary.rs: compute_all_planets, positions_vary_over_time
+fn all_eight() {
+    test_group("all eight");
+    var room: i64[40];
+    var all: *JyotishPlanetaryPosition = &room;
+    assert_eq(sizeof(JyotishPlanetaryPosition), 40, "a position is five words");
+    assert_eq(jyotish_compute_all_positions(all, J2000, 0), JYOTISH_ERR_NONE, "Mercury to Pluto");
+    var ok = 0;
+    for (var k = 0; k < 8; k += 1) {
+        var p: JyotishPlanetaryPosition;
+        var q: *JyotishPlanetaryPosition = all + k;
+        var e = jyotish_compute_position(&p, JYOTISH_PLANET_MERCURY + k, J2000, 0);
+        if (e == JYOTISH_ERR_NONE && memeq(&p, q, 40) == 1 && q.distance_au > 0.0) { ok += 1; }
+    }
+    assert_eq(ok, 8, "each is the one that its planet's own call gives, to the bit");
+    var now: JyotishPlanetaryPosition;
+    var later: JyotishPlanetaryPosition;
+    var e = jyotish_compute_position(&now, JYOTISH_PLANET_MARS, J2000, 0);
+    e = e | jyotish_compute_position(&later, JYOTISH_PLANET_MARS, J2000 + 30.0, 0);
+    var moved: f64 = now.longitude_deg - later.longitude_deg;
+    assert(e == JYOTISH_ERR_NONE && f64_abs(moved) > 0.1, "and Mars moves in a month");
+}
+
+# rust src/planetary.rs: heliocentric_dispatch
+fn theories() {
+    test_group("which theory gives what");
+    var a: f64[3];
+    var b: f64[3];
+    var inner = 0;
+    for (var p = JYOTISH_PLANET_MERCURY; p <= JYOTISH_PLANET_MARS; p += 1) {
+        var e = _jyotish_heliocentric(&a, p, J2000, 0);
+        e = e | jyotish_vsop87_planet_heliocentric(&b, p, J2000, 0);
+        var lon, lat = jyotish_vsop87d_to_iau2006(b[0], b[1], J2000);
+        var same = a[0] == lon && a[1] == lat && a[2] == b[2];
+        if (e == JYOTISH_ERR_NONE && same && close(a[0], b[0], 0.2 / 3600.0) == 1) { inner += 1; }
+    }
+    assert_eq(inner, 3, "Mercury to Mars are VSOP87D's, moved by under 0.2″ to the common frame");
+    var outer = 0;
+    for (var o = JYOTISH_PLANET_JUPITER; o <= JYOTISH_PLANET_PLUTO; o += 1) {
+        var e = _jyotish_heliocentric(&a, o, J2000, 0);
+        e = e | jyotish_top2013_planet_heliocentric(&b, o, J2000, 0);
+        if (e == JYOTISH_ERR_NONE && a[0] == b[0] && a[1] == b[1] && a[2] == b[2]) { outer += 1; }
+    }
+    assert_eq(outer, 5, "Jupiter to Pluto are TOP2013's");
+    assert(_jyotish_heliocentric(&a, JYOTISH_PLANET_PLUTO, F64_NAN, 0) != JYOTISH_ERR_NONE, "which refuses a NaN");
+}
+
+# 1 when `planet` is refused with the message `want`, with nothing written, by both of the functions of one planet.
+fn refused(planet, want: cstring): i64 {
+    var err: JyotishError;
+    var text: JyotishBuf;
+    var p: JyotishPlanetaryPosition;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var ok = 1;
+    for (var which = 0; which < 2; which += 1) {
+        p.planet = 77;
+        var e = 0;
+        if (which == 0) {
+            e = jyotish_compute_position(&p, planet, J2000, &err);
+        } else {
+            e = jyotish_compute_position_meeus(&p, planet, J2000, &err);
+        }
+        if (e != JYOTISH_ERR_INVALID_PARAMETER || err.code != e || p.planet != 77) { ok = 0; }
+        text.len = 0;
+        if (jyotish_error_display(&err, &text) != JYOTISH_ERR_NONE) { ok = 0; }
+        if (text.len != strlen(want)) { ok = 0; } elif (memeq(text.ptr, want, text.len) == 0) { ok = 0; }
+    }
+    if (jyotish_compute_position(&p, planet, J2000, 0) != JYOTISH_ERR_INVALID_PARAMETER) { ok = 0; }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    return ok;
+}
+
+# rust src/planetary.rs: sun_moon_rejected
+fn refusals() {
+    test_group("what is refused");
+    var want = "invalid parameter: use sun/moon module for Sun/Moon positions";
+    assert_eq(refused(JYOTISH_PLANET_SUN, want) + refused(JYOTISH_PLANET_MOON, want), 2, "the Sun and the Moon");
+    assert_eq(refused(10, "invalid parameter: 10 is no body of JyotishPlanet"), 1,
+      "a number past Pluto (ADR 002 row 8)");
+    var room: i64[40];
+    for (var k = 0; k < 40; k += 1) { room[k] = 5; }
+    var e = jyotish_compute_all_positions(&room, F64_NAN, 0);
+    var kept = 0;
+    for (var j = 0; j < 40; j += 1) { if (room[j] == 5) { kept += 1; } }
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && kept == 40, "a NaN for all eight, with nothing written");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    kepler();
+    distances();
+    all_eight();
+    theories();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

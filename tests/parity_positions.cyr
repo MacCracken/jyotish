@@ -1,5 +1,5 @@
-# parity_positions.cyr — the dispatchers of the golden modules `sun` and `moon` for tests/parity.tcyr. A position is its
-# body, its three numbers and its timestamp.
+# parity_positions.cyr — the dispatchers of the golden modules `sun`, `moon` and `planetary` for tests/parity.tcyr. A
+# position is its body, its three numbers and its timestamp. A refusal is its variant and its Display text.
 
 # Records a position.
 fn _par_got_position(p: *JyotishPlanetaryPosition): i64 {
@@ -41,8 +41,72 @@ fn _par_moon(fp, n, jd: f64): i64 {
     return 1 + _par_got_position(&p);
 }
 
-# sun and moon.
+# What cannot refuse in planetary: 1, or 0 for another function.
+fn _par_planetary_parts(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    if (_par_eq(fp, n, "planetary::earth_heliocentric") == 1) {
+        var e_lon, e_lat, e_r = _jyotish_earth_heliocentric(x);
+        return 1 + _par_got_f3(e_lon, e_lat, e_r);
+    }
+    if (_par_eq(fp, n, "planetary::heliocentric_to_geocentric") == 1) {
+        var lon, lat, r = _jyotish_heliocentric_to_geocentric(x, _par_f(1), _par_f(2), _par_f(3), _par_f(4), _par_f(5));
+        return 1 + _par_got_f3(lon, lat, r);
+    }
+    if (_par_eq(fp, n, "planetary::solve_kepler") == 1) { return 1 + _par_got_f(_jyotish_solve_kepler(x, _par_f(1))); }
+    return 0;
+}
+
+# A body's place, recorded if it has one: its code, or -1 for another function.
+fn _par_planetary_place(fp, n, err: *JyotishError): i64 {
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var jd: f64 = _par_f(1);
+    var h: f64[3];
+    var p: JyotishPlanetaryPosition;
+    var e = 0;
+    if (_par_eq(fp, n, "planetary::heliocentric") == 1) {
+        e = _jyotish_heliocentric(&h, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_vector(&h); }
+    } elif (_par_eq(fp, n, "planetary::heliocentric_on") == 1) {
+        e = _jyotish_heliocentric_on(&h, planet, jd, _par_f(2), err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_vector(&h); }
+    } elif (_par_eq(fp, n, "planetary::compute_position") == 1) {
+        e = jyotish_compute_position(&p, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_position(&p); }
+    } elif (_par_eq(fp, n, "planetary::compute_position_meeus") == 1) {
+        e = jyotish_compute_position_meeus(&p, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_position(&p); }
+    } elif (_par_eq(fp, n, "planetary::compute_all_positions") == 1) {
+        var room: i64[40];
+        var all: *JyotishPlanetaryPosition = &room;
+        e = jyotish_compute_all_positions(all, _par_f(0), err);
+        if (e == JYOTISH_ERR_NONE) {
+            for (var k = 0; k < 8; k += 1) { _par_got_position(all + k); }
+        }
+    } else {
+        return 0 - 1;
+    }
+    return e;
+}
+
+# planetary: 1, or 0 for another function. Each row leaves no block behind.
+fn _par_planetary(fp, n): i64 {
+    if (_par_planetary_parts(fp, n) == 1) { return 1; }
+    var live = fl_live_count();
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var e = _par_planetary_place(fp, n, &err);
+    if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &text); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return e >= 0;
+}
+
+# sun, moon and planetary.
 fn _par_positions(fp, n): i64 {
+    if (n > 11 && memeq(fp, "planetary::", 11) == 1) { return _par_planetary(fp, n); }
     var jd: f64 = _par_f(0);
     if (n > 5 && memeq(fp, "sun::", 5) == 1) { return _par_sun(fp, n, jd); }
     if (n > 6 && memeq(fp, "moon::", 6) == 1) { return _par_moon(fp, n, jd); }

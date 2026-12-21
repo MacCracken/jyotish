@@ -1,0 +1,181 @@
+# planetary.cyr — the planets' geocentric places, Mercury to Pluto.
+# spec: planetary.rs
+#
+# A planet's heliocentric place less the Earth's: VSOP87D for Mercury to Mars and the Earth, TOP2013 for Jupiter to
+# Pluto, all on one frame, tied to FK5, on the IAU 2006 mean ecliptic and equinox of date. The places are geometric,
+# with no light-time, aberration or nutation. The function whose name ends in _meeus takes both planets as Keplerian
+# orbits with JPL's mean elements.
+#
+# `jd` is a JD of TT throughout. The Sun, the Moon and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, and
+# from Jupiter on so is a JD that is not finite, with the reason in `err`, which may be 0, and the result as it was.
+
+# ── the bodies ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# JYOTISH_ERR_NONE for Mercury to Pluto; JYOTISH_ERR_INVALID_PARAMETER, with its reason in `err`, for any other number.
+#must_use
+fn _jyotish_planetary_check(planet, err: *JyotishError): i64 {
+    var e = _jyotish_planet_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "use sun/moon module for Sun/Moon positions", 0, 0);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# ── heliocentric places ─────────────────────────────────────────────────────────────────────────────────────────────
+# Each puts at `out`, three f64s, a longitude in degrees in [0, 360), a latitude in degrees and a distance in au.
+
+# A planet's heliocentric place on the mean ecliptic and equinox of date.
+fn _jyotish_heliocentric(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_planetary_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (planet >= JYOTISH_PLANET_JUPITER) { return jyotish_top2013_planet_heliocentric(out, planet, jd, err); }
+    e = jyotish_vsop87_planet_heliocentric(out, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var lon, lat = jyotish_vsop87d_to_iau2006(out[0], out[1], jd);
+    out[0] = lon;
+    out[1] = lat;
+    return JYOTISH_ERR_NONE;
+}
+
+# A planet's heliocentric place at `jd` on the mean ecliptic and equinox of `jd_equinox`: its light leaves it at the
+# first and arrives at the second (ADR 002 A12).
+fn _jyotish_heliocentric_on(out: *f64, planet, jd: f64, jd_equinox: f64, err: *JyotishError): i64 {
+    if (planet >= JYOTISH_PLANET_JUPITER) {
+        return _jyotish_top2013_planet_heliocentric_on(out, planet, jd, jd_equinox, err);
+    }
+    var e = _jyotish_heliocentric(out, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var lon0, lat0 = _jyotish_precess_ecliptic_to_j2000(out[0], out[1], jyotish_julian_centuries(jd));
+    var lon, lat = _jyotish_precess_ecliptic_from_j2000(lon0, lat0, jyotish_julian_centuries(jd_equinox));
+    out[0] = lon;
+    out[1] = lat;
+    return JYOTISH_ERR_NONE;
+}
+
+# ── geocentric places ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# (longitude in degrees in [0, 360), latitude in degrees, distance in au) from the Earth of a body whose heliocentric
+# place is `h_lon`, `h_lat`, `h_r`, the Earth's being `e_lon`, `e_lat`, `e_r`: degrees and au.
+#must_use
+fn _jyotish_heliocentric_to_geocentric(h_lon: f64, h_lat: f64, h_r: f64, e_lon: f64, e_lat: f64,
+  e_r: f64): (f64, f64, f64) {
+    var sin_hl, cos_hl = _jyotish_sin_cos(jyotish_deg_to_rad(h_lon));
+    var sin_hb, cos_hb = _jyotish_sin_cos(jyotish_deg_to_rad(h_lat));
+    var sin_el, cos_el = _jyotish_sin_cos(jyotish_deg_to_rad(e_lon));
+    var sin_eb, cos_eb = _jyotish_sin_cos(jyotish_deg_to_rad(e_lat));
+    var x: f64 = h_r * cos_hb * cos_hl - e_r * cos_eb * cos_el;
+    var y: f64 = h_r * cos_hb * sin_hl - e_r * cos_eb * sin_el;
+    var z: f64 = h_r * sin_hb - e_r * sin_eb;
+    var lon: f64 = jyotish_rad_to_deg(_jyotish_atan2(y, x));
+    var lat: f64 = jyotish_rad_to_deg(_jyotish_atan2(z, f64_sqrt(x * x + y * y)));
+    return (jyotish_normalize_degrees(lon), lat, f64_sqrt(x * x + y * y + z * z));
+}
+
+# Puts at `out` the geocentric place of `planet` at `jd`, the Earth's heliocentric one being `e_lon`, `e_lat`, `e_r`.
+fn _jyotish_position_from(out: *JyotishPlanetaryPosition, planet, jd: f64, e_lon: f64, e_lat: f64, e_r: f64,
+  err: *JyotishError): i64 {
+    var h: f64[3];
+    var e = _jyotish_heliocentric(&h, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var lon, lat, r = _jyotish_heliocentric_to_geocentric(h[0], h[1], h[2], e_lon, e_lat, e_r);
+    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+}
+
+# Puts at `out` the geocentric place of `planet` at the JD `jd` of TT.
+fn jyotish_compute_position(out: *JyotishPlanetaryPosition, planet, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_planetary_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var lon, lat, r = _jyotish_earth_heliocentric(jd);
+    return _jyotish_position_from(out, planet, jd, lon, lat, r, err);
+}
+
+# How many positions jyotish_compute_all_positions gives: Mercury to Pluto.
+const _JYOTISH_POSITIONS = 8;
+
+# Puts at `out`, which has room for eight, the geocentric places of Mercury to Pluto in that order at the JD `jd` of TT.
+# They are jyotish_compute_position's, from one evaluation of the Earth, where 1.1.0 makes eight. JYOTISH_ERR_NONE, or
+# the first refusal, with `out` as it was.
+fn jyotish_compute_all_positions(out: *JyotishPlanetaryPosition, jd: f64, err: *JyotishError): i64 {
+    var room: i64[40];                                  # eight records of five words
+    var all: *JyotishPlanetaryPosition = &room;
+    var lon, lat, r = _jyotish_earth_heliocentric(jd);
+    for (var k = 0; k < _JYOTISH_POSITIONS; k += 1) {
+        var e = _jyotish_position_from(all + k, JYOTISH_PLANET_MERCURY + k, jd, lon, lat, r, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+    }
+    memcpy(out, &room, _JYOTISH_POSITIONS * sizeof(JyotishPlanetaryPosition));
+    return JYOTISH_ERR_NONE;
+}
+
+# ── Keplerian orbits ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The eccentric anomaly E in radians of the mean anomaly `m_rad` for the eccentricity `e`: M = E − e sin E by Newton's
+# method, to 1e-12. A planet's, with e at most 0.25, always comes to it; what does not, within fifty passes, is logged
+# and given as it stands.
+#must_use
+fn _jyotish_solve_kepler(m_rad: f64, e: f64): f64 {
+    var sin_m: f64 = _jyotish_sin(m_rad);
+    var ea: f64 = m_rad + e * sin_m;
+    for (var pass = 0; pass < 50; pass += 1) {
+        var sin_e, cos_e = _jyotish_sin_cos(ea);
+        var denom: f64 = 1.0 - e * cos_e;
+        if (f64_abs(denom) < 0.000000000000001) { break; }
+        var delta: f64 = (ea - e * sin_e - m_rad) / denom;
+        ea = ea - delta;
+        if (f64_abs(delta) < 0.000000000001) { return ea; }
+    }
+    #ifdef JYOTISH_LOGGING
+    _jyotish_event(SK_ERROR, "jyotish::planetary", "Kepler solver did not converge", "m_rad={} e={} ea={}", m_rad, e,
+      ea);
+    #endif
+    return ea;
+}
+
+# The heliocentric place (longitude in degrees in [0, 360), latitude in degrees, distance in au) on the ecliptic and
+# equinox of J2000.0 of the orbit whose mean elements are at `el`, `t` Julian centuries from J2000.0. The elements are
+# the semi-major axis in au, the eccentricity, and in degrees the inclination, mean longitude, longitude of the
+# perihelion and of the node, each its value at J2000.0 and its rate a century.
+#must_use
+fn _jyotish_kepler_heliocentric_j2000(el: *f64, t: f64): (f64, f64, f64) {
+    var a: f64 = el[0] + el[1] * t;
+    var e: f64 = el[2] + el[3] * t;
+    var i: f64 = jyotish_deg_to_rad(el[4] + el[5] * t);
+    var l_deg: f64 = el[6] + el[7] * t;
+    var peri: f64 = jyotish_deg_to_rad(el[8] + el[9] * t);
+    var node: f64 = jyotish_deg_to_rad(el[10] + el[11] * t);
+
+    var peri_deg: f64 = jyotish_rad_to_deg(peri);
+    var m: f64 = jyotish_deg_to_rad(jyotish_normalize_degrees(l_deg - peri_deg));
+    var ea: f64 = _jyotish_solve_kepler(m, e);
+    var sin_half, cos_half = _jyotish_sin_cos(ea / 2.0);
+    var up: f64 = f64_sqrt(1.0 + e);
+    var down: f64 = f64_sqrt(1.0 - e);
+    var half_v: f64 = _jyotish_atan2(up * sin_half, down * cos_half);
+    var v: f64 = 2.0 * half_v;
+    var cos_ea: f64 = _jyotish_cos(ea);
+    var r: f64 = a * (1.0 - e * cos_ea);
+
+    var arg: f64 = v + peri - node;
+    var sin_arg, cos_arg = _jyotish_sin_cos(arg);
+    var sin_i, cos_i = _jyotish_sin_cos(i);
+    var along: f64 = _jyotish_atan2(sin_arg * cos_i, cos_arg);
+    var lat: f64 = _jyotish_asin(sin_arg * sin_i);
+    return (jyotish_normalize_degrees(jyotish_rad_to_deg(along + node)), jyotish_rad_to_deg(lat), r);
+}
+
+# Puts at `out` the geocentric place of `planet` at the JD `jd` of TT from Keplerian orbits with JPL's mean elements for
+# 1800–2050 (Standish), the Earth's being that of the Earth and Moon's barycentre, precessed to the mean ecliptic and
+# equinox of date. It is good to arcminutes for the inner planets and Pluto, and to about 10′ for Jupiter and Saturn.
+fn jyotish_compute_position_meeus(out: *JyotishPlanetaryPosition, planet, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_planetary_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var t: f64 = jyotish_julian_centuries(jd);
+    var elements: *f64 = &_jyotish_mean_elements;       # the barycentre's row, then Mercury's to Pluto's
+    var row = planet - JYOTISH_PLANET_MERCURY + 1;
+    var h_lon, h_lat, h_r = _jyotish_kepler_heliocentric_j2000(elements + 12 * row, t);
+    var e_lon, e_lat, e_r = _jyotish_kepler_heliocentric_j2000(elements, t);
+    var lon0, lat0, r = _jyotish_heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, e_lat, e_r);
+    var lon, lat = _jyotish_precess_ecliptic_from_j2000(lon0, lat0, t);
+    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+}
