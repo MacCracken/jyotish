@@ -263,6 +263,16 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M3 part 3 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `elp2000` | 380 | the Moon's longitude, latitude and distance, in km and in au, each alone and the three together, at 76 dates: J2000.0, Meeus 47.a, the five of the theory's Table 8, 1500 and 2500, −3000 and 7000, 60 more over −2000 to 6000, ±1e300, NaN and the infinities |
+
+**The distance's scale**, a0(DE405) / a0(ELP), is 0.999999949826519, the exact quotient rounded once; 1.1.0's quotient of two rounded numbers is
+0.9999999498265191, one unit in the last place more (A9). **What a program carries**: 120,104 bytes with `jyotish_elp2000_coordinates` on x86_64 ELF, and no
+advisory.
+
 ## M3 part 2 (2026-12-20)
 
 | Module | Rows | What |

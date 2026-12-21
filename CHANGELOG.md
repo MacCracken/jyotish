@@ -53,6 +53,9 @@ release milestone.
 - **M3 part 2, TOP2013**: `src/top2013.cyr`, Jupiter to Pluto, with its 29,282 terms generated from the IMCCE's file, one table file for each planet. 1,093 golden
   rows replay bit for bit; 1.1.0's 10 tests of the module, the authors' check values and DE441's vectors among them, and its bench are ported. Saturn takes
   71.4 µs (1.1.0's record: 43.7 µs).
+- **M3 part 3, ELP/MPP02**: `src/elp2000.cyr`, the Moon's place, with its 2,915 terms generated from the Paris Observatory's files, computed exactly and rounded
+  once (ADR 002 A9). 380 golden rows replay bit for bit; 1.1.0's 6 tests of the module, the theory's own check values and DE441's among them, and its bench are
+  ported (68.3 µs, where 1.1.0's record is 29.7 µs). M3 is whole.
 
 ### Changed
 

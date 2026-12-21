@@ -27,11 +27,22 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M2 part 2: `nutation` with IAU 2000A | done 2026-12-20 (c8fd4a9) |
 | M2 part 3: `frames` | done 2026-12-20 (ee0c273) |
 | M3 part 1: `vsop87` | done 2026-12-20 (f0147d0) |
-| M3 part 2: `top2013` | done 2026-12-20, not yet committed |
-| M3 part 3: `elp2000` | — |
+| M3 part 2: `top2013` | done 2026-12-20 (ba30e2f) |
+| M3 part 3: `elp2000` | done 2026-12-20, not yet committed |
 | M4–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M3 part 3, 2026-12-20
+
+- **`src/elp2000.cyr`**: the Moon's geocentric longitude, latitude and distance by ELP/MPP02, each alone or all three from one table of e^{ikθ}, summed as 1.1.0
+  sums them, four Kahan sums taking the terms in turn. By D6 the functions are `jyotish_elp2000_longitude` and so on.
+- **Generated**: `src/elp2000_tables.cyr`, 1.1.0's 2,915 terms from the Paris Observatory's files, their amplitudes and arguments computed exactly and rounded once
+  (A9), and each factor as its place in the table, which 1.1.0 works out at compile time. The distance's scale is the exact quotient too, one unit in the last
+  place from 1.1.0's, which `gen.py` lists with its reason in `ROUNDED_ONCE`.
+- **M3 is whole**: its surface, 11 of 11, and its 22 unit tests. **The bits gate**: 31,335 rows, 380 of them `elp2000`'s. **Tests**: 1.1.0's 6, with its generator's
+  own sums, Table 8 of the theory's note, and DE441. **Bench**: 68.3 µs (1.1.0's record 29.7 µs), where P6's floor is 47.6 µs. It took 89 µs until the factors'
+  places were walked by a pointer.
 
 ### M3 part 2, 2026-12-20
 
@@ -222,13 +233,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 24 files in `[lib]`, through M3 part 2: 2,753 lines by hand, and 26,104 generated (the constants, ΔT's observations, the nutation series,
-  VSOP87D and TOP2013). `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 26 files in `[lib]`, through M3: 2,955 lines by hand, and 28,210 generated (the constants, ΔT's observations, the nutation series, VSOP87D,
+  TOP2013 and ELP/MPP02). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-13 suites, 400 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 101 are ported, and 16
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 30,952 rows, bit for bit.
+14 suites, 408 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 107 are ported, and 17
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 31,335 rows, bit for bit.
 
 ## Dependencies
 
@@ -242,8 +253,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M3 part 3**: `elp2000`, the Moon by ELP/MPP02, its amplitudes and arguments computed exactly and rounded once (A9), with its tests and its bench. That ends M3;
-M4 is the positions, and opens the sky gate.
+**M4 part 1**: `sun` and `moon`, with the Meeus forms. Then `planetary`, `aberration` and `apparent`: the places on the sky, 43 unit tests in all, and with them the
+sky gate, which compares with DE440 and DE441 (ADR 003). M4 is the first milestone whose accuracy repairs a caller sees: A12 and A13, and A7's aberration.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

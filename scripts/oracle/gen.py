@@ -44,6 +44,7 @@ import rustsrc as R  # noqa: E402
 import theories as T  # noqa: E402
 import published as P  # noqa: E402
 from emit import calendar as EC  # noqa: E402
+from emit import elp2000 as EP  # noqa: E402
 from emit import error as EE  # noqa: E402
 from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
@@ -88,6 +89,14 @@ def port_constants():
     }
 
 
+# Constants 1.1.0 computes in binary64 from published numbers, off by a last digit from their exact value rounded once: (file, name): why the
+# port's differs. constants.py audits what they are made of.
+ROUNDED_ONCE = {("elp2000/mod.rs", "DISTANCE_SCALE"): "the exact quotient rounded once, where 1.1.0's is off by its last digit (ADR 002 A9)"}
+
+# Lengths of a module's own tables: its tables' file has them.
+TABLED = {("elp2000/mod.rs", "POW_LEN")}
+
+
 def module_stem(file):
     return file.removesuffix(".rs").removesuffix("/mod").replace("/", "_").upper()
 
@@ -103,12 +112,18 @@ def scalars():
             if ty not in SCALAR:
                 continue
             key = (file, f"{owner}.{name}" if owner else name)
+            if key in TABLED:
+                continue
             if key not in named:
                 raise ValueError(f"gen.py: {key} is in no list of constants.py")
             source, how, change = named[key]
             v = value if source is None else M.from_decimal(str(source)) if ty == "f64" else int(source)
             if v != value and change is None:
-                raise ValueError(f"gen.py: {key} is {value!r} in 1.1.0 and {v!r} by its source, and no change says why")
+                if key not in ROUNDED_ONCE or abs(v - value) > math.ulp(value):
+                    raise ValueError(f"gen.py: {key} is {value!r} in 1.1.0 and {v!r} by its source, and no change says why")
+                how += f", {ROUNDED_ONCE[key]}"
+            elif key in ROUNDED_ONCE:
+                raise ValueError(f"gen.py: {key} is in ROUNDED_ONCE, and is 1.1.0's value")
             cname = f"JYOTISH_{name}" if vis == "pub" else f"_JYOTISH_{stem}_{name}"
             out.append((file, name, cname, v, f"1.1.0's {name}: {how}."))
         for name, v, doc in extra.get(file, []):
@@ -470,12 +485,53 @@ def top2013_file(planet):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def elp2000_tables_file():
+    """src/elp2000_tables.cyr: the terms of ELP/MPP02(LLR) the port keeps (theories.port_elp), each number as its binary64's bits."""
+    from model import elp2000 as EM
+    args, w1, series, _ = T.port_elp()
+    reach = [max((abs(m) for rows in series.values() for k, _, _ in rows for j, m in k if j == a), default=0) for a in range(13)]
+    center, places = EM.center()
+    if reach != EM.KMAX or places != 377:
+        raise ValueError(f"ELP/MPP02: the multipliers reach {reach}")
+    total = sum(map(len, series.values()))
+    about = (f"ELP/MPP02 (Chapront & Francou 2003), the Moon: {total:,} terms from the Paris Observatory's files ELP_MAIN.S1 to S3 and ELP_PERT.S1 to S3, with "
+             "the constants fitted to lunar laser ranging as ELPMPP02.for has them (icor = 0), read by scripts/oracle/theories.py from the copies published.py "
+             "pins. They are 1.1.0's, each variable's largest, within 0.1″ of the full series in longitude and latitude and 0.2 km in distance over 1500–2500. "
+             "The amplitudes and the arguments are computed exactly from the published decimals and rounded once (ADR 002 A9), and are here as the bits of "
+             "their binary64s (ADR 006).")
+    layout = ("A term is S sin φ + C cos φ, in arcseconds for V and U and km for R, with φ a sum of whole multiples of thirteen arguments: D, F, l, l′, the mean "
+              "longitudes of Mercury to Neptune, and ζ. The table of e^{ikθ} has a row for each argument, k from −K to K for its largest multiple K; a term is "
+              "the product of one to six entries of it, its factors, given here by their places in the table.")
+    wrap = lambda t: [f"# {x}" for x in textwrap.wrap(t, 116, break_on_hyphens=False)]  # noqa: E731
+    bits = lambda xs: [f"0x{M.bits(x):016X}" for x in xs]  # noqa: E731
+
+    def table(name, kind, cells, per):
+        rows = [", ".join(cells[i:i + per]) for i in range(0, len(cells), per)]
+        return [f"var {name}: {kind}[{len(cells)}] = {{", *(f"    {r}," for r in rows[:-1]), f"    {rows[-1]}", "};"]
+    lines = [MARK, "#", *wrap(about), "#", *wrap(layout), "", "# The largest multiple K of each argument, and the place of its k = 0.",
+             *table("_jyotish_elp2000_kmax", "u8", list(map(str, reach)), 13), *table("_jyotish_elp2000_center", "u16", list(map(str, center)), 13), "",
+             "# How many places the table of e^{ikθ} has.", f"const _JYOTISH_ELP2000_PLACES = {places};", "",
+             "# The arguments: five coefficients each, of t⁰ to t⁴, in radians and Julian centuries of TDB from J2000.0.",
+             *table("_jyotish_elp2000_args", "i64", bits(x for a in args for x in a), 5), "",
+             "# W₁, the Moon's mean longitude on the inertial mean ecliptic of date from the departure point γ′₂₀₀₀, likewise.",
+             *table("_jyotish_elp2000_w1", "i64", bits(w1), 5), ""]
+    for v, what in (("V", "Longitude, V"), ("U", "Latitude, U"), ("R", "Distance, R")):
+        rows = [series[f"{v}{k}"] for k in range(4)]
+        flat, name = [r for part in rows for r in part], f"_jyotish_elp2000_{v.lower()}"
+        lines += wrap(f"{what}: how many terms and then how many factors each power of t has, t⁰ to t³; how many factors each term has; their places; S and C.")
+        lines += table(f"{name}_counts", "u16", [str(n) for part in rows for n in (len(part), sum(len(k) for k, _, _ in part))], 8)
+        lines += table(f"{name}_n", "u8", [str(len(k)) for k, _, _ in flat], 36)
+        lines += table(f"{name}_places", "u16", [str(center[j] + m) for k, _, _ in flat for j, m in k], 20)
+        lines += table(name, "i64", bits(x for _, s, c in flat for x in (s, c)), 4) + [""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
              "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file,
-             **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit)
-REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013")   # tests/golden/modules.txt
+             "src/elp2000_tables.cyr": elp2000_tables_file, **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000")   # tests/golden/modules.txt
 
 
 def committed():

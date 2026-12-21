@@ -66,6 +66,18 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_DELTA_T_CORRECTION_ORIGIN;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "elp2000/mod.rs::ARCSEC_PER_RAD") == 1) {
+        x = _JYOTISH_ELP2000_ARCSEC_PER_RAD;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "elp2000/mod.rs::DISTANCE_SCALE") == 1) {
+        x = _JYOTISH_ELP2000_DISTANCE_SCALE;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "elp2000/mod.rs::AU_KM") == 1) {
+        x = _JYOTISH_ELP2000_AU_KM;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "frames.rs::AS2R") == 1) {
         x = _JYOTISH_FRAMES_AS2R;
         return (1, load64(&x));

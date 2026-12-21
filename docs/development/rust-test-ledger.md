@@ -5,13 +5,13 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**101 of 404 tests, 0 of 114 documentation examples, 16 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**107 of 404 tests, 0 of 114 documentation examples, 17 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
-| M3 | 16 of 22 |  | 3 of 4 |
+| M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
@@ -111,12 +111,12 @@
 | `src/eclipse.rs` | `low_latitude_cut_no_longer_drops_partials` | M6 | — |
 | `src/eclipse.rs` | `eclipses_in_1935` | M6 | — |
 | `src/eclipse.rs` | `non_finite_input_errors` | M6 | — |
-| `src/elp2000/mod.rs` | `evaluator_matches_generator` | M3 | — |
-| `src/elp2000/mod.rs` | `official_check_values` | M3 | — |
-| `src/elp2000/mod.rs` | `matches_de441` | M3 | — |
-| `src/elp2000/mod.rs` | `meeus_47a` | M3 | — |
-| `src/elp2000/mod.rs` | `single_and_combined_agree` | M3 | — |
-| `src/elp2000/mod.rs` | `distance_au_conversion` | M3 | — |
+| `src/elp2000/mod.rs` | `evaluator_matches_generator` | M3 | `tests/elp2000.tcyr:91` |
+| `src/elp2000/mod.rs` | `official_check_values` | M3 | `tests/elp2000.tcyr:130` |
+| `src/elp2000/mod.rs` | `matches_de441` | M3 | `tests/elp2000.tcyr:151` |
+| `src/elp2000/mod.rs` | `meeus_47a` | M3 | `tests/elp2000.tcyr:168` |
+| `src/elp2000/mod.rs` | `single_and_combined_agree` | M3 | `tests/elp2000.tcyr:179` |
+| `src/elp2000/mod.rs` | `distance_au_conversion` | M3 | `tests/elp2000.tcyr:179` |
 | `src/error.rs` | `error_display` | M1 | `tests/foundation.tcyr:137` |
 | `src/error.rs` | `error_math` | M1 | `tests/foundation.tcyr:137` |
 | `src/error.rs` | `error_date` | M1 | `tests/foundation.tcyr:137` |
@@ -552,7 +552,7 @@
 | `benches/benchmarks.rs` | `solar_position` | M4 | — |
 | `benches/benchmarks.rs` | `lunar_longitude` | M4 | — |
 | `benches/benchmarks.rs` | `lunar_position` | M4 | — |
-| `benches/benchmarks.rs` | `elp2000_coordinates` | M3 | — |
+| `benches/benchmarks.rs` | `elp2000_coordinates` | M3 | `tests/elp2000.bcyr:2` |
 | `benches/benchmarks.rs` | `mars_position` | M4 | — |
 | `benches/benchmarks.rs` | `all_planet_positions` | M4 | — |
 | `benches/benchmarks.rs` | `nutation_components` | M2 | `tests/nutation.bcyr:2` |

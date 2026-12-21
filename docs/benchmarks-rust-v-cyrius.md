@@ -22,7 +22,7 @@ gated.
 | `solar_position` | 8.55 µs | — |
 | `lunar_longitude` | 15.86 µs | — |
 | `lunar_position` | 29.63 µs | — |
-| `elp2000_coordinates` | 29.73 µs | — |
+| `elp2000_coordinates` | 29.73 µs | 68.3 µs |
 | `mars_position` | 29.18 µs | — |
 | `all_planet_positions` | 206.84 µs | — |
 | `nutation_components` | 2.62 µs | 9.0 µs |
@@ -77,3 +77,6 @@ gated.
   rounded cosine and a Kahan addition a term, 360 and 866 of them. The tables have 27 % and 20 % more terms than 1.1.0's for these two (A10).
 - **M3 part 2, 2026-12-20** (`tests/top2013.bcyr`; two runs, load average 1 to 3): `top2013_saturn`. P6's floor is 68.9 µs: 7,163 Kahan additions, which are most of it,
   3,151 complex products, 13 sin_cos and 5 atan2. It took 75.4 µs with the terms read by index, and takes 71.4 µs with them walked by a pointer.
+- **M3 part 3, 2026-12-20** (`tests/elp2000.bcyr`; two runs, 69.2 and 68.3 µs, load average 1.5 to 2.8): `elp2000_coordinates`. P6's floor is 47.6 µs: 6,663 complex
+  products, 2,963 Kahan additions and 13 sin_cos. The rest is finding each factor's place. It took 89 µs with the places read by index; written out for each count
+  of factors, the products gained 3 % more, which was not worth the code.

@@ -1,0 +1,210 @@
+# elp2000.tcyr — the Moon by ELP/MPP02: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+
+var JD_MEEUS_47A: f64 = 2448724.5;      # 1992-04-12 0h TD
+
+const TRUNCATED_ROWS = 9;
+
+# What 1.1.0's generator had from the same terms: the JD, then the sums V in arcseconds, U in arcseconds and r in km.
+var TRUNCATED: f64[36] = {
+    2444239.5, 18001.182397244487, -16975.80137890564, 385008.95895800815,
+    2446239.5, -18731.10362128618, 18333.047402271906, 380093.81214340805,
+    2448239.5, 12636.432186115275, -17644.826504961766, 404935.05327386863,
+    2450239.5, 6357.135480882778, 17815.554220027552, 362789.5680937869,
+    2452239.5, -8885.693027598521, -18586.813778859338, 400990.42434269615,
+    2451545.0, 18008.270693787326, 18615.127249971967, 402448.6261128421,
+    2448724.5, -4061.0082491563016, -11625.146416039788, 368405.51151292067,
+    2268923.5, -23854.4395642961, 18684.01295297835, 391647.20883685816,
+    2634167.5, 6946.250984537034, 16653.70752015138, 357661.9058767553
+};
+
+# Table 8 of the theory's explanatory note, with the constants fitted to laser ranging: the JD, then the geocentric X, Y
+# and Z in km on the ecliptic and equinox of J2000.0.
+var TABLE_8A: f64[20] = {
+    2444239.5, 43890.28240, 381188.72745, -31633.38165,
+    2446239.5, -313664.59645, 212007.26674, 33744.75120,
+    2448239.5, -273220.06067, -296859.76822, -34604.35700,
+    2450239.5, 171613.14280, -318097.33750, 31293.54824,
+    2452239.5, 396530.00635, 47487.92249, -36085.30903
+};
+
+# JPL Horizons, DE441, the geometric Moon on the IAU 2006 mean ecliptic and equinox of date: the JD of TDB, then the
+# longitude and latitude in degrees and the distance in km.
+var DE441: f64[52] = {
+    2415361.5, 95.733599395588, -2.949951433587, 375889.214044,
+    2421420.5, 11.515916901987, 5.284304825063, 372884.133390,
+    2427479.5, 279.570737747805, -3.390942155039, 362433.364772,
+    2433538.5, 195.258504116565, -1.539394855436, 367013.980291,
+    2439597.5, 105.708834023281, 4.930644390286, 385902.965796,
+    2445656.5, 24.613055661259, -4.100382495204, 391487.582856,
+    2451715.5, 302.242546419955, -0.692128238600, 405298.996721,
+    2457774.5, 222.821616903787, 4.857867070163, 404267.899771,
+    2463833.5, 140.949523083080, -4.065856602611, 397943.807049,
+    2469892.5, 59.138700411242, -0.665864430083, 380140.538495,
+    2475951.5, 332.353339304401, 4.454174631410, 376156.401381,
+    2482010.5, 243.976850932875, -4.641590117610, 357246.619821,
+    2488069.5, 157.399625222176, 1.092709161492, 371711.167900
+};
+
+# Laskar's P and Q, of t to t⁵, as ELPMPP02.for's subroutine EVALUATE has them.
+var LASKAR_P: f64[5] = {
+    0.000010180391, 0.00000047020439, -0.0000000005417367,
+    -0.000000000002507948, 0.00000000000000463486
+};
+var LASKAR_Q: f64[5] = {
+    -0.000113469002, 0.00000012372674, 0.000000001265417,
+    -0.000000000001371808, -0.00000000000000320334
+};
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# (V, U, r) at `jd`: the series' sums in arcseconds and km.
+fn raw(jd: f64): (f64, f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var e: f64[2 * _JYOTISH_ELP2000_PLACES];
+    _jyotish_elp2000_powers(&e, t);
+    var v: f64 = _jyotish_elp2000_series_v(&e, t);
+    var u: f64 = _jyotish_elp2000_series_u(&e, t);
+    var r: f64 = _jyotish_elp2000_series_r(&e, t);
+    return (v, u, r);
+}
+
+# rust src/elp2000/mod.rs: evaluator_matches_generator
+fn generator() {
+    test_group("the sums of 1.1.0's generator");
+    var rows: *f64 = &TRUNCATED;
+    var count = TRUNCATED_ROWS;
+    var ok = 0;
+    for (var k = 0; k < count; k += 1) {
+        var row: *f64 = rows + 4 * k;
+        var v, u, r = raw(row[0]);
+        ok += close(v, row[1], 0.00000001) + close(u, row[2], 0.00000001) + close(r, row[3], 0.00000001);
+    }
+    assert_eq(ok, 3 * count, "V, U and r to 1e-8, with the amplitudes rounded once (ADR 002 A9)");
+}
+
+# c₀ t + c₁ t² + … + c₄ t⁵.
+fn laskar(c: *f64, t: f64): f64 {
+    return (c[0] + (c[1] + (c[2] + (c[3] + c[4] * t) * t) * t) * t) * t;
+}
+
+# Puts at `out` the place (`lon`, `lat`, `r`), in radians and km on the inertial mean ecliptic of date, turned to the
+# ecliptic and equinox of J2000.0: ELPMPP02.for's subroutine EVALUATE.
+fn to_j2000(out: *f64, lon: f64, lat: f64, r: f64, t: f64) {
+    var p: f64 = laskar(&LASKAR_P, t);
+    var q: f64 = laskar(&LASKAR_Q, t);
+    var sb, cb = _jyotish_sin_cos(lat);
+    var sl, cl = _jyotish_sin_cos(lon);
+    var cw: f64 = r * cb;
+    var x1: f64 = cw * cl;
+    var x2: f64 = cw * sl;
+    var x3: f64 = r * sb;
+    var ra: f64 = 2.0 * f64_sqrt(1.0 - p * p - q * q);
+    var pq: f64 = 2.0 * p * q;
+    var p2: f64 = 1.0 - 2.0 * p * p;
+    var q2: f64 = 1.0 - 2.0 * q * q;
+    out[0] = p2 * x1 + pq * x2 + p * ra * x3;
+    out[1] = pq * x1 + q2 * x2 - q * ra * x3;
+    out[2] = -p * ra * x1 + q * ra * x2 + (p2 + q2 - 1.0) * x3;
+}
+
+# rust src/elp2000/mod.rs: official_check_values
+fn check_values() {
+    test_group("the authors' check values");
+    var rows: *f64 = &TABLE_8A;
+    var ok = 0;
+    for (var k = 0; k < 5; k += 1) {
+        var row: *f64 = rows + 4 * k;
+        var t: f64 = jyotish_julian_centuries(row[0]);
+        var v, u, r = raw(row[0]);
+        var w1: f64 = _jyotish_elp2000_mean_longitude(t);
+        var got: f64[3];
+        to_j2000(&got, v / _JYOTISH_ELP2000_ARCSEC_PER_RAD + w1, u / _JYOTISH_ELP2000_ARCSEC_PER_RAD,
+          r * _JYOTISH_ELP2000_DISTANCE_SCALE, t);
+        var x: f64 = got[0] - row[1];
+        var y: f64 = got[1] - row[2];
+        var z: f64 = got[2] - row[3];
+        if (f64_sqrt(x * x + y * y + z * z) < 0.3) { ok += 1; }
+    }
+    assert_eq(ok, 5, "Table 8's five places to 0.3 km, the truncation's bound");
+}
+
+# rust src/elp2000/mod.rs: matches_de441
+fn de441() {
+    test_group("against DE441");
+    var rows: *f64 = &DE441;
+    var ok = 0;
+    for (var k = 0; k < 13; k += 1) {
+        var row: *f64 = rows + 4 * k;
+        var lon, lat, km = jyotish_elp2000_coordinates(row[0]);
+        var cos_b: f64 = _jyotish_cos(_jyotish_to_radians(row[2]));
+        var turn: f64 = _jyotish_fmod(lon - row[1] + 540.0, 360.0) - 180.0;
+        var dl: f64 = turn * cos_b * 3600.0;
+        var db: f64 = (lat - row[2]) * 3600.0;
+        if (f64_abs(dl) < 0.13 && f64_abs(db) < 0.13 && close(km, row[3], 0.25) == 1) { ok += 1; }
+    }
+    assert_eq(ok, 13, "thirteen dates over 1900–2100, to 0.13″ and 0.25 km");
+}
+
+# rust src/elp2000/mod.rs: meeus_47a
+fn meeus_47a() {
+    test_group("Meeus's example 47.a");
+    var lon, lat, km = jyotish_elp2000_coordinates(JD_MEEUS_47A);
+    var near = close(lon, 133.162655, 2.0 / 3600.0) + close(lat, -3.229126, 2.0 / 3600.0) + close(km, 368409.7, 5.0);
+    assert_eq(near, 3, "his abridged theory, with its light-time, to 2″ and 5 km");
+    var de = close(lon, 133.16231377, 0.1 / 3600.0) + close(lat, -3.22920344, 0.1 / 3600.0) + close(km, 368405.543,
+      0.2);
+    assert_eq(de, 3, "and DE441 to 0.1″ and 0.2 km");
+}
+
+# rust src/elp2000/mod.rs: single_and_combined_agree, distance_au_conversion
+fn agreement() {
+    test_group("one variable and all three");
+    var same = 0;
+    for (var i = 0; i < 50; i += 1) {
+        var jd: f64 = 2451545.0 + 731.3 * f64_from(i) - 18000.0;
+        var lon, lat, km = jyotish_elp2000_coordinates(jd);
+        var l: f64 = jyotish_elp2000_longitude(jd);
+        var b: f64 = jyotish_elp2000_latitude(jd);
+        var d: f64 = jyotish_elp2000_distance_km(jd);
+        if (l == lon && b == lat && d == km) { same += 1; }
+    }
+    assert_eq(same, 50, "the same bits at fifty dates over 1950–2050");
+    var one: f64 = jyotish_elp2000_distance_km(JD_MEEUS_47A);
+    var au: f64 = jyotish_elp2000_distance_au(JD_MEEUS_47A);
+    assert_eq(close(au * _JYOTISH_ELP2000_AU_KM, one, 0.000001), 1, "the distance in au is the one in km");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    generator();
+    check_values();
+    de441();
+    meeus_47a();
+    agreement();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

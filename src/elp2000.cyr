@@ -1,0 +1,202 @@
+# elp2000.cyr — the Moon's geocentric place from ELP/MPP02.
+# spec: elp2000/mod.rs
+#
+# ELP/MPP02 (Chapront and Francou 2003, A&A 404, 735) is the Paris Observatory's semi-analytical theory of the Moon: the
+# main problem of ELP 2000-82/85, planetary perturbations, the figures of the Earth and Moon, tides and relativity,
+# fitted to lunar laser ranging. The terms are src/elp2000_tables.cyr's, which says how near they keep to the full
+# series.
+#
+# The theory gives the longitude V, latitude U and distance r on the inertial mean ecliptic of date, V from the
+# departure point γ′₂₀₀₀ and not from the equinox. By §5.1 of its explanatory note the mean ecliptic and equinox of date
+# are λ = V + p_A and β = U, with the IAU 2006 p_A of jyotish_precession_longitude here as everywhere else. Its time is
+# TDB, for which TT serves: the two are within 2 ms, under 0.001″ of the Moon's motion. The places are geometric, with
+# no light-time, aberration or nutation.
+#
+# Against DE441 these terms are within 0.018″ rms in λ cos β, 0.017″ in β and 0.031 km over 1968–2025, and 0.14″, 0.022″
+# and 0.031 km over 1500–2500, where the two theories' mean longitudes drift apart.
+
+# ── the table of e^{ikθ} ────────────────────────────────────────────────────────────────────────────────────────────
+# One sine and cosine for each of the thirteen arguments, and its multiples by products: every term is then a product of
+# one to six entries. The functions of one variable each make the table anew, so jyotish_elp2000_coordinates is cheaper
+# than two of them.
+
+# Puts at `e`, two f64s a place, e^{ikθ} for every argument θ at `t` Julian centuries from J2000.0 and each k from −K to
+# K.
+fn _jyotish_elp2000_powers(e: *f64, t: f64): i64 {
+    var c: *f64 = &_jyotish_elp2000_args;
+    for (var j = 0; j < 13; j += 1) {
+        var arg: f64 = c[0] + t * (c[1] + t * (c[2] + t * (c[3] + t * c[4])));
+        var s, co = _jyotish_sin_cos(arg);
+        var mid = 2 * _jyotish_elp2000_center[j];
+        var re: f64 = 1.0;          # lit: e^{i0}, 1.1.0's Cx::ONE
+        var im: f64 = 0.0;          # lit: likewise
+        e[mid] = re;
+        e[mid + 1] = im;
+        for (var k = 1; k <= _jyotish_elp2000_kmax[j]; k += 1) {
+            var x: f64 = re * co - im * s;
+            im = re * s + im * co;
+            re = x;
+            e[mid + 2 * k] = re;
+            e[mid + 2 * k + 1] = im;
+            e[mid - 2 * k] = re;
+            e[mid - 2 * k + 1] = -im;
+        }
+        c = c + 5;
+    }
+    return 0;
+}
+
+# ── the series ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Σ (S sin φ + C cos φ) over `terms` terms, by the table at `e`. `n` has how many factors each term has, `places` the
+# factors' places and `sc` its S and C. Four Kahan sums take the terms in turn, as 1.1.0 has them, and the first takes
+# what is left over after the last whole four; they are written out here as their halves.
+#must_use
+fn _jyotish_elp2000_sum(e: *f64, n: *u8, places: *u16, sc: *f64, terms): f64 {
+    var total: f64[4];
+    var comp: f64[4];
+    for (var a = 0; a < 4; a += 1) {
+        total[a] = 0.0;             # lit: an empty Kahan sum, KahanSum::new()
+        comp[a] = 0.0;              # lit: likewise
+    }
+    var whole = terms - (terms & 3);
+    var at: *u16 = places;
+    var term: *f64 = sc;
+    var re: f64 = 0.0;              # lit: a start, which every term sets
+    var im: f64 = 0.0;              # lit: likewise
+    for (var i = 0; i < terms; i += 1) {
+        var z: *f64 = e + 2 * at[0];
+        re = z[0];
+        im = z[1];
+        at = at + 1;
+        for (var left = n[i]; left > 1; left -= 1) {
+            z = e + 2 * at[0];
+            var x: f64 = z[0];
+            var y: f64 = z[1];
+            var r: f64 = re * x - im * y;
+            im = re * y + im * x;
+            re = r;
+            at = at + 1;
+        }
+        var which = 0;
+        if (i < whole) { which = i & 3; }
+        var v: f64 = (term[0] * im + term[1] * re) - comp[which];
+        var before: f64 = total[which];
+        var after: f64 = before + v;
+        comp[which] = (after - before) - v;
+        total[which] = after;
+        term = term + 2;
+    }
+    var sum: JyotishKahanSum;
+    jyotish_kahan_sum_new(&sum);
+    for (var b = 0; b < 4; b += 1) { jyotish_kahan_sum_add(&sum, total[b]); }
+    return jyotish_kahan_sum_sum(&sum);
+}
+
+# A variable's series p₀ + p₁ t + p₂ t² + p₃ t³, each pₙ a sum of terms. `counts` has the terms and then the factors of
+# each; the rest is _jyotish_elp2000_sum's, one power after another.
+#must_use
+fn _jyotish_elp2000_series(e: *f64, counts: *u16, n: *u8, places: *u16, sc: *f64, t: f64): f64 {
+    var p: f64[4];
+    var n_at: *u8 = n;
+    var places_at: *u16 = places;
+    var sc_at: *f64 = sc;
+    for (var k = 0; k < 4; k += 1) {
+        var terms = counts[2 * k];
+        p[k] = _jyotish_elp2000_sum(e, n_at, places_at, sc_at, terms);
+        n_at = n_at + terms;
+        places_at = places_at + counts[2 * k + 1];
+        sc_at = sc_at + 2 * terms;
+    }
+    return p[0] + t * (p[1] + t * (p[2] + t * p[3]));
+}
+
+# The longitude V in arcseconds, without the mean longitude W₁, by the table at `e` of `t`.
+#must_use
+fn _jyotish_elp2000_series_v(e: *f64, t: f64): f64 {
+    return _jyotish_elp2000_series(e, &_jyotish_elp2000_v_counts, &_jyotish_elp2000_v_n, &_jyotish_elp2000_v_places,
+      &_jyotish_elp2000_v, t);
+}
+
+# The latitude U in arcseconds, by the table at `e` of `t`.
+#must_use
+fn _jyotish_elp2000_series_u(e: *f64, t: f64): f64 {
+    return _jyotish_elp2000_series(e, &_jyotish_elp2000_u_counts, &_jyotish_elp2000_u_n, &_jyotish_elp2000_u_places,
+      &_jyotish_elp2000_u, t);
+}
+
+# The distance r in km, before its scale, by the table at `e` of `t`.
+#must_use
+fn _jyotish_elp2000_series_r(e: *f64, t: f64): f64 {
+    return _jyotish_elp2000_series(e, &_jyotish_elp2000_r_counts, &_jyotish_elp2000_r_n, &_jyotish_elp2000_r_places,
+      &_jyotish_elp2000_r, t);
+}
+
+# W₁, the Moon's mean longitude in radians from the departure point γ′₂₀₀₀, at `t`.
+#must_use
+fn _jyotish_elp2000_mean_longitude(t: f64): f64 {
+    var w: *f64 = &_jyotish_elp2000_w1;
+    return w[0] + t * (w[1] + t * (w[2] + t * (w[3] + t * w[4])));
+}
+
+# The longitude of date in degrees in [0, 360) of the series' sum `v_arcsec` at `t`.
+#must_use
+fn _jyotish_elp2000_longitude_of_date(v_arcsec: f64, t: f64): f64 {
+    var w1: f64 = _jyotish_elp2000_mean_longitude(t);
+    var v: f64 = jyotish_rad_to_deg(v_arcsec / _JYOTISH_ELP2000_ARCSEC_PER_RAD + w1);
+    var p: f64 = jyotish_precession_longitude(t);
+    return jyotish_normalize_degrees(v + p);
+}
+
+# ── the Moon ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Moon's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT, on the mean ecliptic and equinox of date
+# (IAU 2006).
+#must_use
+fn jyotish_elp2000_longitude(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var e: f64[2 * _JYOTISH_ELP2000_PLACES];
+    _jyotish_elp2000_powers(&e, t);
+    var v: f64 = _jyotish_elp2000_series_v(&e, t);
+    return _jyotish_elp2000_longitude_of_date(v, t);
+}
+
+# The Moon's geocentric latitude in degrees at the JD `jd` of TT, on the mean ecliptic of date.
+#must_use
+fn jyotish_elp2000_latitude(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var e: f64[2 * _JYOTISH_ELP2000_PLACES];
+    _jyotish_elp2000_powers(&e, t);
+    var u: f64 = _jyotish_elp2000_series_u(&e, t);
+    return u / 3600.0;
+}
+
+# The Moon's geocentric distance in km, centre to centre, at the JD `jd` of TT.
+#must_use
+fn jyotish_elp2000_distance_km(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var e: f64[2 * _JYOTISH_ELP2000_PLACES];
+    _jyotish_elp2000_powers(&e, t);
+    var r: f64 = _jyotish_elp2000_series_r(&e, t);
+    return r * _JYOTISH_ELP2000_DISTANCE_SCALE;
+}
+
+# The Moon's geocentric distance in au at the JD `jd` of TT.
+#must_use
+fn jyotish_elp2000_distance_au(jd: f64): f64 {
+    var km: f64 = jyotish_elp2000_distance_km(jd);
+    return km / _JYOTISH_ELP2000_AU_KM;
+}
+
+# The Moon's geocentric place at the JD `jd` of TT, on the mean ecliptic and equinox of date: (longitude in degrees in
+# [0, 360), latitude in degrees, distance in km). The three are those of the functions of one variable, from one table.
+#must_use
+fn jyotish_elp2000_coordinates(jd: f64): (f64, f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var e: f64[2 * _JYOTISH_ELP2000_PLACES];
+    _jyotish_elp2000_powers(&e, t);
+    var v: f64 = _jyotish_elp2000_series_v(&e, t);
+    var u: f64 = _jyotish_elp2000_series_u(&e, t);
+    var r: f64 = _jyotish_elp2000_series_r(&e, t);
+    return (_jyotish_elp2000_longitude_of_date(v, t), u / 3600.0, r * _JYOTISH_ELP2000_DISTANCE_SCALE);
+}

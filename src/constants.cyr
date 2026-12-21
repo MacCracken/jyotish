@@ -64,6 +64,18 @@ const _JYOTISH_DELTA_T_CORRECTION = 0.000012932;
 # The year from which that correction is counted.
 const _JYOTISH_DELTA_T_CORRECTION_ORIGIN = 1955.0;
 
+# ── elp2000/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's ARCSEC_PER_RAD: mathematics.
+const _JYOTISH_ELP2000_ARCSEC_PER_RAD = 206264.80624709636;
+
+# 1.1.0's DISTANCE_SCALE: ELPMPP02.for, the exact quotient rounded once, where 1.1.0's is off by its last digit (ADR
+# 002 A9).
+const _JYOTISH_ELP2000_DISTANCE_SCALE = 0.999999949826519;
+
+# 1.1.0's AU_KM: IAU 2012 B2.
+const _JYOTISH_ELP2000_AU_KM = 149597870.7;
+
 # ── frames.rs ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's AS2R: mathematics.
