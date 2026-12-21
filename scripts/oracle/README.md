@@ -3,7 +3,9 @@
 The reference is **accuracy**, by three gates ([ADR 003](../../docs/adr/003-three-gates-truth-bits-sky.md)). Rust 1.1.0 says what to port;
 nothing here compiles or runs it. Python 3's standard library and MPFR through ctypes, and C where a library needs it.
 
-`bash scripts/gates.sh` runs every check below but the two that are measured or recorded: `p6_cost.py`, and `truth_mutants.py .`, whose record it checks.
+`bash scripts/gates.sh` runs every check below in minutes, but the long runs: `p6_cost.py`, which is measured, and those with a record, which it checks:
+`truth_mutants.py .` (mutants.txt), and the truth gate in full, the presence check and probes P2 and P7 (`records.py`, records.txt). Run them after a change to
+the files they depend on.
 
 ```sh
 python3 -I -B scripts/oracle/mpfr_ref.py               # the MPFR binding's self-checks
@@ -20,6 +22,7 @@ python3 -I -B scripts/oracle/published.py --check .    # the record equals what 
 python3 -I -B scripts/oracle/theories.py --check .     # P3: every series term against its publisher's file (--measure: the truncations)
 python3 -I -B scripts/oracle/constants.py --check .    # P3: every number of the code against its source (--stars, --self-test)
 python3 -I -B scripts/oracle/model_check.py            # the models against the Rust text, function by function
+python3 -I -B scripts/oracle/records.py --write truth . # the truth gate and the presence check, recorded (--check: the gate; accuracy, primitives)
 python3 -I -B scripts/oracle/truth_check.py .          # P4, the truth gate: every function against its exact value (--old: 1.1.0's forms; half an hour on 14 cores)
 python3 -I -B scripts/oracle/truth/presence.py         # whether a rising or setting happens on a day
 python3 -I -B scripts/oracle/truth_mutants.py .        # planted faults in every literal of the models (half an hour; --check: the record)

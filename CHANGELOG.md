@@ -33,6 +33,10 @@ release milestone.
 - **M1 part 2, errors and JSON**: `src/error.cyr` (D10's codes, `JyotishError`'s text byte for byte, and the message builder), `src/owned.cyr`,
   `src/numtext.cyr`, `src/json.cyr` (the parts of serde_json's form, both ways) and `src/planet.cyr` (`Planet` and `PlanetaryPosition`, with their JSON). 16,737
   golden rows replay bit for bit on three targets, JSON both ways among them; 1.1.0's 8 tests of `error` and `planet` and its 3 benches of a body are ported.
+- **M1 part 3, logging**: `src/logging.cyr` under `-D JYOTISH_LOGGING`, with sakshi: `jyotish_log_init` reads `JYOTISH_LOG`, `warn` by default, and the span
+  helper the instrumented functions will use. M1's public surface is whole.
+- `scripts/oracle/records.py`: the oracle's long runs (the truth gate in full, the presence check, probes P2 and P7) are recorded with the sha256 of their
+  inputs and checked by the gate, as the mutants are, so `gates.sh` and CI take minutes instead of the half hour a full truth run takes.
 
 ### Changed
 

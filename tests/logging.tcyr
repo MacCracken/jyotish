@@ -1,0 +1,163 @@
+# logging.tcyr — JYOTISH_LOG and the spans (D8, ADR 002 rows 13 and 19). It compiles them in whatever the command line
+# says.
+#
+# The golden rows are the level each JYOTISH_LOG value gives, from the model of tracing-subscriber's filter
+# (scripts/oracle/emit/logfilter.py); tests/parity_core.cyr replays them. 1.1.0's logging.rs has no tests of its own.
+
+#ifndef JYOTISH_LOGGING
+#define JYOTISH_LOGGING
+#endif
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "tests/parity_core.cyr"
+
+# What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
+var seen = 0;
+var trail: i64[256];
+var trail_len = 0;
+
+# sakshi's hook: keeps the event.
+fn on_event(ts, level, category, msg, n, sixth): i64 {
+    seen = seen + 1;
+    if (n > 500) { n = 500; }
+    if (trail_len + n + 24 < 2048) {
+        trail_len = trail_len + fmt_int_buf(level, &trail + trail_len);
+        store8(&trail + trail_len, 58);
+        memcpy(&trail + trail_len + 1, msg, n);
+        trail_len = trail_len + n + 2;
+        store8(&trail + trail_len - 1, 32);
+        store8(&trail + trail_len, 0);
+    }
+    return 0;
+}
+
+# Forgets what was seen, and sets the level for what comes.
+fn forget(level): i64 {
+    seen = 0;
+    trail_len = 0;
+    store8(&trail, 0);
+    return sakshi_set_level(level);
+}
+
+# logging: the level a JYOTISH_LOG value gives, as jyotish_log_init takes it; `n:` is the variable unset.
+fn _par_dispatch(fp, n): i64 {
+    if (_par_eq(fp, n, "logging::init") == 0) { return 0; }
+    var level = 0 - 1;
+    var len = 0;
+    var text = _par_in_text(0, &len);
+    if (text != 0) { level = _jyotish_log_list(text, len); }
+    if (level < 0) { level = SK_WARN; }
+    _par_got(105, level);
+    return 1;
+}
+
+# The first call sets sakshi's level, from this process's own JYOTISH_LOG if it has one; a later one leaves it.
+fn first_call_decides() {
+    test_group("jyotish_log_init");
+    var asked = 0 - 1;
+    var text = getenv("JYOTISH_LOG");
+    if (text != 0) { asked = _jyotish_log_list(text, strlen(text)); }
+    var want = SK_WARN;
+    if (asked >= 0) { want = asked; }
+    assert_eq(jyotish_log_init(), want, "warn, or what JYOTISH_LOG asks for");
+    assert_eq(sakshi_get_level(), want, "... is sakshi's level");
+    sakshi_set_level(SK_TRACE);
+    assert_eq(jyotish_log_init(), want, "a second call answers the same");
+    assert_eq(sakshi_get_level(), SK_TRACE, "... and changes nothing in sakshi");
+    return 0;
+}
+
+# A function with three ways out, the shape of 1.1.0's `#[instrument(level = "debug")]` functions: a value, a call's
+# value, and one worked out after a nested span.
+fn traced(which, out): f64 {
+    _jyotish_span(SK_DEBUG, "jyotish::phase::x");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    if (which == 0) { return -1.5; }
+    if (which == 1) { return _jyotish_max(2.5, 1.0); }
+    var x: f64 = traced(1, out);
+    store64(out, load64(&x));
+    return x + 1.0;
+}
+
+# One at trace, with a pair for a result: 1.1.0 has none at trace, but its levels are sakshi's to filter.
+fn traced_low(): (i64, f64) {
+    _jyotish_span(SK_TRACE, "jyotish::riseset::y");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    return (3, traced(0, 0));
+}
+
+# A span opens and closes once on every way out, its name on both sides, and the result is untouched.
+fn spans() {
+    test_group("spans");
+    var x: f64 = 0.0;
+    forget(SK_TRACE);
+    assert(traced(0, 0) == -1.5, "an early return's value");
+    assert_streq(&trail, "10:jyotish::phase::x 11:jyotish::phase::x ", "... inside one ENTER and one EXIT");
+    forget(SK_TRACE);
+    assert(traced(1, 0) == 2.5, "a call's value returned");
+    assert_eq(seen, 2, "... the same");
+    forget(SK_TRACE);
+    assert(traced(2, &x) == 3.5 && x == 2.5, "a nested call's");
+    var want = "10:jyotish::phase::x 10:jyotish::phase::x 11:jyotish::phase::x 11:jyotish::phase::x ";
+    assert_streq(&trail, want, "... closed inside out");
+    forget(SK_TRACE);
+    var n, y = traced_low();
+    assert(n == 3 && y == -1.5, "a pair comes through whole");
+    want = "10:jyotish::riseset::y 10:jyotish::phase::x 11:jyotish::phase::x 11:jyotish::riseset::y ";
+    assert_streq(&trail, want, "a debug span inside a trace one");
+    forget(SK_DEBUG);
+    n, y = traced_low();
+    assert_streq(&trail, "10:jyotish::phase::x 11:jyotish::phase::x ", "at debug the trace span is left out");
+    forget(SK_INFO);
+    n, y = traced_low();
+    assert_eq(seen, 0, "at info there is none");
+    assert(n == 3 && y == -1.5, "... and the results are the same");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
+# Many more calls than sakshi's stack has places leave it empty, whatever the level.
+fn spans_balance() {
+    test_group("spans over many calls");
+    var bad = 0;
+    var level = SK_FATAL;
+    while (level <= SK_TRACE) {
+        forget(level);
+        var k = 0;
+        while (k < 200) {
+            var out: f64 = 0.0;
+            var x: f64 = traced(k % 3, &out);
+            var n, y = traced_low();
+            k = k + 1;
+        }
+        if (sakshi_span_depth() != 0) { bad = bad + 1; }
+        level = level + 1;
+    }
+    assert_eq(bad, 0, "no span is left open at any level");
+    assert_eq(sakshi_spans_dropped_count(), 0, "... and none was dropped");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    assert_eq(sakshi_set_emit_hook(&on_event), 0, "the suite's own hook");
+    first_call_decides();
+    spans();
+    spans_balance();
+    test_group("golden levels");
+    assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

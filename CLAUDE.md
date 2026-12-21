@@ -72,9 +72,13 @@ cyrius audit                    # never pipe it: you would read the last command
 The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius test --win`, under wine) and aarch64
 (`cyrius test --aarch64`, under qemu). Wine can lose output and still exit 0, so read the summary lines.
 
-**`bash scripts/gates.sh` runs all of it** with the reference, the truth gate, the ledgers and the probes, and CI runs the same script. It is
-green before a part is called done. After a change to a model or a truth, run `scripts/oracle/truth_mutants.py .` first: the gate only
-checks that its record is of the files as they are.
+**`bash scripts/gates.sh` runs all of it** with the reference, the ledgers and the probes, and CI runs the same script. It is green before
+a part is called done.
+
+**The gate and CI take minutes, never hours.** A run that depends on the oracle's files alone (the truth gate in full, the mutants, probes
+P2 and P7) is not repeated in the gate: it leaves a record of the files it ran on, and the gate checks the record. After a change to those
+files, run them before the gate: `scripts/oracle/truth_mutants.py .` and `scripts/oracle/records.py --write <run> .` (truth, accuracy,
+primitives). A new check of more than a minute or so is recorded the same way, not added to the gate.
 
 ## Porting rules
 

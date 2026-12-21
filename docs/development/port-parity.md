@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M1 part 3 (2026-12-20)
+
+**`JYOTISH_LOG`**: 223 values against a model of tracing-subscriber 0.3's `EnvFilter` (`scripts/oracle/emit/logfilter.py`, falak's), each the level the port sets:
+levels, numbers, `jyotish` and `jyotish=<level>` in every order the model reads, and 57 that the port refuses, among them a module's level, another library's,
+blanks around an item and a level past trace. A refused value leaves `warn`, 1.1.0's default.
+
+**The records** (`scripts/oracle/records.py`): the truth gate in full and the presence check, probe P7 and probe P2's quick run, each recorded with the sha256 of
+the files it reads. A change to any of them, a planted fault among them, makes the gate's `records` step fail until the run is done again.
+
 ## M1 part 2 (2026-12-20)
 
 The replay now has the numbers' texts, the errors and JSON: **16,737 rows, 0 differ**, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE.

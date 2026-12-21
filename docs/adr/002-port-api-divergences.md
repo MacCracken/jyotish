@@ -29,12 +29,13 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 10 | glibc's functions | correctly rounded ([ADR 004](004-correct-rounding-and-rust-float-semantics.md)) | class F, listed |
 | 11 | the `meeus` and `jpl` features | always in the bundle; dead-code elimination drops what is not called (D7) | — |
 | 12 | the `orbital` feature: `solve_kepler`, `heliocentric_state`, `compute_position`, `orbital_period_days`, `orbital_velocity_km_s` and `HeliocentricState` | a reserved name, not in 2.0's `cyrius.cyml` (D9) | — |
-| 13 | the `logging` feature and tracing's line format | `-D JYOTISH_LOGGING`, and sakshi's line format (D8) | each span's and event's level and name |
+| 13 | the `logging` feature and tracing's line format; `logging::try_init`, which returns an error when a subscriber is set already | `-D JYOTISH_LOGGING`, and sakshi's line format (D8); `jyotish_log_init`, which returns the level in force, and on a later call changes nothing and returns it again | each span's and event's level and name; tests |
 | 14 | `SpkFile` is `Sync`, behind a `Mutex` | an open kernel belongs to one thread (D15) | — |
 | 15 | `Debug` text on every type | not carried: JSON is the text form | — |
 | 16 | a float read from JSON can be off in the last place, because serde_json was built without `float_roundtrip` (measured by tara, its ADR 002 row 15) | correctly rounded, so every value written reads back to the bit | class A |
 | 17 | `annual_aberration(sun_lon, obj_lon, obj_lat, obliquity)` and `apply_aberration(…)` | a fifth argument, `jd_tt`: row A7's terms need the date, and 1.1.0's signature has none. Found by P4 | golden rows |
 | 18 | `Star` is read from JSON only out of text that lives as long as the program, with no escape in its two names (`&'static str`) | from any text; the names are copied. Found by P5 | class A |
+| 19 | `JYOTISH_LOG` is a tracing-subscriber filter: levels by module, library, span and field, and `warn` when it is unset or does not parse | one level for the whole library, as sakshi has. An item is a level or `jyotish=<level>`. A `JYOTISH_LOG` that names anything else, such as one module's level, is refused with a warning, and `warn` holds | golden rows, class A |
 
 **Names** (D6). `scripts/surface_parity.py --list` gives the Cyrius name of every item, and the gate asks for it when the item's module lands. A function is
 `jyotish_<name>`. Nine of 1.1.0's names stand in two modules each, so these modules keep theirs in front:

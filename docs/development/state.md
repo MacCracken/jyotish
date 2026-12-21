@@ -21,11 +21,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | done 2026-12-20 (ada1a0b); all its proposals accepted the same day |
 | M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | done 2026-12-20 (a758ea8) |
 | M1 part 1: the math primitives, `num` and `coords`, the bundle | done 2026-12-20 (3ab9853) |
-| M1 part 2: `error`, JSON, owned memory, `planet` | done 2026-12-20, not yet committed |
-| M1 part 3: `logging` | — |
+| M1 part 2: `error`, JSON, owned memory, `planet` | done 2026-12-20 (27d4033) |
+| M1 part 3: `logging`; the gate and CI in minutes | done 2026-12-20, not yet committed |
 | M2–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M1 part 3, 2026-12-20
+
+- **`src/logging.cyr`**, under `-D JYOTISH_LOGGING` with sakshi: `jyotish_log_init` reads `JYOTISH_LOG` and takes `warn` when it is unset or not understood, as
+  1.1.0's `try_init` does, and `_jyotish_span` opens the span of an `#[instrument]` function, which a `defer` closes on every way out. The 223 golden rows of
+  `JYOTISH_LOG` values come from a model of tracing-subscriber's filter. The port keeps one level for the library, so a module's level is refused with a warning
+  (ADR 002 row 19), and a second call changes nothing (row 13). 1.1.0's 17 spans and 5 events join with their modules. **M1's surface is whole: 38 of 38.**
+- **The gate and CI take minutes.** The truth gate in full, the presence check and probes P2 and P7 depend on the oracle's files alone, so
+  `scripts/oracle/records.py` runs them once and records their verdicts with the sha256 of their inputs; the gate checks the records in seconds, as it already
+  checked the mutants'. `CLAUDE.md` has the rule. CI's timeout is 20 minutes.
+- The bundle builds and runs with the flag and without on three targets, and the suites pass again with the spans compiled in. Under wine an empty `JYOTISH_LOG`
+  is off, as in 1.1.0; real Windows is not checked.
 
 ### M1 part 2, 2026-12-20
 
@@ -156,14 +168,16 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M1 part 3**: `logging` under `-D JYOTISH_LOGGING`, with sakshi: `jyotish_log_init` and `JYOTISH_LOG`, the last item of M1's surface. Then M2, time and frames.
+**M1 is complete** once part 3 is committed. Then **M2, time and frames** (plan §5): `calendar`, `delta_t`, `nutation` with IAU 2000A, and `frames`. Their
+constants join `src/constants.cyr` from their sources, `delta_t` brings the first event, and the observed ΔT and nutation tables are the first generated tables.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
 
-- `bash scripts/gates.sh` takes 28 minutes here, almost all of it the truth gate. Run it alone: it times the benches, and it uses wine and qemu.
-- `truth_check.py .` in full takes 30 minutes and `truth_mutants.py .` 27, each on 14 workers. Run one heavy job at a time. Both print only when they end: an empty
-  log is not a hang. A change to a model or a truth needs `truth_mutants.py .` again before the gate will pass.
+- `bash scripts/gates.sh` takes minutes. Run it alone: it times the benches, and it uses wine and qemu.
+- After a change to a model, a truth or the published record, the gate fails until the long runs are done again: `truth_mutants.py .` (27 minutes on 14
+  workers) and `records.py --write truth .` (30 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
+  when they end: an empty log is not a hang.
 - `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's.
 - The models read the published files, so a host or a CI runner without `scripts/oracle/downloads/` skips the truth gate by name. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
@@ -172,5 +186,3 @@ Each part ends with the full gate run, a summary and a request to commit.
 **Open questions for the maintainer**
 
 - Filing L1 with cyrius (its limit of 16,384 distinct float literals).
-- CI's time: the truth gate takes about 3.7 CPU-hours at `--rows 200`, so a 4-core runner with 2 workers would need about two hours, past the workflow's 90-minute
-  timeout. The workflow has not run on GitHub yet.

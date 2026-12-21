@@ -21,7 +21,8 @@ The golden modules, one tests/golden/<name>.tsv each. tests/parity.tcyr replays 
 - `text`: Rust's `{}`, `{:.4}`, `{:.2}` and `{:.0}` of an f64, and serde_json's, from the exact value;
 - `error`: JyotishError's Display text, and a message's placeholders (emit/error.py);
 - `json`: what serde_json writes and reads, for the parts of src/json.cyr and the landed serde types (emit/json.py);
-- `planet`: Planet's Display text, from the spec's own match.
+- `planet`: Planet's Display text, from the spec's own match;
+- `logging`: the level each JYOTISH_LOG value gives (emit/logging.py). tests/logging.tcyr replays it, since each row needs a first call.
 """
 import hashlib
 import math
@@ -40,6 +41,7 @@ import milestones as MS  # noqa: E402
 import rustsrc as R  # noqa: E402
 from emit import error as EE  # noqa: E402
 from emit import json as EJ  # noqa: E402
+from emit import logging as EL  # noqa: E402
 from model import coords as CO  # noqa: E402
 from model import num as N  # noqa: E402
 from model import summing as SU  # noqa: E402
@@ -311,7 +313,7 @@ def text_rows():
 
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows)
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet")   # tests/golden/modules.txt: what parity.tcyr replays
 
 

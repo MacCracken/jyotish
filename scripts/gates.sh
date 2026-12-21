@@ -15,8 +15,10 @@
 # - a step whose tooling or sources are missing is SKIPped by name, never passed silently;
 # - everything is written under build/ and tests/golden/; nothing is staged; no Rust is compiled or run.
 #
-# Two things are not here. scripts/oracle/truth_mutants.py takes most of an hour, so the gate checks that its record is of the models
-# and the truths as they are. And speed is measured, never gated: scripts/probes/p6_cost.py.
+# The oracle's long runs are not here: the truth gate in full, the presence check, probes P7 and P2 (scripts/oracle/records.py), and the
+# mutants (scripts/oracle/truth_mutants.py). They depend on the oracle's files alone, so they are run when those change, and the gate
+# checks in seconds that each record is of the files as they are. That keeps the whole run to minutes, here and in CI. And speed is
+# measured, never gated: scripts/probes/p6_cost.py.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 2
@@ -33,7 +35,6 @@ ulimit -c 0 # a crash under qemu would leave a core of about 270 MB
 PY="python3 -I -B"
 CORES=$(nproc)
 BESIDE=$((CORES / 4 > 1 ? CORES / 4 : 1)) # how many checks run beside the cyrius chain at once
-HALF=$((CORES / 2 > 1 ? CORES / 2 : 1))   # the truth gate's workers: the host is shared
 
 FAILED=()
 SKIPPED=()
@@ -130,6 +131,8 @@ beside spec-facts '^spec_facts --check: [1-9][0-9]* facts .* 0 differ from the r
 beside constants '^constants --check: .* 0 problems$' $PY scripts/oracle/constants.py --check .
 beside constants-self-test '^constants --self-test: [1-9][0-9]* digits changed, 0 missed$' $PY scripts/oracle/constants.py --self-test
 beside truth-mutants '^truth_mutants --check: the record is of these files: .* 0 unexplained$' $PY scripts/oracle/truth_mutants.py --check
+beside records-self-test 'ok \(' $PY scripts/oracle/records.py --self-test
+beside records '^records --check: [1-9][0-9]* records, each of these files$' $PY scripts/oracle/records.py --check
 beside literals-self-test 'cases pass$' $PY scripts/literals.py --self-test
 beside literals '^literals --check: .* 0 problems$' $PY scripts/literals.py --check .
 beside surface-self-test 'ok \(' $PY scripts/surface_parity.py --self-test
@@ -139,25 +142,16 @@ beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_led
 beside upstream-self-test 'ok \(' $PY scripts/upstream_ledger.py --self-test
 beside upstream-ledger '^upstream ledger: .* 0 problems' $PY scripts/upstream_ledger.py --check
 beside doc-links '^doc links: [1-9][0-9]* .* 0 broken, [0-9]* names, 0 unknown$' $PY scripts/doc_links.py .
-# The models read their series from the publishers' own files (theories.py), so without those there is no truth gate. The files are 76 at
-# pinned hashes, fetched once: published.py --fetch checks every one.
+# The models read their series from the publishers' own files (theories.py), so without them the checks below are skipped. The files
+# are 76 at pinned hashes, fetched once: published.py --fetch checks every one.
 SOURCES=0
 $PY -c 'import sys; sys.path.insert(0, "scripts/oracle"); import published as P; sys.exit(not P.have(*P.SOURCES))' && SOURCES=1
 if [ $SOURCES -eq 0 ]; then
-    skip "the models and the truth gate, the tables, the documented accuracies and JSON (published sources missing: scripts/oracle/published.py --fetch .)"
+    skip "the models, the tables and JSON (published sources missing: scripts/oracle/published.py --fetch .)"
 else
     beside model-check '^model_check: .* 0 problems$' $PY scripts/oracle/model_check.py
-    # The truth gate (ADR 003): every function's model against its exact value, within K.
-    beside truth-check '^truth_check: [1-9][0-9]* cases, [1-9][0-9]* rows, 0 past the bound K = 16\.0$' \
-        $PY scripts/oracle/truth_check.py . --rows 200 --workers "$HALF"
-    beside presence '^presence: [1-9][0-9]* days, .*; 0 wrong; ' $PY scripts/oracle/truth/presence.py 60 "$BESIDE"
     beside published '^published --check: .* 0 differ from the record$' $PY scripts/oracle/published.py --check .
     beside theories '^theories --check: 0 problems$' $PY scripts/oracle/theories.py --check .
-    if command -v gcc > /dev/null; then
-        beside accuracy '^p7_accuracy: [0-9]* documented claims fail in 1\.1\.0; 0 others fail$' $PY scripts/probes/p7_accuracy.py .
-    else
-        skip "p7_accuracy.py, 1.1.0's documented accuracies (no gcc on this host, for ERFA)"
-    fi
 fi
 
 # ── 2. The build and the bundle ─────────────────────────────────────────────────────────────────────────────────────
@@ -165,12 +159,16 @@ run build 'OK \(' cyrius build src/main.cyr build/jyotish
 clean build
 run scaffold-runs '^jyotish ready$' ./build/jyotish
 run distlib-check 'current: dist/jyotish.cyr' cyrius distlib --check
-# The bundle as a consumer takes it: included alone, built without a warning, and run on each target. It calls a function, so the
-# run shows the bundle links and computes, not only that it compiles. Events join the consumer with src/logging.cyr (M1 part 3).
+# The bundle as a consumer takes it: included alone, built without a warning, and run on each target, with spans and without. It
+# calls a function, so the run shows the bundle links and computes, not only that it compiles.
 cat > "$OUT/consumer.cyr" << 'EOF'
 include "dist/jyotish.cyr"
 
 alloc_init();
+#ifdef JYOTISH_LOGGING
+print_num(jyotish_log_init());
+println(" is the level");
+#endif
 var d: f64 = jyotish_normalize_degrees(-90.0);
 if (d != 270.0) {
     println("the bundle computes wrongly");
@@ -185,9 +183,15 @@ for t in elf aarch64 pe; do
         aarch64) flag=(--aarch64) how=(qemu-aarch64) ;;
         pe) flag=(--win) how=(wine) ;;
     esac
-    run "consumer-$t-build" 'OK \(' cyrius build "${flag[@]}" build/gates/consumer.cyr "build/gates/consumer-$t"
-    clean "consumer-$t-build"
-    run "consumer-$t" '^jyotish bundle ready' "${how[@]}" "build/gates/consumer-$t"
+    for d in plain logging; do
+        [ $d = plain ] && define=() || define=(-D JYOTISH_LOGGING)
+        run "consumer-$t-$d-build" 'OK \(' cyrius build "${flag[@]}" "${define[@]}" build/gates/consumer.cyr "build/gates/consumer-$t-$d"
+        clean "consumer-$t-$d-build"
+        run "consumer-$t-$d" '^jyotish bundle ready' env JYOTISH_LOG=warn,jyotish=debug "${how[@]}" "build/gates/consumer-$t-$d"
+        if [ $d = logging ] && ! tr -d '\r' < "$OUT/steps/consumer-$t-$d.out" | grep -q '^4 is the level'; then
+            fail "consumer-$t-$d (JYOTISH_LOG did not reach jyotish)" "$OUT/steps/consumer-$t-$d.out"
+        fi
+    done
 done
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
@@ -206,10 +210,15 @@ for t in elf bounds aarch64 win; do
     fi
 done
 
+# The suites again with the spans compiled in: every one is built, on every way out of its function, and no result changes.
+run test-logging "^$suites passed, 0 failed\$" cyrius test -D JYOTISH_LOGGING
+clean test-logging
+diff <(told "$OUT/steps/test-elf.out") <(told "$OUT/steps/test-logging.out") > "$OUT/steps/test-logging.diff" \
+    || fail "test-logging (its output differs from ELF's)" "$OUT/steps/test-logging.diff"
+
 # ── 4. The probes and the correctly rounded functions, on the three targets ─────────────────────────────────────────
 run probes '^probes: all pass$' bash scripts/probes/run.sh
 [ $SOURCES -eq 0 ] || run json '^p5_json pe: [1-9][0-9,]* documents of 16 types and [1-9][0-9,]* values, 0 differ$' $PY scripts/probes/p5_json.py
-run cr-verify '^cr_verify: [1-9][0-9,]* arguments on each of 3 targets, 0 problems$' $PY scripts/oracle/cr_verify.py --quick
 WANT=1 run cr-verify-tampered ', 1 problems \(one result tampered\)$' $PY scripts/oracle/cr_verify.py --quick --only tan --tamper tan --targets elf
 run hygiene '^hygiene: .* 0 failures$' bash scripts/hygiene.sh
 join

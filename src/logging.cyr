@@ -1,0 +1,135 @@
+# logging.cyr — jyotish's log level, and the spans that 1.1.0 traces (D8, ADR 002 rows 13 and 19), on lib/sakshi.cyr.
+# The whole file is compiled only with `-D JYOTISH_LOGGING`, 1.1.0's `logging` feature. spec: logging.rs
+#
+# Levels are Rust's numbers, which are sakshi's: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace. The level is
+# sakshi's, so it is the whole process's, as Rust's subscriber is; a program that sets sakshi up itself needs nothing
+# from here. A consumer that defines JYOTISH_LOGGING adds `sakshi` to its own stdlib leaves.
+#
+# The spans are for one thread: sakshi keeps one stack of them for the whole process. A program that defines
+# JYOTISH_LOGGING calls jyotish from one thread at a time, or the spans of one are closed by another; results are not
+# affected. Without the flag jyotish has no state, and any number of threads may call it. 1.1.0's events join with their
+# modules.
+
+#ifdef JYOTISH_LOGGING
+# The level already set by jyotish_log_init, or -1.
+var _jyotish_log_level = -1;
+
+# Sets the log level from the environment variable JYOTISH_LOG, or `warn` when it is unset or not understood: 1.1.0's
+# `logging::try_init`. The first call decides; a later one changes nothing and returns the same, where Rust's returns an
+# error that a subscriber is set already (ADR 002 row 13). Returns the level in force.
+#
+# JYOTISH_LOG is a comma-separated list. An item is a level, `trace` `debug` `info` `warn` `error` `off` in any case or
+# 5 to 0, or `jyotish=<level>`, where `jyotish` alone means trace. The last `jyotish` item wins, then the last level; a
+# list with no item is off. Anything else, such as one module's level or another library's, is refused with a warning
+# (row 19).
+#
+# Call it before starting threads: it sets a level the whole process shares.
+fn jyotish_log_init(): i64 {
+    if (_jyotish_log_level >= 0) { return _jyotish_log_level; }
+    var text = getenv("JYOTISH_LOG");
+    var level = -1;
+    if (text != 0) { level = _jyotish_log_list(text, strlen(text)); }
+    var refused = text != 0 && level < 0;
+    if (level < 0) { level = SK_WARN; }
+    _jyotish_log_level = level;
+    sakshi_set_level(level);
+    if (refused) {
+        var said = "jyotish::logging: JYOTISH_LOG not understood, using warn";
+        sakshi_warn(said, strlen(said));
+    }
+    return level;
+}
+
+# The level that the `n` bytes at `p` ask for, or -1 when an item is not understood.
+#must_use
+fn _jyotish_log_list(p, n): i64 {
+    var all = 0;                 # the last level on its own: off until one comes
+    var own = -1;                # the last `jyotish` item's
+    var at = 0;
+    while (at < n) {
+        var end = at;
+        while (end < n && load8(p + end) != 44) { end = end + 1; }
+        var q = p + at;
+        var len = end - at;
+        var level = 0;
+        if (len >= 7 && memeq(q, "jyotish", 7) == 1 && (len == 7 || load8(q + 7) == 61)) {
+            level = SK_TRACE;
+            if (len > 8) { level = _jyotish_log_word(q + 8, len - 8, 1); }
+            if (level >= 0) { own = level; }
+        } elif (len > 0) {
+            level = _jyotish_log_word(q, len, 0);
+            if (level >= 0) { all = level; }
+        }
+        if (level < 0) { return 0 - 1; }
+        at = end + 1;
+    }
+    if (own >= 0) { return own; }
+    return all;
+}
+
+# The level the `n` bytes at `p`, at least one, name: a number, with `plus` after an optional `+` as Rust parses one, or
+# a word in any ASCII case. -1 for anything else.
+#must_use
+fn _jyotish_log_word(p, n, plus): i64 {
+    var k = 0;
+    if (plus == 1 && n > 1 && load8(p) == 43) { k = 1; }
+    var v = 0;
+    while (k < n && load8(p + k) >= 48 && load8(p + k) <= 57) {
+        if (v <= SK_TRACE) { v = v * 10 + load8(p + k) - 48; }
+        k = k + 1;
+    }
+    if (k == n) {
+        if (v > SK_TRACE) { return 0 - 1; }
+        return v;
+    }
+    v = 0;
+    while (v <= SK_TRACE) {
+        if (_jyotish_log_same(p, n, _jyotish_log_name(v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return 0 - 1;
+}
+
+# 1 when the `n` bytes at `p` are the lowercase word `w` in any ASCII case.
+#must_use
+fn _jyotish_log_same(p, n, w: cstring): i64 {
+    if (strlen(w) != n) { return 0; }
+    var k = 0;
+    while (k < n) {
+        var c = load8(p + k);
+        if (c >= 65 && c <= 90) { c = c + 32; }
+        if (c != load8(w + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# The word for a level, 0 to 5.
+#must_use
+fn _jyotish_log_name(level): cstring {
+    match level {
+        SK_ERROR => { return "error"; }
+        SK_WARN => { return "warn"; }
+        SK_INFO => { return "info"; }
+        SK_DEBUG => { return "debug"; }
+        SK_TRACE => { return "trace"; }
+        _ => { return "off"; }
+    }
+    return "off";
+}
+
+# Opens the span of a function that 1.1.0 marks `#[instrument]`, at its level, under its module's and its own name. The
+# function closes it on every way out with a `defer` on the next line, at the same level:
+#
+#     #ifdef JYOTISH_LOGGING
+#     _jyotish_span(SK_DEBUG, "jyotish::eclipse::next_solar_eclipse");
+#     defer { sakshi_span_exit_at(SK_DEBUG); }
+#     #endif
+#
+# sakshi keeps the name's address until then, so it is a literal. A level that is filtered out costs two compares.
+fn _jyotish_span(level, name: cstring): i64 {
+    var n = 0;
+    if (level <= sakshi_get_level()) { n = strlen(name); }
+    return sakshi_span_enter_at(level, name, n);
+}
+#endif
