@@ -193,6 +193,17 @@ const _JYOTISH_PARALLAX_EARTH_RADIUS_KM = 6378.137;
 # The Earth's polar radius over its equatorial one, 1 − f, of WGS-84. 1.1.0 has it to eight places (ADR 002 A8, C3).
 const _JYOTISH_PARALLAX_POLAR_RATIO = 0.9966471893352525;
 
+# ── phase.rs ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's SYNODIC_MONTH: the mean lunation, for steps and for a count.
+const _JYOTISH_PHASE_SYNODIC_MONTH = 29.530588853;
+
+# 1.1.0's QUARTER_SYNODIC: a quarter of it.
+const _JYOTISH_PHASE_QUARTER_SYNODIC = 7.38264721325;
+
+# 1.1.0's LUNATION_953_EPOCH: Meeus 49.1.
+const _JYOTISH_PHASE_LUNATION_953_EPOCH = 2451550.09766;
+
 # ── physical.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's AU_KM: IAU 2012 B2.

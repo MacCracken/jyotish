@@ -25,6 +25,14 @@ fn jyotish_normalize_degrees(deg: f64): f64 {
     return r;
 }
 
+# A difference of two longitudes in degrees, −360 to 360, taken the short way round: −180 to 180.
+#must_use
+fn _jyotish_half_turn(diff: f64): f64 {
+    if (diff > 180.0) { return diff - 360.0; }              # lit: event.rs's and phase.rs's signed_angle_diff
+    if (diff < -180.0) { return diff + 360.0; }             # lit: likewise
+    return diff;
+}
+
 # An angle in radians brought into [0, 2π), with the same strict upper bound.
 #must_use
 fn jyotish_normalize_radians(rad: f64): f64 {

@@ -1,0 +1,205 @@
+# phase.cyr — the Moon's phases, by her apparent elongation from the Sun, and Brown's number of the lunation.
+# spec: phase.rs
+
+# ── the phases ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A principal phase of the Moon: 1.1.0's `LunarPhase`. Its members are append-only, and a number that is none of them is
+# refused (ADR 002 row 8).
+enum JyotishLunarPhase {
+    # New Moon, at the Sun's longitude.
+    JYOTISH_LUNAR_PHASE_NEW_MOON = 0;
+    # First Quarter, 90° ahead of it.
+    JYOTISH_LUNAR_PHASE_FIRST_QUARTER = 1;
+    # Full Moon, 180° from it.
+    JYOTISH_LUNAR_PHASE_FULL_MOON = 2;
+    # Last Quarter, 270° ahead.
+    JYOTISH_LUNAR_PHASE_LAST_QUARTER = 3;
+}
+
+# How many phases `JyotishLunarPhase` has.
+const _JYOTISH_LUNAR_PHASES = 4;
+
+# The name of the phase `k`, as 1.1.0's serde writes it; "" for a number that is no phase.
+#must_use
+fn _jyotish_lunar_phase_name(k): cstring {
+    match k {
+        JYOTISH_LUNAR_PHASE_NEW_MOON => { return "NewMoon"; }
+        JYOTISH_LUNAR_PHASE_FIRST_QUARTER => { return "FirstQuarter"; }
+        JYOTISH_LUNAR_PHASE_FULL_MOON => { return "FullMoon"; }
+        JYOTISH_LUNAR_PHASE_LAST_QUARTER => { return "LastQuarter"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The text of the phase `k`, as 1.1.0's Display writes it; "" for a number that is no phase.
+#must_use
+fn _jyotish_lunar_phase_text(k): cstring {
+    match k {
+        JYOTISH_LUNAR_PHASE_NEW_MOON => { return "New Moon"; }
+        JYOTISH_LUNAR_PHASE_FIRST_QUARTER => { return "First Quarter"; }
+        JYOTISH_LUNAR_PHASE_FULL_MOON => { return "Full Moon"; }
+        JYOTISH_LUNAR_PHASE_LAST_QUARTER => { return "Last Quarter"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The Moon's elongation in degrees at `phase`: 0, 90, 180 or 270; a NaN for a number that is no phase.
+#must_use
+fn jyotish_lunar_phase_target_elongation(phase): f64 {
+    match phase {
+        JYOTISH_LUNAR_PHASE_NEW_MOON => { return 0.0; }
+        JYOTISH_LUNAR_PHASE_FIRST_QUARTER => { return 90.0; }
+        JYOTISH_LUNAR_PHASE_FULL_MOON => { return 180.0; }
+        JYOTISH_LUNAR_PHASE_LAST_QUARTER => { return 270.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# Appends the phase's text to `out`: Rust's `phase.to_string()`, "Full Moon". JYOTISH_ERR_INVALID_PARAMETER, with
+# nothing written, for a number that is no phase; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does
+# not fit.
+fn jyotish_lunar_phase_display(phase, out: *JyotishBuf): i64 {
+    return _jyotish_buf_name(out, _jyotish_lunar_phase_text(phase));
+}
+
+# Appends the phase as serde_json writes it: `"FullMoon"`. Refuses as jyotish_lunar_phase_display does.
+fn jyotish_lunar_phase_to_json(phase, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(phase, &_jyotish_lunar_phase_name, _JYOTISH_LUNAR_PHASES, out);
+}
+
+# Reads the `n` bytes at `p`, `"FullMoon"` or `{"FullMoon":null}` as serde_json reads a unit variant, into the word at
+# `out`. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it
+# was.
+fn jyotish_lunar_phase_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_lunar_phase_name, _JYOTISH_LUNAR_PHASES);
+}
+
+# A phase and when it is: 1.1.0's `PhaseInfo`. `jd` is the JD of TT, and `elongation` the Moon's from the Sun then, in
+# degrees in [0, 360).
+struct JyotishPhaseInfo { phase; jd: f64; elongation: f64; }
+
+# 1 when the two are equal, field by field: Rust's `a == b`, so a NaN equals nothing.
+#must_use
+fn jyotish_phase_info_eq(a: *JyotishPhaseInfo, b: *JyotishPhaseInfo): i64 {
+    return a.phase == b.phase && a.jd == b.jd && a.elongation == b.elongation;
+}
+
+# ── the elongation ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Moon's elongation from the Sun in degrees in [0, 360) at the JD `jd` of TT, by their apparent longitudes: 0 at New
+# Moon, 90 at First Quarter, 180 at Full Moon and 270 at Last Quarter. Nutation moves both alike, so it is left out.
+#must_use
+fn jyotish_phase_angle(jd: f64): f64 {
+    var moon, m_lat, m_r = _jyotish_moon_light_time_corrected(jd);
+    var sun, s_lat, s_r = _jyotish_sun_aberrated(jd);
+    return jyotish_normalize_degrees(moon - sun);
+}
+
+# The JYOTISH_LUNAR_PHASE_* nearest the Moon's elongation at the JD `jd` of TT: each has the 45° either side of its own.
+# Where there is no elongation, at a JD that is not finite, it is New Moon, as in 1.1.0.
+#must_use
+fn jyotish_current_phase(jd: f64): i64 {
+    var e: f64 = jyotish_phase_angle(jd);
+    if (e >= 45.0 && e < 135.0) { return JYOTISH_LUNAR_PHASE_FIRST_QUARTER; }
+    if (e >= 135.0 && e < 225.0) { return JYOTISH_LUNAR_PHASE_FULL_MOON; }
+    if (e >= 225.0 && e < 315.0) { return JYOTISH_LUNAR_PHASE_LAST_QUARTER; }
+    return JYOTISH_LUNAR_PHASE_NEW_MOON;
+}
+
+# How far in degrees, −180 to 180, the Moon's elongation is past the one at `target`: what next_phase searches, for
+# _jyotish_find_root.
+fn _jyotish_phase_diff(target: *f64, call: *JyotishRootCall): i64 {
+    var e: f64 = jyotish_phase_angle(call.x);
+    call.value = _jyotish_half_turn(e - target[0]);
+    return JYOTISH_ERR_NONE;
+}
+
+# ── the searches ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the first `phase` after the JD `jd` of TT, to 1e-8 day. JYOTISH_ERR_INVALID_PARAMETER, with the reason
+# in `err`, which may be 0, and `out` as it was, for a number that is no phase, and when none is found in the 52 days
+# that are looked through, which only a JD that is not finite, or past what the theories can carry, brings about.
+fn jyotish_next_phase(out: *JyotishPhaseInfo, phase, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::phase::next_phase");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    if (phase < 0 || phase >= _JYOTISH_LUNAR_PHASES) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "{i} is no phase of JyotishLunarPhase", phase, 0);
+    }
+    var target: f64[1];
+    target[0] = jyotish_lunar_phase_target_elongation(phase);
+    var step: f64 = _JYOTISH_PHASE_QUARTER_SYNODIC / 2.0;           # the Moon gains some 45° in it
+    var prev: JyotishRootCall;
+    prev.x = jd;
+    _jyotish_phase_diff(&target, &prev);
+    for (var k = 0; k < 14; k += 1) {
+        var curr: JyotishRootCall;
+        curr.x = prev.x + step;
+        _jyotish_phase_diff(&target, &curr);
+        # Opposite signs and both small: the target is passed, and not the point 180° from it.
+        if (prev.value * curr.value < 0.0 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
+            var at: f64[1];
+            var e = _jyotish_find_root(&_jyotish_phase_diff, &target, prev.x, curr.x, prev.value, curr.value,
+              0.00000001, &at);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var elongation: f64 = jyotish_phase_angle(at[0]);
+            var off: f64 = f64_abs(elongation - target[0]);
+            if (phase == JYOTISH_LUNAR_PHASE_NEW_MOON && elongation > 180.0) { off = 360.0 - elongation; }
+            if (off < 5.0 && at[0] > jd) {
+                out.phase = phase;
+                out.jd = at[0];
+                out.elongation = elongation;
+                return JYOTISH_ERR_NONE;
+            }
+        }
+        prev.x = curr.x;
+        prev.value = curr.value;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "lunar phase search did not converge within 45 days", 0,
+      0);
+}
+
+# Puts at `out`, an array of four, the next New Moon, First Quarter, Full Moon and Last Quarter after the JD `jd` of TT,
+# in order of time. Refuses as jyotish_next_phase does.
+fn jyotish_next_four_phases(out: *JyotishPhaseInfo, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::phase::next_four_phases");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var size = sizeof(JyotishPhaseInfo);
+    var four: JyotishPhaseInfo[4];
+    for (var phase = 0; phase < _JYOTISH_LUNAR_PHASES; phase += 1) {
+        var info: JyotishPhaseInfo;
+        var e = jyotish_next_phase(&info, phase, jd, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        var at = phase;                                     # past the last that is no later
+        while (at > 0 && _jyotish_total_cmp(_jyotish_phase_jd(&four + (at - 1) * size), info.jd) > 0) {
+            memcpy(&four + at * size, &four + (at - 1) * size, size);
+            at -= 1;
+        }
+        memcpy(&four + at * size, &info, size);
+    }
+    memcpy(out, &four, 4 * size);
+    return JYOTISH_ERR_NONE;
+}
+
+# The JD of the phase at `info`.
+#must_use
+fn _jyotish_phase_jd(info: *JyotishPhaseInfo): f64 { return info.jd; }
+
+# Brown's number of the lunation the JD `jd` of TT is in: 1 began with the New Moon of 1923 January 17, and 953 with
+# that of 2000 January 6. It changes at the true New Moon: the mean lunations since are put right by the Moon's
+# elongation. It is counted as far as an i32 goes, and is 953 where there is no elongation, as in 1.1.0.
+#must_use
+fn jyotish_lunation_number(jd: f64): i64 {
+    var mean: f64 = (jd - _JYOTISH_PHASE_LUNATION_953_EPOCH) / _JYOTISH_PHASE_SYNODIC_MONTH;
+    var e: f64 = jyotish_phase_angle(jd);
+    var n = f64_to_i64_sat(_jyotish_round(mean - e / 360.0));
+    if (n > _JYOTISH_I32_MAX) { n = _JYOTISH_I32_MAX; }
+    if (n < _JYOTISH_I32_MIN) { n = _JYOTISH_I32_MIN; }
+    return n + 953;
+}

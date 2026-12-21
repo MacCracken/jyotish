@@ -36,10 +36,28 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M5 part 1: `star` and `refraction` | done 2026-12-20 (59b0f94) |
 | M5 part 2: `parallax` and `physical` | done 2026-12-20 (412be06) |
 | M5 part 3: `zodiac` | done 2026-12-20 (b910998) |
-| M5 part 4: `house` and `aspect` | done 2026-12-20, not yet committed |
-| M6–M8 | — |
+| M5 part 4: `house` and `aspect` | done 2026-12-20 (d3e2f87) |
+| M6 part 1: `event` and `phase` | done 2026-12-20, not yet committed |
+| M6, the rest: `transit`, `phenomena`, `riseset`, `eclipse` | — |
+| M7, M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M6 part 1, 2026-12-20
+
+- **The first searches.** Each steps along until its target is passed, then finds the moment with `_jyotish_find_root` to 1e-8 day. The function searched is a
+  callback with a context, and a theory's refusal inside it comes back to the caller with its message, as Rust's `?` brings it.
+- **`src/event.cyr`**: the next equinox or solstice, the four of a year, and the next conjunction or opposition of any two bodies. June 1962's solstice is Meeus's to a
+  minute, and Jupiter and Saturn meet on 2020 December 21.
+- **`src/phase.cyr`**: the Moon's elongation, her phase, the next of each phase and of all four, and Brown's lunation number.
+- **Four of anything is the caller's array**: `seasons_of_year` fills four f64s in the order of `JyotishSeason`, and `next_four_phases` four records. 1.1.0's `Vec`s
+  there always hold four, so the port takes no memory for them (ADR 002 row 7).
+- `coords` gains `_jyotish_half_turn`, the short way round, which both modules and those to come share. The spans of `seasons_of_year` are tested with those of its
+  four searches inside.
+- **The generator** makes the new searches in 20 s, six modules at a time. Two outer planets take thousands of steps of the model to meet, so their rows ask from some
+  months before.
+- **The bits gate**: 42,445 rows, 174 of them `event`'s, 134 `synodic`'s, 506 `phase`'s, 110 the two enums' JSON and 3 constants. **Tests**: 1.1.0's 12 and 17, and
+  what is refused. **Benches**: `next_full_moon` takes 1.2 ms, as 1.1.0's does, `next_vernal_equinox` 287 µs and `lunar_phase_angle` 91 µs.
 
 ### M5 part 4, 2026-12-20
 
@@ -336,13 +354,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 41 files in `[lib]`, through M5: 5,148 lines by hand, and 28,848 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 43 files in `[lib]`, through M6 part 1: 5,667 lines by hand, and 28,859 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-27 suites, 685 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 257 are ported, and 38
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 41,518 rows, bit for bit, and the sky gate 11,318 places.
+29 suites, 735 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 286 are ported, and 41
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 42,445 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -356,7 +374,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M6 part 1**: `event`, the seasons, conjunctions and oppositions, and `phase`, the Moon's. Then `transit`, `phenomena` (A15), `riseset` (A2, A5) and `eclipse`.
+**M6 part 2**: `transit`, the daily motion, stations (A1) and ingresses. Then `phenomena` (A15), `riseset` (A2, A5) and `eclipse`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

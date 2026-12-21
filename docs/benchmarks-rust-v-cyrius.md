@@ -39,9 +39,9 @@ gated.
 | `placidus_houses` | 3.77 µs | 3.62 µs |
 | `whole_sign_houses` | 283.5 ns | 750 ns |
 | `sun_rise_set` | 20.19 µs | — |
-| `next_vernal_equinox` | 122.63 µs | — |
-| `lunar_phase_angle` | 58.46 µs | — |
-| `next_full_moon` | 1.21 ms | — |
+| `next_vernal_equinox` | 122.63 µs | 287 µs |
+| `lunar_phase_angle` | 58.46 µs | 90.7 µs |
+| `next_full_moon` | 1.21 ms | 1.20 ms |
 | `next_solar_eclipse` | 26.23 µs | — |
 | `next_lunar_eclipse` | 11.24 µs | — |
 | `elongation_from_sun` | 39.93 µs | — |
@@ -97,3 +97,5 @@ gated.
   gave 3.77 µs, 783 ns and 147 ns): `placidus_houses` is under P6's floor of 4.0 µs, which counts
   1.1.0's passes, because Newton's method takes fewer (A14). 1.1.0's bench gives the obliquity as −0.1°, where either takes few. `whole_sign_houses` has a floor of
   572 ns, the two angles'. `find_all_aspects` makes its list and frees it, as Rust's does.
+- **M6 part 1, 2026-12-20** (`tests/event.bcyr`, `tests/phase.bcyr`; the least window, load average 2): `next_vernal_equinox` is some eight apparent places of the Sun,
+  nutation and all, and `next_full_moon` thirteen elongations. P6's table in `port-parity.md` has their floors.

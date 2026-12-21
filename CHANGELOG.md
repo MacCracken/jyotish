@@ -81,6 +81,8 @@ release milestone.
 - **M5 part 4, houses and aspects**: `src/house.cyr`, with the Ascendant, the Midheaven and the houses of Placidus, by Newton's method (ADR 002 A14), Equal, Whole Sign
   and Porphyry, and `src/aspect.cyr`, with the five aspects, their orbs and strengths. 2,160 golden rows replay bit for bit; 1.1.0's 27 tests of the two modules and
   their three benches are ported. M5 is whole.
+- **M6 part 1, the seasons, meetings and phases**: `src/event.cyr`, with the equinoxes, solstices, conjunctions and oppositions, and `src/phase.cyr`, with the Moon's
+  phases and Brown's lunation number. 924 golden rows replay bit for bit; 1.1.0's 29 tests of the two modules and their three benches are ported.
 
 ### Changed
 

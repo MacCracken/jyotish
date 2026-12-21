@@ -1,0 +1,114 @@
+# parity_events.cyr — the dispatchers of the golden modules `event`, `synodic` and `phase` for tests/parity.tcyr. A
+# refusal is its variant and its Display text. Each row leaves no block behind.
+
+# The names a season and a phase have, and their angles: 1, or 0 for another function.
+fn _par_event_names(fp, n, out: *JyotishBuf): i64 {
+    var season = _par_in_enum(0, &_jyotish_season_name, _JYOTISH_SEASONS);
+    var phase = _par_in_enum(0, &_jyotish_lunar_phase_name, _JYOTISH_LUNAR_PHASES);
+    if (_par_eq(fp, n, "Season::target_longitude") == 1) {
+        return 1 + _par_got_f(jyotish_season_target_longitude(season));
+    }
+    if (_par_eq(fp, n, "LunarPhase::target_elongation") == 1) {
+        return 1 + _par_got_f(jyotish_lunar_phase_target_elongation(phase));
+    }
+    var e = 0 - 1;
+    if (_par_eq(fp, n, "Season::to_string") == 1) { e = jyotish_season_display(season, out); }
+    if (_par_eq(fp, n, "LunarPhase::to_string") == 1) { e = jyotish_lunar_phase_display(phase, out); }
+    if (e == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+    return e >= 0;
+}
+
+# What event finds, recorded if it is found: its code, or -1 for another function.
+fn _par_event_search(fp, n, err: *JyotishError): i64 {
+    var a = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var b = _par_in_enum(1, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var at: f64[4];
+    var s: JyotishSynodicEvent;
+    var e = 0 - 1;
+    if (_par_eq(fp, n, "event::next_season") == 1) {
+        var season = _par_in_enum(0, &_jyotish_season_name, _JYOTISH_SEASONS);
+        e = jyotish_event_next_season(&at, season, _par_f(1), err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_f(at[0]); }
+        return e;
+    }
+    if (_par_eq(fp, n, "event::seasons_of_year") == 1) {
+        e = jyotish_event_seasons_of_year(&at, _par_f(0), err);
+        for (var k = 0; k < 4 && e == JYOTISH_ERR_NONE; k += 1) {
+            _par_got_enum("Season.", _jyotish_season_name(k));
+            _par_got_f(at[k]);
+        }
+        return e;
+    }
+    if (_par_eq(fp, n, "event::synodic_search_span") == 1) {
+        var step, window = _jyotish_synodic_search_span(a, b);
+        _par_got_f2(step, window);
+        return JYOTISH_ERR_NONE;
+    }
+    if (_par_eq(fp, n, "event::next_conjunction") == 1) { e = jyotish_event_next_conjunction(&s, a, b, _par_f(2),
+          err); }
+    if (_par_eq(fp, n, "event::next_opposition") == 1) { e = jyotish_event_next_opposition(&s, a, b, _par_f(2), err); }
+    if (e == JYOTISH_ERR_NONE) {
+        _par_got_enum("Planet.", _jyotish_planet_name(s.body1));
+        _par_got_enum("Planet.", _jyotish_planet_name(s.body2));
+        _par_got_f2(s.jd, s.separation);
+        _par_got(105, s.is_opposition);
+    }
+    return e;
+}
+
+# Records a phase and when it is.
+fn _par_got_phase(p: *JyotishPhaseInfo): i64 {
+    _par_got_enum("LunarPhase.", _jyotish_lunar_phase_name(p.phase));
+    return _par_got_f2(p.jd, p.elongation);
+}
+
+# What phase finds, recorded if it is found: its code, or -1 for another function.
+fn _par_phase(fp, n, err: *JyotishError): i64 {
+    var four: JyotishPhaseInfo[4];
+    var count = 0;
+    var e = 0 - 1;
+    if (_par_eq(fp, n, "phase::phase_angle") == 1) { return _par_got_f(jyotish_phase_angle(_par_f(0))); }
+    if (_par_eq(fp, n, "phase::current_phase") == 1) {
+        _par_got_enum("LunarPhase.", _jyotish_lunar_phase_name(jyotish_current_phase(_par_f(0))));
+        return JYOTISH_ERR_NONE;
+    }
+    if (_par_eq(fp, n, "phase::lunation_number") == 1) {
+        _par_got(105, jyotish_lunation_number(_par_f(0)));
+        return JYOTISH_ERR_NONE;
+    }
+    if (_par_eq(fp, n, "phase::next_phase") == 1) {
+        count = 1;
+        e = jyotish_next_phase(&four, _par_in_enum(0, &_jyotish_lunar_phase_name, _JYOTISH_LUNAR_PHASES), _par_f(1),
+          err);
+    }
+    if (_par_eq(fp, n, "phase::next_four_phases") == 1) {
+        count = 4;
+        e = jyotish_next_four_phases(&four, _par_f(0), err);
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var k = 0; k < count; k += 1) { _par_got_phase(&four + k * sizeof(JyotishPhaseInfo)); }
+    return e;
+}
+
+# event and phase, with the enums that are theirs.
+fn _par_events(fp, n): i64 {
+    var live = fl_live_count();
+    var out: JyotishBuf;
+    var err: JyotishError;
+    jyotish_buf_init(&out, 0);
+    jyotish_error_init(&err, 0);
+    var known = 0;
+    var e = 0 - 1;
+    if (n > 7 && memeq(fp, "event::", 7) == 1) {
+        e = _par_event_search(fp, n, &err);
+    } elif (n > 7 && memeq(fp, "phase::", 7) == 1) {
+        e = _par_phase(fp, n, &err);
+    } else {
+        known = _par_event_names(fp, n, &out);
+    }
+    if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &out); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&out);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known == 1 || e >= 0;
+}

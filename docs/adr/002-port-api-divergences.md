@@ -23,8 +23,8 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 4 | `[f64; 3]`, `Matrix3`, `[f64; 12]`, and tuples of more than three values | records passed by pointer, results through an out-pointer (D13). A slice of `(AspectKind, f64)` pairs is an array of `JyotishAspectOrb` and its length | element-wise |
 | 5 | `light_time_correction<F, G>` | two callbacks, `cb(ctx, call)` ([ADR 007](007-light-time-callbacks.md)) | golden rows |
 | 6 | `Option<T>` results and fields | a presence flag plus the value | class A |
-| 7 | `Vec` and `String` results | owned arrays and byte strings with `_init` and `_drop`; an allocation failure returns `JYOTISH_ERR_OUT_OF_MEMORY` where Rust aborts | element-wise |
-| 8 | enums, `#[non_exhaustive]` or not | integer `JYOTISH_*` members, append-only, with the `_ =>` arm. A number that is no member is refused; the methods of `Sign` and `AspectKind`, and `find_aspect_with_orbs`, which give no code, answer −1 or a NaN | class A |
+| 7 | `Vec` and `String` results | owned arrays and byte strings with `_init` and `_drop`; an allocation failure returns `JYOTISH_ERR_OUT_OF_MEMORY` where Rust aborts. `seasons_of_year` and `next_four_phases`, whose `Vec`s always hold four, fill an array of the caller's | element-wise |
+| 8 | enums, `#[non_exhaustive]` or not | integer `JYOTISH_*` members, append-only, with the `_ =>` arm. A number that is no member is refused; the methods of `Sign`, `AspectKind`, `Season` and `LunarPhase`, and `find_aspect_with_orbs`, which give no code, answer −1 or a NaN | class A |
 | 9 | `i32` years, `u32` months, days and hours | a value past the Rust type's range is `JYOTISH_ERR_INVALID_PARAMETER` | tests |
 | 10 | glibc's functions | correctly rounded ([ADR 004](004-correct-rounding-and-rust-float-semantics.md)) | class F, listed |
 | 11 | the `meeus` and `jpl` features | always in the bundle; dead-code elimination drops what is not called (D7) | — |

@@ -32,11 +32,18 @@ include "src/top2013_uranus.cyr"
 include "src/top2013_neptune.cyr"
 include "src/top2013_pluto.cyr"
 include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
 include "src/sun.cyr"
 include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
 include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
+include "src/apparent.cyr"
 include "src/house.cyr"
+include "src/aspect.cyr"
+include "src/event.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
@@ -239,6 +246,28 @@ fn house_span() {
     return 0;
 }
 
+# seasons_of_year, whose four searches have spans of their own inside its.
+fn season_spans() {
+    test_group("the spans of seasons_of_year");
+    var at: f64[4];
+    var one = "10:jyotish::event::next_season 11:jyotish::event::next_season ";
+    var want: JyotishBuf;
+    jyotish_buf_init(&want, 0);
+    var e = _jyotish_buf_cstr(&want, "10:jyotish::event::seasons_of_year ");
+    for (var k = 0; k < 4; k += 1) { e = e | _jyotish_buf_cstr(&want, one); }
+    e = e | _jyotish_buf_cstr(&want, "11:jyotish::event::seasons_of_year ");
+    forget(SK_DEBUG);
+    e = e | jyotish_event_seasons_of_year(&at, 2451545.0, 0);
+    assert(e == JYOTISH_ERR_NONE && trail_len == want.len, "are ten events");
+    assert_eq(memeq(&trail, want.ptr, want.len), 1, "its own around the four of next_season");
+    forget(SK_DEBUG);
+    e = jyotish_event_seasons_of_year(&at, F64_NAN, 0);
+    assert_eq(seen, 2, "and its own alone when it refuses");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    jyotish_buf_drop(&want);
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -249,6 +278,7 @@ fn main(): i64 {
     delta_t_event();
     kepler_event();
     house_span();
+    season_spans();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

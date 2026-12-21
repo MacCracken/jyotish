@@ -1,0 +1,306 @@
+# event.cyr — the seasons, and the conjunctions and oppositions of any two bodies.
+# spec: event.rs
+#
+# A search looks forward from a JD of TT and is on apparent longitudes, as published ephemerides are. Each function puts
+# what it finds at `out` and returns JYOTISH_ERR_NONE, or a JYOTISH_ERR_* code with the reason in `err`, which may be 0,
+# and `out` as it was.
+
+# ── the seasons ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# An equinox or a solstice: 1.1.0's `Season`. Its members are append-only, and a number that is none of them is refused
+# (ADR 002 row 8).
+enum JyotishSeason {
+    # The March equinox, the Sun at 0°.
+    JYOTISH_SEASON_VERNAL_EQUINOX = 0;
+    # The June solstice, the Sun at 90°.
+    JYOTISH_SEASON_SUMMER_SOLSTICE = 1;
+    # The September equinox, the Sun at 180°.
+    JYOTISH_SEASON_AUTUMNAL_EQUINOX = 2;
+    # The December solstice, the Sun at 270°.
+    JYOTISH_SEASON_WINTER_SOLSTICE = 3;
+}
+
+# How many seasons `JyotishSeason` has.
+const _JYOTISH_SEASONS = 4;
+
+# The name of the season `k`, as 1.1.0's serde writes it; "" for a number that is no season.
+#must_use
+fn _jyotish_season_name(k): cstring {
+    match k {
+        JYOTISH_SEASON_VERNAL_EQUINOX => { return "VernalEquinox"; }
+        JYOTISH_SEASON_SUMMER_SOLSTICE => { return "SummerSolstice"; }
+        JYOTISH_SEASON_AUTUMNAL_EQUINOX => { return "AutumnalEquinox"; }
+        JYOTISH_SEASON_WINTER_SOLSTICE => { return "WinterSolstice"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The text of the season `k`, as 1.1.0's Display writes it; "" for a number that is no season.
+#must_use
+fn _jyotish_season_text(k): cstring {
+    match k {
+        JYOTISH_SEASON_VERNAL_EQUINOX => { return "Vernal Equinox"; }
+        JYOTISH_SEASON_SUMMER_SOLSTICE => { return "Summer Solstice"; }
+        JYOTISH_SEASON_AUTUMNAL_EQUINOX => { return "Autumnal Equinox"; }
+        JYOTISH_SEASON_WINTER_SOLSTICE => { return "Winter Solstice"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The Sun's longitude in degrees at `season`: 0, 90, 180 or 270; a NaN for a number that is no season.
+#must_use
+fn jyotish_season_target_longitude(season): f64 {
+    match season {
+        JYOTISH_SEASON_VERNAL_EQUINOX => { return 0.0; }
+        JYOTISH_SEASON_SUMMER_SOLSTICE => { return 90.0; }
+        JYOTISH_SEASON_AUTUMNAL_EQUINOX => { return 180.0; }
+        JYOTISH_SEASON_WINTER_SOLSTICE => { return 270.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# Appends the season's text to `out`: Rust's `season.to_string()`, "Vernal Equinox". JYOTISH_ERR_INVALID_PARAMETER, with
+# nothing written, for a number that is no season; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does
+# not fit.
+fn jyotish_season_display(season, out: *JyotishBuf): i64 { return _jyotish_buf_name(out,
+      _jyotish_season_text(season)); }
+
+# Appends the season as serde_json writes it: `"VernalEquinox"`. Refuses as jyotish_season_display does.
+fn jyotish_season_to_json(season, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(season, &_jyotish_season_name, _JYOTISH_SEASONS, out);
+}
+
+# Reads the `n` bytes at `p`, `"VernalEquinox"` or `{"VernalEquinox":null}` as serde_json reads a unit variant, into the
+# word at `out`. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and
+# `out` as it was.
+fn jyotish_season_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_season_name, _JYOTISH_SEASONS);
+}
+
+# JYOTISH_ERR_NONE for a finite `jd`, and else JYOTISH_ERR_INVALID_PARAMETER with 1.1.0's message.
+#must_use
+fn _jyotish_finite_jd(jd: f64, err: *JyotishError): i64 {
+    if (_jyotish_is_finite(jd) == 1) { return JYOTISH_ERR_NONE; }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "non-finite Julian Date {}", jd, 0);
+}
+
+# The Sun's apparent longitude in degrees at the JD `jd`.
+#must_use
+fn _jyotish_apparent_sun_longitude(jd: f64): f64 {
+    var lon, lat, r = _jyotish_sun_aberrated(jd);
+    var dpsi: f64 = jyotish_nutation_longitude(jd);
+    return jyotish_normalize_degrees(lon + dpsi);
+}
+
+# How far in degrees the Sun is past the longitude at `target`: what next_season searches, for _jyotish_find_root.
+fn _jyotish_season_diff(target: *f64, call: *JyotishRootCall): i64 {
+    var lon: f64 = _jyotish_apparent_sun_longitude(call.x);
+    call.value = _jyotish_half_turn(lon - target[0]);
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the JD of TT of the first `season` from the JD `jd` on, to 1e-8 day: when the Sun's apparent longitude
+# is the season's. A number that is no season and a JD that is not finite are JYOTISH_ERR_INVALID_PARAMETER, and a JD
+# past what the Sun's theory can carry, where there is no longitude, is JYOTISH_ERR_EPHEMERIS.
+fn jyotish_event_next_season(out: *f64, season, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::event::next_season");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    if (season < 0 || season >= _JYOTISH_SEASONS) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "{i} is no season of JyotishSeason", season, 0);
+    }
+    var e = _jyotish_finite_jd(jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var target: f64[1];
+    target[0] = jyotish_season_target_longitude(season);
+    # The Sun goes about 1° a day, so 20 days either side of the estimate hold the crossing. If it was before `jd`, the
+    # Sun being just past the target, the next is a year later.
+    var from: f64 = jd;
+    for (var pass = 0; pass < 2; pass += 1) {
+        var ahead: f64 = target[0] - _jyotish_apparent_sun_longitude(from);
+        if (ahead <= 0.0) { ahead = ahead + 360.0; }
+        var estimate: f64 = from + ahead;
+        var lo: JyotishRootCall;
+        var hi: JyotishRootCall;
+        lo.x = estimate - 20.0;
+        hi.x = estimate + 20.0;
+        _jyotish_season_diff(&target, &lo);
+        _jyotish_season_diff(&target, &hi);
+        var at: f64[1];
+        e = _jyotish_find_root(&_jyotish_season_diff, &target, lo.x, hi.x, lo.value, hi.value, 0.00000001, &at);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (at[0] >= jd) {
+            out[0] = at[0];
+            return JYOTISH_ERR_NONE;
+        }
+        from = jd + 300.0;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "no {s} found after JD {}", _jyotish_season_text(season), jd);
+}
+
+# Puts at `out`, four f64s, the JDs of TT of the equinoxes and solstices of the Gregorian year the JD `jd` is in:
+# out[JYOTISH_SEASON_VERNAL_EQUINOX] is the March equinox's, and so on. They are in order of time. Refuses as
+# jyotish_event_next_season does, and a year too far for the calendar.
+fn jyotish_event_seasons_of_year(out: *f64, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::event::seasons_of_year");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _jyotish_finite_jd(jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var day: JyotishDateTime;
+    jyotish_jd_to_gregorian(&day, jd);
+    var jan1: f64[1];
+    e = jyotish_gregorian_to_jd(&jan1, day.year, 1, 1, 0, 0, 0.0, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var at: f64[4];
+    for (var season = 0; season < _JYOTISH_SEASONS; season += 1) {
+        e = jyotish_event_next_season(&at + 8 * season, season, jan1[0], err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+    }
+    for (var season = 0; season < _JYOTISH_SEASONS; season += 1) { out[season] = at[season]; }
+    return JYOTISH_ERR_NONE;
+}
+
+# ── two bodies ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A conjunction or an opposition: 1.1.0's `SynodicEvent`. The bodies are as they were asked for, `jd` is the JD of TT,
+# `separation` the arc between their longitudes in degrees, by 0 or by 180, and `is_opposition` 1 or 0.
+struct JyotishSynodicEvent { body1; body2; jd: f64; separation: f64; is_opposition; }
+
+# Two bodies, how far apart in longitude they are to be, in degrees, and where a refusal's reason goes.
+struct JyotishSynodicPair { body1; body2; target: f64; err; }
+
+# A body's mean motion in longitude in degrees a day: a planet's about the Sun, with the Earth's for the Sun and the
+# Moon's about the Earth. It sizes a search and no more.
+#must_use
+fn _jyotish_mean_motion(planet): f64 {
+    match planet {
+        JYOTISH_PLANET_MOON => { return 13.176358; }
+        JYOTISH_PLANET_MERCURY => { return 4.092339; }
+        JYOTISH_PLANET_VENUS => { return 1.602131; }
+        JYOTISH_PLANET_SUN => { return 0.985609; }
+        JYOTISH_PLANET_MARS => { return 0.524033; }
+        JYOTISH_PLANET_JUPITER => { return 0.083091; }
+        JYOTISH_PLANET_SATURN => { return 0.033460; }
+        JYOTISH_PLANET_URANUS => { return 0.011733; }
+        JYOTISH_PLANET_NEPTUNE => { return 0.005981; }
+        JYOTISH_PLANET_PLUTO => { return 0.003972; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# The (step, window) in days of a search on two bodies: a synodic period by their mean motions and 15 % more for the
+# loops they make, and at least 800 days, for the inner planets are uneven. The Moon passes everything in a month.
+#must_use
+fn _jyotish_synodic_search_span(body1, body2): (f64, f64) {
+    if (body1 == JYOTISH_PLANET_MOON || body2 == JYOTISH_PLANET_MOON) { return (0.5, 40.0); }
+    var apart: f64 = _jyotish_mean_motion(body1) - _jyotish_mean_motion(body2);
+    var synodic: f64 = 360.0 / f64_abs(apart);
+    var window: f64 = _jyotish_max(1.15 * synodic, 800.0);
+    if (window > 20000.0) { return (10.0, window); }
+    return (5.0, window);
+}
+
+# How far in degrees, −180 to 180, the first body's lead in longitude over the second is past the pair's target: what a
+# synodic search goes by, for _jyotish_find_root. The longitudes are without nutation, which moves both alike.
+fn _jyotish_synodic_diff(pair: *JyotishSynodicPair, call: *JyotishRootCall): i64 {
+    var v1: f64[2];
+    var v2: f64[2];
+    var e = _jyotish_aberrated_lon_lat(&v1, pair.body1, call.x, pair.err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    e = _jyotish_aberrated_lon_lat(&v2, pair.body2, call.x, pair.err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var lead: f64 = jyotish_normalize_degrees(v1[0] - v2[0]);
+    call.value = _jyotish_half_turn(lead - pair.target);
+    return JYOTISH_ERR_NONE;
+}
+
+# The word for what a search looks for.
+#must_use
+fn _jyotish_synodic_word(opposition): cstring {
+    if (opposition == 1) { return "opposition"; }
+    return "conjunction";
+}
+
+# Puts at `out` the first conjunction, or for an `opposition` of 1 the first opposition, of the two bodies after `jd`.
+fn _jyotish_find_synodic_event(out: *JyotishSynodicEvent, body1, body2, jd: f64, opposition, err: *JyotishError): i64 {
+    var e = _jyotish_planet_check(body1, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_planet_check(body2, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (body1 == body2) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+          "conjunction/opposition needs two different bodies, got {s} twice", _jyotish_planet_name(body1), 0);
+    }
+    var pair: JyotishSynodicPair;
+    pair.body1 = body1;
+    pair.body2 = body2;
+    pair.target = 0.0;
+    pair.err = err;
+    if (opposition == 1) { pair.target = 180.0; }
+    var step, window = _jyotish_synodic_search_span(body1, body2);
+    var steps = f64_to_i64_sat(f64_ceil(window / step));
+    var prev: JyotishRootCall;
+    prev.x = jd;
+    e = _jyotish_synodic_diff(&pair, &prev);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var k = 0; k < steps; k += 1) {
+        var curr: JyotishRootCall;
+        curr.x = prev.x + step;
+        e = _jyotish_synodic_diff(&pair, &curr);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        # Opposite signs and both small: the target is passed, and not the point 180° from it.
+        if (prev.value * curr.value < 0.0 && f64_abs(prev.value) < 90.0 && f64_abs(curr.value) < 90.0) {
+            var at: f64[1];
+            e = _jyotish_find_root(&_jyotish_synodic_diff, &pair, prev.x, curr.x, prev.value, curr.value, 0.00000001,
+              &at);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var v1: f64[2];
+            var v2: f64[2];
+            e = _jyotish_aberrated_lon_lat(&v1, body1, at[0], err);
+            if (e == JYOTISH_ERR_NONE) { e = _jyotish_aberrated_lon_lat(&v2, body2, at[0], err); }
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var sep: f64 = jyotish_angular_separation(v1[0], v2[0]);
+            var off: f64 = sep - pair.target;
+            if (f64_abs(off) < 10.0) {
+                out.body1 = body1;
+                out.body2 = body2;
+                out.jd = at[0];
+                out.separation = sep;
+                out.is_opposition = opposition;
+                return JYOTISH_ERR_NONE;
+            }
+        }
+        prev.x = curr.x;
+        prev.value = curr.value;
+    }
+    return _jyotish_fail4(err, JYOTISH_ERR_INVALID_PARAMETER, "no {s}–{s} {s} within {:.0} days",
+      _jyotish_planet_name(body1), _jyotish_planet_name(body2), _jyotish_synodic_word(opposition), window);
+}
+
+# Puts at `out` the next conjunction of two bodies after the JD `jd` of TT, when their apparent longitudes are the same,
+# to 1e-8 day. The search goes a whole synodic period on, 20 years for Jupiter and Saturn and 170 for Uranus and
+# Neptune, so slow pairs take long. JYOTISH_ERR_INVALID_PARAMETER for a number that is no body, for one body twice, for
+# none in that time, and from Jupiter on for a JD that is not finite.
+fn jyotish_event_next_conjunction(out: *JyotishSynodicEvent, body1, body2, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::event::next_conjunction");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    return _jyotish_find_synodic_event(out, body1, body2, jd, 0, err);
+}
+
+# Puts at `out` the next opposition of two bodies after the JD `jd` of TT, when their apparent longitudes are 180°
+# apart, as jyotish_event_next_conjunction does. With the Sun only the planets from Mars on, and the Moon, have one.
+fn jyotish_event_next_opposition(out: *JyotishSynodicEvent, body1, body2, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::event::next_opposition");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    return _jyotish_find_synodic_event(out, body1, body2, jd, 1, err);
+}

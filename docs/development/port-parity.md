@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M6 part 1 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `event` | 174 | the seasons' angles, as 1.1.0 documents them, and texts; each season's next from J2000.0, from the moment of one, the numbers beside it and a little to either side, and from 20 dates over −2000 to 6000, at 1e16, and at 1e300, where there is no longitude; the four of the year of 27 dates, 1e12 and −1e12 among them; NaN and the infinities |
+| `synodic` | 134 | the search's step and window for the 90 pairs of bodies; 44 searches: the Sun, the Moon and the planets with each other, pairs with no opposition, one body twice, a NaN, and an infinity, which TOP2013 refuses inside the search |
+| `phase` | 506 | the phases' angles and texts; the elongation, the phase and the lunation number at 114 dates, some of them beside a phase; each phase's next from 34 dates, the moment of one, a NaN and an infinity among them; the next four from 20 |
+| `json` | +110 | `Season` and `LunarPhase` as serde_json writes and reads them |
+
 ## M5 part 4 (2026-12-20)
 
 | Module | Rows | What |

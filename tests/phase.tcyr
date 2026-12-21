@@ -1,0 +1,182 @@
+# phase.tcyr — the Moon's phases: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/phase.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The JD of the next `phase` after `jd`, or a NaN if it is refused.
+fn next(phase, jd: f64): f64 {
+    var p: JyotishPhaseInfo;
+    if (jyotish_next_phase(&p, phase, jd, 0) != JYOTISH_ERR_NONE) { return F64_NAN; }
+    return p.jd;
+}
+
+# rust src/phase.rs: phase_angle_range, phase_angle_at_j2000, current_phase_at_j2000
+fn elongations() {
+    test_group("the elongation");
+    var ok = 0;
+    var last = 0;
+    for (var k = 0; k < 100; k += 1) {
+        var e: f64 = jyotish_phase_angle(J2000 + f64_from(k));
+        var phase = jyotish_current_phase(J2000 + f64_from(k));
+        ok += e >= 0.0 && e < 360.0;
+        last += f64_abs(_jyotish_half_turn(e - jyotish_lunar_phase_target_elongation(phase))) <= 45.0;
+    }
+    assert_eq(ok, 100, "is 0° to 360° on a hundred days from J2000.0");
+    assert_eq(last, 100, "and the current phase is within 45° of it");
+    assert_eq(jyotish_current_phase(J2000), JYOTISH_LUNAR_PHASE_LAST_QUARTER, "at J2000.0 it is Last Quarter");
+}
+
+# rust src/phase.rs: next_phase_full_moon, next_phase_new_moon, next_phase_first_quarter, next_phase_last_quarter
+# rust src/phase.rs: new_moon_1977_meeus_49a, last_quarter_2044_meeus_49b, consecutive_new_moons_synodic_period
+fn next_of_each() {
+    test_group("the next of each phase");
+    var ok = 0;
+    for (var k = 0; k < 4; k += 1) {
+        var p: JyotishPhaseInfo;
+        ok += jyotish_next_phase(&p, k, J2000, 0) == JYOTISH_ERR_NONE && p.phase == k;
+        ok += p.jd > J2000 && p.jd - J2000 < 30.0;
+        ok += f64_abs(_jyotish_half_turn(p.elongation - jyotish_lunar_phase_target_elongation(k))) < 1.0;
+    }
+    assert_eq(ok, 12, "comes within a month, at its elongation");
+    var new_moon: f64 = next(JYOTISH_LUNAR_PHASE_NEW_MOON, 2443185.5);
+    assert_eq(close(new_moon, 2443192.65118, 30.0 / 86400.0), 1, "Meeus 49.a: New Moon of 1977 February 18, to 30 s");
+    var quarter: f64 = next(JYOTISH_LUNAR_PHASE_LAST_QUARTER, 2467630.5);
+    assert_eq(close(quarter, 2467636.49186, 30.0 / 86400.0), 1, "Meeus 49.b: Last Quarter of 2044 January 5, to 30 s");
+    var first: f64 = next(JYOTISH_LUNAR_PHASE_NEW_MOON, J2000);
+    var second: f64 = next(JYOTISH_LUNAR_PHASE_NEW_MOON, first + 1.0);
+    assert_eq(close(second - first, _JYOTISH_PHASE_SYNODIC_MONTH, 1.0), 1, "two New Moons are a synodic month apart");
+}
+
+# rust src/phase.rs: next_four_phases_chronological, next_four_phases_all_distinct
+fn next_four() {
+    test_group("the next four phases");
+    var four: JyotishPhaseInfo[4];
+    var size = sizeof(JyotishPhaseInfo);
+    assert_eq(jyotish_next_four_phases(&four, J2000, 0), JYOTISH_ERR_NONE, "after J2000.0");
+    var seen = 0;
+    var ordered = 0;
+    for (var k = 0; k < 4; k += 1) {
+        var p: *JyotishPhaseInfo = &four + k * size;
+        seen = seen | (1 << p.phase);
+        if (k > 0) { ordered += p.jd > _jyotish_phase_jd(&four + (k - 1) * size); }
+    }
+    var span: f64 = _jyotish_phase_jd(&four + 3 * size) - _jyotish_phase_jd(&four);
+    assert(ordered == 3 && span < 30.0, "are in order, within 30 days");
+    assert_eq(seen, 15, "and one of each");
+    assert_eq(jyotish_phase_info_eq(&four, &four), 1, "one equals itself");
+    assert_eq(jyotish_phase_info_eq(&four, &four + size), 0, "and not the next");
+}
+
+# rust src/phase.rs: lunation_number_at_j2000, lunation_number_changes_at_true_new_moon
+fn lunations() {
+    test_group("Brown's lunations");
+    assert_eq(jyotish_lunation_number(J2000), 952, "J2000.0 is in 952");
+    assert_eq(jyotish_lunation_number(2423436.6 + 0.1), 1, "1 began on 1923 January 17");
+    assert_eq(jyotish_lunation_number(2423436.6 - 0.1), 0, "and 0 was before it");
+    assert_eq(jyotish_lunation_number(2423436.6 - 40.0), 0 - 1, "and -1 before that");
+    var at: f64 = next(JYOTISH_LUNAR_PHASE_NEW_MOON, J2000);
+    assert_eq(jyotish_lunation_number(at + 0.01), 953, "953 begins at the New Moon of 2000 January 6");
+    assert_eq(jyotish_lunation_number(at - 0.01), 952, "and not before it");
+}
+
+# rust src/phase.rs: phase_display, phase_serde, phase_target_elongations
+fn texts() {
+    test_group("the phases' names and elongations, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = JYOTISH_ERR_NONE;
+    var angles = 0;
+    for (var k = 0; k < 4; k += 1) {
+        e = e | jyotish_lunar_phase_display(k, &text) | _jyotish_buf_cstr(&text, ";");
+        angles += jyotish_lunar_phase_target_elongation(k) == 90.0 * f64_from(k);
+    }
+    var want = "New Moon;First Quarter;Full Moon;Last Quarter;";
+    assert(e == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1,
+      "their four names");
+    assert_eq(angles, 4, "and their elongations, 90° apart");
+    text.len = 0;
+    var back = 9;
+    e = jyotish_lunar_phase_to_json(JYOTISH_LUNAR_PHASE_FULL_MOON, &text);
+    e = e | jyotish_lunar_phase_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_LUNAR_PHASE_FULL_MOON, "FullMoon");
+    jyotish_buf_drop(&text);
+}
+
+# Numbers that are no phase, and dates that are none.
+fn refusals() {
+    test_group("what is refused");
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var four: JyotishPhaseInfo[4];
+    var first: *JyotishPhaseInfo = &four;
+    first.phase = 77;
+    var e = jyotish_next_phase(&four, 4, J2000, &err);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.code == e && err.msg.len > 0, "a number that is no phase");
+    e = jyotish_next_four_phases(&four, F64_NAN, &err) | jyotish_next_phase(&four, 0, F64_INFINITY, &err);
+    assert_eq(e, JYOTISH_ERR_INVALID_PARAMETER, "a date that is none");
+    assert_eq(first.phase, 77, "and nothing is written");
+    jyotish_error_drop(&err);
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var angle: f64 = jyotish_lunar_phase_target_elongation(0 - 1);
+    e = jyotish_lunar_phase_display(4, &text);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && text.len == 0 && angle != angle,
+      "such a number has no name or elongation");
+    jyotish_buf_drop(&text);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    elongations();
+    next_of_each();
+    next_four();
+    lunations();
+    texts();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

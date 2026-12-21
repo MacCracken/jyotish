@@ -1,0 +1,159 @@
+# event.tcyr — the seasons, conjunctions and oppositions: 1.1.0's tests, and what the port refuses. Values are
+# parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/aspect.cyr"
+include "src/event.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The JD of the next `season` after `jd`, or a NaN if it is refused.
+fn next(season, jd: f64): f64 {
+    var at: f64[1];
+    if (jyotish_event_next_season(&at, season, jd, 0) != JYOTISH_ERR_NONE) { return F64_NAN; }
+    return at[0];
+}
+
+# rust src/event.rs: vernal_equinox_2000, summer_solstice_2000, june_solstice_1962_meeus_27a, march_equinox_2024
+fn seasons() {
+    test_group("the next equinox or solstice");
+    assert_eq(close(next(JYOTISH_SEASON_VERNAL_EQUINOX, J2000), 2451623.8, 1.5), 1, "March 2000");
+    assert_eq(close(next(JYOTISH_SEASON_SUMMER_SOLSTICE, J2000), 2451716.0, 2.0), 1, "June 2000");
+    var solstice: f64 = next(JYOTISH_SEASON_SUMMER_SOLSTICE, 2437800.5);
+    assert_eq(close(solstice, 2437837.39245, 1.0 / 1440.0), 1, "Meeus 27.a: June 1962, to a minute");
+    var equinox: f64 = next(JYOTISH_SEASON_VERNAL_EQUINOX, 2460310.5);
+    assert_eq(close(equinox, 2460389.6302, 2.0 / 1440.0), 1, "the Naval Observatory's: March 2024, to two minutes");
+}
+
+# rust src/event.rs: all_four_seasons, seasons_of_year_stays_in_the_calendar_year
+fn years() {
+    test_group("the seasons of a year");
+    var asked: f64 = J2000;
+    var whole = 0;
+    for (var k = 0; k < 3; k += 1) {
+        if (k == 1) { asked = 2451700.0; }
+        if (k == 2) { asked = 2451900.0; }
+        var at: f64[4];
+        whole += jyotish_event_seasons_of_year(&at, asked, 0) == JYOTISH_ERR_NONE;
+        for (var s = 0; s < 4; s += 1) {
+            var day: JyotishDateTime;
+            jyotish_jd_to_gregorian(&day, at[s]);
+            whole += day.year == 2000 && (s == 0 || at[s] > at[s - 1]);
+        }
+    }
+    assert_eq(whole, 15, "any date in 2000 gives the four of 2000, in order");
+}
+
+# rust src/event.rs: season_display, season_serde
+fn texts() {
+    test_group("the seasons' names, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_season_display(JYOTISH_SEASON_VERNAL_EQUINOX, &text);
+    e = e | jyotish_season_display(JYOTISH_SEASON_WINTER_SOLSTICE, &text);
+    assert(e == JYOTISH_ERR_NONE && memeq(text.ptr, "Vernal EquinoxWinter Solstice", 29) == 1 && text.len == 29,
+      "Vernal Equinox and Winter Solstice");
+    text.len = 0;
+    var back = 9;
+    e = jyotish_season_to_json(JYOTISH_SEASON_AUTUMNAL_EQUINOX, &text);
+    e = e | jyotish_season_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_SEASON_AUTUMNAL_EQUINOX, "AutumnalEquinox");
+    text.len = 0;
+    e = jyotish_season_display(4, &text);
+    var angle: f64 = jyotish_season_target_longitude(4);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && text.len == 0 && angle != angle,
+      "a number that is none has no name or longitude");
+    jyotish_buf_drop(&text);
+}
+
+# rust src/event.rs: conjunction_venus_jupiter, opposition_jupiter_sun, great_conjunction_2020
+fn meetings() {
+    test_group("conjunctions and oppositions");
+    var s: JyotishSynodicEvent;
+    var e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_VENUS, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && s.jd > J2000 && s.is_opposition == 0, "Venus and Jupiter meet after J2000.0");
+    assert(s.separation < 5.0, "at one longitude");
+    e = jyotish_event_next_opposition(&s, JYOTISH_PLANET_JUPITER, JYOTISH_PLANET_SUN, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && s.jd > J2000 && s.is_opposition == 1, "Jupiter is opposite the Sun after it");
+    assert_eq(close(s.separation, 180.0, 10.0), 1, "180° from it");
+    e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_JUPITER, JYOTISH_PLANET_SATURN, 2457754.5, 0);
+    assert(e == JYOTISH_ERR_NONE && close(s.jd, 2459205.26, 0.1) == 1, "Jupiter and Saturn meet on 2020 December 21");
+    assert(s.separation < 0.01, "to 0.01°");
+}
+
+# rust src/event.rs: same_body_rejected
+fn refusals() {
+    test_group("what is refused");
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var s: JyotishSynodicEvent;
+    var at: f64[4];
+    s.body1 = 77;
+    at[0] = 7.0;
+    var e = jyotish_event_next_conjunction(&s, JYOTISH_PLANET_MARS, JYOTISH_PLANET_MARS, J2000, &err);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.code == e && err.msg.len > 0, "one body twice");
+    var bad = jyotish_event_next_opposition(&s, JYOTISH_PLANET_MARS, 10, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    bad += jyotish_event_next_opposition(&s, 0 - 1, JYOTISH_PLANET_MARS, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    bad += jyotish_event_next_season(&at, 4, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    bad += jyotish_event_seasons_of_year(&at, F64_NAN, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    assert_eq(bad, 4, "numbers that are no body and no season, and a year of a NaN");
+    var far: f64 = 1000000000000000000000000.0;
+    far = far * far * far * far;                            # 1e96: its powers overflow
+    e = jyotish_event_next_season(&at, JYOTISH_SEASON_VERNAL_EQUINOX, far, &err);
+    assert(e == JYOTISH_ERR_EPHEMERIS && err.code == e, "a date the Sun's theory cannot carry");
+    assert(s.body1 == 77 && at[0] == 7.0, "and nothing is written");
+    jyotish_error_drop(&err);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    seasons();
+    years();
+    texts();
+    meetings();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
