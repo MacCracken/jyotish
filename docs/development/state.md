@@ -20,12 +20,29 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M0 part 3: the published sources at pinned hashes; P3 (constants and tables), P7 (documented accuracy against DE441 and ERFA) | done 2026-12-20 (1c2036e); A3–A11 accepted the same day |
 | M0 part 4: the truth model and P4 (every function; confirms K), P5 (JSON), P6 (cost) | done 2026-12-20 (ada1a0b); all its proposals accepted the same day |
 | M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | done 2026-12-20 (a758ea8) |
-| M1 part 1: the math primitives, `num` and `coords`, the bundle | done 2026-12-20, not yet committed |
-| M1 part 2: `error`, JSON, owned memory, `planet` | — |
+| M1 part 1: the math primitives, `num` and `coords`, the bundle | done 2026-12-20 (3ab9853) |
+| M1 part 2: `error`, JSON, owned memory, `planet` | done 2026-12-20, not yet committed |
 | M1 part 3: `logging` | — |
 | M2–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M1 part 2, 2026-12-20
+
+- **`src/error.cyr`**: the codes of D10, 1.1.0's five variants in order and then the port's own two, `OUT_OF_MEMORY` and `DESERIALIZE`; `JyotishError`'s Display
+  text byte for byte; and the message builder every module's errors use, with the placeholders 1.1.0's 48 messages need: `{}`, `{:.N}`, an integer and a name.
+- **`src/owned.cyr`** and **`src/numtext.cyr`**: falak's owned buffers and regions, and Rust's `{}` and `{:.N}` of an f64. A refused allocation is
+  `JYOTISH_ERR_OUT_OF_MEMORY` with everything as it was (ADR 002 row 7).
+- **`src/json.cyr`**: falak's parts of a codec, cut to what the landed types use; the rest joins with the first type that needs it. **`src/planet.cyr`**: `Planet`,
+  its Display and JSON, and `PlanetaryPosition` with `new` and its JSON. A number that is no body is refused wherever a body goes (row 8).
+- **The bits gate** now replays 16,737 rows: the numbers' texts, the errors' texts and placeholders, and JSON both ways, 1,270 rows of which 273 are refusals.
+  The reader's rows come from a model of serde_json 1.0.157 and serde_derive 1.0.230 (`scripts/oracle/emit/jsonread.py`, falak's): an array for a struct, a field
+  twice, unknown fields, a float for an i64, 1e400. No document that 1.x reads is refused.
+- **Tests**: 1.1.0's 5 tests of `error` and 3 of `planet` ported; the foundation suite reads and writes with memory refused at every point. 6 suites, 212 checks.
+  The JSON fuzzer reads 60,000 damaged documents under both poison modes: a refusal says why and changes nothing, and what is read writes back as itself.
+- **Benches**: 1.1.0's three of a body, twinned: Display 45 ns (1.1.0 48), JSON written 81 ns (43) and read 268 ns (69). The read parses bayan's whole tree
+  where serde_derive's visitor reads in one pass. Measured, never gated; [`benchmarks-rust-v-cyrius.md`](../benchmarks-rust-v-cyrius.md) has the load.
+- **The manifest** takes four stdlib leaves with their first callers: bayan, float_text, freelist and fnptr; bayan brings chrono, hashseed and slice.
 
 ### M1 part 1, 2026-12-20
 
@@ -139,9 +156,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M1 part 2**: `error` (the five codes of D10 and `JyotishError`'s messages, byte for byte), the JSON parts (bayan, ADR 005), owned memory (freelist), and
-`planet` with its three benches. The replay learns enums then. **Part 3**: `logging` under `-D JYOTISH_LOGGING`, with sakshi. Each part ends with the full gate run,
-a summary and a request to commit.
+**M1 part 3**: `logging` under `-D JYOTISH_LOGGING`, with sakshi: `jyotish_log_init` and `JYOTISH_LOG`, the last item of M1's surface. Then M2, time and frames.
+Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
 

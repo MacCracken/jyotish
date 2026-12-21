@@ -9,9 +9,9 @@ gated.
 
 | Benchmark | Rust 1.1.0 | Cyrius |
 |---|---:|---:|
-| `planet_display` | 48.2 ns | — |
-| `planet_serialize` | 43.4 ns | — |
-| `planet_deserialize` | 68.9 ns | — |
+| `planet_display` | 48.2 ns | 45 ns |
+| `planet_serialize` | 43.4 ns | 81 ns |
+| `planet_deserialize` | 68.9 ns | 268 ns |
 | `gregorian_to_jdn` | 17.7 ns | — |
 | `jdn_to_gregorian` | 11.1 ns | — |
 | `gregorian_to_jd` | 20.3 ns | — |
@@ -58,3 +58,9 @@ gated.
 | `daily_motion_mars` | 119.44 µs | — |
 | `next_ingress_mars` | 612.87 µs | — |
 | `icrs_to_mean_ecliptic_matrix` | 211.8 ns | — |
+
+## Notes on the Cyrius column
+
+- **M1 part 2, 2026-12-20** (`tests/planet.bcyr`; load average 5.7 before and after, falling from a gate run that had just ended, nothing else running):
+  `planet_display`, `planet_serialize` and `planet_deserialize`. The port writes into a buffer its caller owns, where each Rust iteration allocates a String.
+  Its read is 3.9 times 1.1.0's: it parses the document into bayan's tree and then looks the variant up, where serde_derive's visitor reads it in one pass.

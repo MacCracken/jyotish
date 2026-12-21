@@ -1,0 +1,69 @@
+# planet.bcyr — the twins of 1.1.0's three benches of a body: its Display, and its JSON both ways.
+# rust benches/benchmarks.rs: planet_display, planet_serialize, planet_deserialize
+#
+# Each Rust iteration allocates a new String; the port appends to a buffer its caller owns, which each call here empties
+# first. That is the port's API, so it is what a consumer pays.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+
+const CALLS = 65536;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var sink = 0;
+
+# `Planet::Jupiter.to_string()`.
+fn display(out: *JyotishBuf): i64 {
+    out.len = 0;
+    return jyotish_planet_display(JYOTISH_PLANET_JUPITER, out);
+}
+
+# `serde_json::to_string(&Planet::Mars)`.
+fn serialize(out: *JyotishBuf): i64 {
+    out.len = 0;
+    return jyotish_planet_to_json(JYOTISH_PLANET_MARS, out);
+}
+
+# `serde_json::from_str::<Planet>("\"Mars\"")`.
+fn deserialize(out: *JyotishBuf): i64 {
+    var planet = 0;
+    var e = jyotish_planet_from_json(&planet, "\"Mars\"", 6, 0);
+    return e + planet;
+}
+
+# Times WINDOWS windows of CALLS calls of `f`.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink + fncall1(f, &out);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    jyotish_buf_drop(&out);
+    bench_report(b);
+}
+
+# Times the three.
+fn main(): i64 {
+    alloc_init();
+    measure("planet_display", &display);
+    measure("planet_serialize", &serialize);
+    measure("planet_deserialize", &deserialize);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -1,0 +1,190 @@
+# json.cyr — the parts every type's JSON codec is made of (D11, ADR 005). (falak 2.0.1's, cut to what the landed types
+# use: the rest joins with the first type that needs it.) own: serde's rules
+#
+# A `_to_json` function appends what serde_json writes for the same value of 1.1.0's type, byte for byte. A `_from_json`
+# function reads what serde_json reads. Both return JYOTISH_ERR_NONE or the code of what went wrong, and change their
+# output only when they succeed.
+
+# ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each appends to `out` and returns JYOTISH_ERR_NONE or JYOTISH_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a
+# failure it puts `out.len` back.
+
+# Appends `"name":`, with a comma before it unless it is the object's first field.
+#must_use
+fn _jyotish_json_put_key(out: *JyotishBuf, name: cstring): i64 {
+    var e = JYOTISH_ERR_NONE;
+    if (out.len > 0 && load8(out.ptr + out.len - 1) != 123) { e = _jyotish_buf_cstr(out, ","); }
+    return e | _jyotish_json_put_name(out, name) | _jyotish_buf_cstr(out, ":");
+}
+
+# Appends `"name"`: a field's name or a unit variant, which need no escapes.
+#must_use
+fn _jyotish_json_put_name(out: *JyotishBuf, name: cstring): i64 {
+    return _jyotish_buf_cstr(out, "\"") | _jyotish_buf_cstr(out, name) | _jyotish_buf_cstr(out, "\"");
+}
+
+# Appends x in its shortest form that reads back, `null` for a NaN or an infinity.
+#must_use
+fn _jyotish_json_put_f64(out: *JyotishBuf, x: f64): i64 {
+    var text[_JYOTISH_F64_TEXT];
+    return _jyotish_buf_append(out, &text, bayan_f64_to_json_serde(load64(&x), &text), 1);
+}
+
+# ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
+# every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
+#
+#     var r: JyotishJson;
+#     var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 2);
+#     var lon: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 0, "longitude_deg"));
+#     var stamp = _jyotish_json_int(&r, _jyotish_json_field(&r, v, 1, "timestamp"), _JYOTISH_I64_MIN, _JYOTISH_I64_MAX);
+#     if (_jyotish_json_close(&r) == JYOTISH_ERR_NONE) { … fill the output … }
+#
+# Text read from the tree lives until _jyotish_json_close frees it, so a codec with a String copies it first.
+
+# The range of an i64, which a JSON integer of 1.1.0's `i64` fields must be in.
+const _JYOTISH_I64_MIN = 0x8000000000000000;
+const _JYOTISH_I64_MAX = 0x7FFFFFFFFFFFFFFF;
+
+# A document being read. `code` is the first failure's, `err` the caller's record for its message, and `name` the field
+# last looked up.
+struct JyotishJson { mem: JyotishRegion; code; err; name; }
+
+# The region inside `r`, which holds the tree.
+#must_use
+fn _jyotish_json_mem(r: *JyotishJson): *JyotishRegion {
+    var p = r;
+    return p + offsetof(JyotishJson, mem);
+}
+
+# Parses the `n` bytes at `p`, one JSON value with blanks around it, for `r`. Returns the tree's root, or 0 when the
+# bytes are not that or memory ran out. Pair it with _jyotish_json_close, whatever it returns.
+fn _jyotish_json_open(r: *JyotishJson, p, n, err: *JyotishError): i64 {
+    _jyotish_region_init(_jyotish_json_mem(r));
+    r.code = JYOTISH_ERR_NONE;
+    r.err = err;
+    r.name = "";
+    if (p == 0 || n < 0) { return _jyotish_json_refuse(r, "no document"); }
+    var ps[_JP_STATE_SIZE];
+    var keep = JSON_OPT_KEEP_DUPLICATES | JSON_OPT_KEEP_OUT_OF_RANGE;        # serde minds them only in fields it reads
+    var v = bayan_json_v_parse_opts_a(_jyotish_json_mem(r), &ps, p, n, keep, 0);
+    if (v != 0 && r.mem.refused == 0) { return v; }
+    _jyotish_json_refuse(r, bayan_json_state_error(&ps));
+    if (err == 0 || r.code != JYOTISH_ERR_DESERIALIZE) { return 0; }
+    var m: *JyotishBuf = _jyotish_error_msg(err);
+    if (m.len == 0) { return 0; }          # no memory for the reason, so none is asked for the place
+    var e = _jyotish_buf_cstr(m, " at byte ") | _jyotish_buf_int(m, bayan_json_state_error_pos(&ps));
+    if (e != JYOTISH_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# Frees the tree. Returns the read's outcome: JYOTISH_ERR_NONE, JYOTISH_ERR_DESERIALIZE or JYOTISH_ERR_OUT_OF_MEMORY.
+fn _jyotish_json_close(r: *JyotishJson): i64 {
+    _jyotish_region_drop(_jyotish_json_mem(r));
+    return r.code;
+}
+
+# Fails the read, unless it has failed already: "<field>: <why>" goes to the caller's record. Returns 0.
+fn _jyotish_json_refuse(r: *JyotishJson, why: cstring): i64 {
+    if (r.code != JYOTISH_ERR_NONE) { return 0; }
+    r.code = JYOTISH_ERR_DESERIALIZE;
+    if (r.mem.refused == 1) { r.code = JYOTISH_ERR_OUT_OF_MEMORY; }
+    jyotish_error_set(r.err, r.code, r.name, strlen(r.name));
+    if (r.err == 0) { return 0; }
+    var m: *JyotishBuf = _jyotish_error_msg(r.err);
+    var e = JYOTISH_ERR_NONE;
+    if (m.len > 0) { e = _jyotish_buf_cstr(m, ": "); }
+    e = e | _jyotish_buf_cstr(m, why);
+    if (e != JYOTISH_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# The node `v` as a struct of `n` fields, which serde reads from an object by name or an array by position: v, or 0 when
+# it is neither.
+fn _jyotish_json_struct(r: *JyotishJson, v, n): i64 {
+    if (bayan_json_v_is_obj(v)) { return v; }
+    if (bayan_json_v_is_arr(v) && bayan_json_v_arr_len(v) <= n) { return v; }
+    return _jyotish_json_not(r, v, "expected an object with the type's fields");
+}
+
+# Field `i`, named `name`, of the struct node `v`: its node, or 0 when it is absent or the read has failed. An object
+# that names it twice is refused; names the type does not have are passed over.
+fn _jyotish_json_field(r: *JyotishJson, v, i, name: cstring): i64 {
+    if (r.code != JYOTISH_ERR_NONE) { return 0; }
+    r.name = name;
+    if (bayan_json_v_is_arr(v)) { return bayan_json_v_arr_get(v, i); }
+    if (bayan_json_v_obj_count_by_cstr(v, name) > 1) { return _jyotish_json_refuse(r, "given twice"); }
+    return bayan_json_v_obj_get_by_cstr(v, name);
+}
+
+# Refuses the node `v` as not `what`, or as missing. Returns 0.
+fn _jyotish_json_not(r: *JyotishJson, v, what: cstring): i64 {
+    if (v == 0) { return _jyotish_json_refuse(r, "missing"); }
+    return _jyotish_json_refuse(r, what);
+}
+
+# The node `v` as an f64: any JSON number that rounds to a finite one.
+fn _jyotish_json_f64(r: *JyotishJson, v): f64 {
+    var x: f64 = bayan_json_v_float(v);          # 0 for anything but a number
+    if (bayan_json_v_is_float(v) || bayan_json_v_is_int(v) || bayan_json_v_is_uint(v)) {
+        if (f64_is_finite(x) == 0) { _jyotish_json_refuse(r, "the number is out of range"); }
+    } else {
+        _jyotish_json_not(r, v, "expected a number");
+    }
+    return x;
+}
+
+# The node `v` as an integer from `low` to `high`. A number with a point or an exponent is none, whatever its value.
+fn _jyotish_json_int(r: *JyotishJson, v, low, high): i64 {
+    if (bayan_json_v_is_int(v)) {
+        var n = bayan_json_v_int(v);
+        if (n >= low && n <= high) { return n; }
+        return _jyotish_json_refuse(r, "the integer is out of range");
+    }
+    if (bayan_json_v_is_uint(v)) { return _jyotish_json_refuse(r, "the integer is out of range"); }
+    return _jyotish_json_not(r, v, "expected an integer");
+}
+
+# The node `v` as text: the `Str` in the tree, or 0.
+fn _jyotish_json_text(r: *JyotishJson, v): i64 {
+    if (bayan_json_v_is_str(v)) { return bayan_json_v_str(v); }
+    return _jyotish_json_not(r, v, "expected a string");
+}
+
+# The node `v` as a unit variant, `"Name"` or `{"Name":null}`: the k in 0 to `count` - 1 whose name, `name(k)`, it is.
+fn _jyotish_json_variant(r: *JyotishJson, v, name, count): i64 {
+    var s = 0;
+    if (bayan_json_v_is_str(v)) { s = bayan_json_v_str(v); }
+    if (bayan_json_v_obj_len(v) == 1 && bayan_json_v_is_null(bayan_json_v_obj_val(v, 0))) {
+        s = bayan_json_v_obj_key(v, 0);
+    }
+    if (s == 0) { return _jyotish_json_not(r, v, "expected a variant's name"); }
+    var k = 0;
+    while (k < count) {
+        var w = fncall1(name, k);
+        if (strlen(w) == str_len(s) && memeq(w, str_data(s), str_len(s)) == 1) { return k; }
+        k = k + 1;
+    }
+    return _jyotish_json_refuse(r, "no variant has that name");
+}
+
+# ── unit enums ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the variant `k` of a unit enum of `count`, named by the function `name`. JYOTISH_ERR_INVALID_PARAMETER, with
+# nothing written, for a k the enum has not.
+fn _jyotish_json_write_variant(k, name, count, out: *JyotishBuf): i64 {
+    if (k < 0 || k >= count) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_json_put_name(out, fncall1(name, k));
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
+fn _jyotish_json_read_variant(out, p, n, err: *JyotishError, name, count): i64 {
+    var r: JyotishJson;
+    var k = _jyotish_json_variant(&r, _jyotish_json_open(&r, p, n, err), name, count);
+    var e = _jyotish_json_close(&r);
+    if (e == JYOTISH_ERR_NONE) { store64(out, k); }
+    return e;
+}

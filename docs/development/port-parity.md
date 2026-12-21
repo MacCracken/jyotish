@@ -263,6 +263,23 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M1 part 2 (2026-12-20)
+
+The replay now has the numbers' texts, the errors and JSON: **16,737 rows, 0 differ**, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE.
+
+| Module | Rows | What |
+|---|---:|---|
+| `text` | 5,365 | Rust's `{}`, `{:.4}`, `{:.2}` and `{:.0}` of an f64, and serde_json's, from the exact value |
+| `error` | 211 | `JyotishError`'s Display text for each variant, and the message builder on 1.1.0's own messages and on odd braces |
+| `json` | 1,270 | serde_json's text of 324 f64s; 709 documents read as an f64, 23 as an i64, 67 as a `Planet` and 147 as a `PlanetaryPosition`; 273 refused |
+| `planet` | 10 | `Planet`'s Display |
+
+**The reader** is held to a model of serde_json 1.0.157 and serde_derive 1.0.230, the versions 1.1.0's lock pins (`scripts/oracle/emit/jsonread.py`, falak's
+transcription of their sources). No document that 1.x reads is refused by the port: the model marks such a row, and none is marked.
+
+**Without memory**: a read and a write of a `PlanetaryPosition` with the allocator refusing at each of its allocations in turn return `JYOTISH_ERR_OUT_OF_MEMORY`,
+leave the output as it was and every block given back, and give a reason.
+
 ## M1 part 1 (2026-12-20)
 
 **The bits gate opens.** `tests/parity.tcyr` replays the golden corpus that `gen.py` writes from the models: 9,881 rows, **0 differ**, on x86_64 ELF, ELF with

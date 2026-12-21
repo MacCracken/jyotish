@@ -5,11 +5,11 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**9 of 404 tests, 0 of 114 documentation examples, 0 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**17 of 404 tests, 0 of 114 documentation examples, 3 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
-| M1 | 9 of 17 |  | 0 of 3 |
+| M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 0 of 68 |  | 0 of 10 |
 | M3 | 0 of 22 |  | 0 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
@@ -117,11 +117,11 @@
 | `src/elp2000/mod.rs` | `meeus_47a` | M3 | — |
 | `src/elp2000/mod.rs` | `single_and_combined_agree` | M3 | — |
 | `src/elp2000/mod.rs` | `distance_au_conversion` | M3 | — |
-| `src/error.rs` | `error_display` | M1 | — |
-| `src/error.rs` | `error_math` | M1 | — |
-| `src/error.rs` | `error_date` | M1 | — |
-| `src/error.rs` | `error_ephemeris` | M1 | — |
-| `src/error.rs` | `error_io` | M1 | — |
+| `src/error.rs` | `error_display` | M1 | `tests/foundation.tcyr:137` |
+| `src/error.rs` | `error_math` | M1 | `tests/foundation.tcyr:137` |
+| `src/error.rs` | `error_date` | M1 | `tests/foundation.tcyr:137` |
+| `src/error.rs` | `error_ephemeris` | M1 | `tests/foundation.tcyr:137` |
+| `src/error.rs` | `error_io` | M1 | `tests/foundation.tcyr:137` |
 | `src/event.rs` | `vernal_equinox_2000` | M6 | — |
 | `src/event.rs` | `summer_solstice_2000` | M6 | — |
 | `src/event.rs` | `all_four_seasons` | M6 | — |
@@ -272,9 +272,9 @@
 | `src/physical.rs` | `elongation_includes_latitude` | M5 | — |
 | `src/physical.rs` | `pluto_phase_angle_supported` | M5 | — |
 | `src/physical.rs` | `giant_planet_diameters_are_equatorial` | M5 | — |
-| `src/planet.rs` | `planet_display` | M1 | — |
-| `src/planet.rs` | `planet_serde_roundtrip` | M1 | — |
-| `src/planet.rs` | `position_serde_roundtrip` | M1 | — |
+| `src/planet.rs` | `planet_display` | M1 | `tests/planet.tcyr:32` |
+| `src/planet.rs` | `planet_serde_roundtrip` | M1 | `tests/planet.tcyr:47` |
+| `src/planet.rs` | `position_serde_roundtrip` | M1 | `tests/planet.tcyr:60` |
 | `src/planetary.rs` | `kepler_circular_orbit` | M4 | — |
 | `src/planetary.rs` | `kepler_small_eccentricity` | M4 | — |
 | `src/planetary.rs` | `kepler_high_eccentricity` | M4 | — |
@@ -539,9 +539,9 @@
 | `src/zodiac.rs` | `doc 272` | M8 | — |
 | `src/zodiac.rs` | `doc 293` | M8 | — |
 | `README.md` | `doc 162` | M8 | — |
-| `benches/benchmarks.rs` | `planet_display` | M1 | — |
-| `benches/benchmarks.rs` | `planet_serialize` | M1 | — |
-| `benches/benchmarks.rs` | `planet_deserialize` | M1 | — |
+| `benches/benchmarks.rs` | `planet_display` | M1 | `tests/planet.bcyr:2` |
+| `benches/benchmarks.rs` | `planet_serialize` | M1 | `tests/planet.bcyr:2` |
+| `benches/benchmarks.rs` | `planet_deserialize` | M1 | `tests/planet.bcyr:2` |
 | `benches/benchmarks.rs` | `gregorian_to_jdn` | M2 | — |
 | `benches/benchmarks.rs` | `jdn_to_gregorian` | M2 | — |
 | `benches/benchmarks.rs` | `gregorian_to_jd` | M2 | — |

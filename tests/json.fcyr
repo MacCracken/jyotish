@@ -1,0 +1,151 @@
+# json.fcyr — the JSON readers on damaged documents and random bytes, under `cyrius fuzz --poison=ab --bounds`.
+#
+# Whatever the bytes, a read returns a code, changes its output only when it succeeds, says why when it refuses, and
+# leaves no block behind; what it reads, written back and read again, is itself.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+
+const ROUNDS = 60000;
+const ROOM = 256;
+
+var state = 0x9E3779B97F4A7C15;
+var bad = 0;
+var read_ok = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A number from 0 to n - 1. roll() is a signed word, and a remainder takes the sign of what it divides.
+#must_use
+fn below(n): i64 {
+    return (roll() & 0x7FFFFFFFFFFFFFFF) % n;
+}
+
+# Counts a property that does not hold, and names it with the document.
+fn want(ok, what, doc, n): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(": ", 2);
+        print(doc, n);
+        println("");
+    }
+    return 0;
+}
+
+# Seeds a damaged document into `doc`: one of the good ones with a few bytes changed, dropped, doubled or inserted, or
+# random bytes. Returns its length.
+fn damaged(doc): i64 {
+    var good = "{\"planet\":\"Mars\",\"longitude_deg\":145.3,\"latitude_deg\":-1e-3,\"distance_au\":2,\"timestamp\":9}";
+    var pick = below(4);
+    if (pick == 1) { good = "[\"Neptune\",5e-324,-0.0,30.1,-9223372036854775808]"; }
+    if (pick == 2) { good = "{\"Pluto\":null}"; }
+    if (pick == 3) { good = " \"Sun\" "; }
+    var n = strlen(good);
+    memcpy(doc, good, n);
+    if (below(16) == 0) {
+        n = below(48);
+        var k = 0;
+        while (k < n) {
+            store8(doc + k, roll() & 255);
+            k = k + 1;
+        }
+        return n;
+    }
+    var changes = 1 + below(3);
+    var bytes = "{}[]:,\"\\ntrue0123456789.eE+-_aM \t";
+    while (changes > 0 && n > 1 && n < ROOM - 4) {
+        var at = below(n);
+        var what = below(4);
+        if (what == 0) { store8(doc + at, load8(bytes + below(32))); }
+        if (what == 1) {
+            memcpy(doc + at, doc + at + 1, n - at - 1);
+            n = n - 1;
+        }
+        if (what >= 2) {
+            var k = n;
+            while (k > at) {
+                store8(doc + k, load8(doc + k - 1));
+                k = k - 1;
+            }
+            if (what == 3) { store8(doc + at, load8(bytes + below(32))); }
+            n = n + 1;
+        }
+        changes = changes - 1;
+    }
+    return n;
+}
+
+# One damaged document through both readers.
+fn one(doc, n) {
+    var live = fl_live_count();
+    var why: JyotishError;
+    var out: JyotishBuf;
+    jyotish_error_init(&why, 0);
+    jyotish_buf_init(&out, 0);
+    var pos: JyotishPlanetaryPosition;
+    jyotish_planetary_position_new(&pos, JYOTISH_PLANET_SUN, 7.0, 0.0, 1.0, 0);
+    var e = jyotish_planetary_position_from_json(&pos, doc, n, &why);
+    if (e != JYOTISH_ERR_NONE) {
+        want(pos.longitude_deg == 7.0 && pos.timestamp == 0, "a refused position changed its output", doc, n);
+        want(why.code == e && why.msg.len > 0, "a refused position gave no reason", doc, n);
+    } else {
+        read_ok = read_ok + 1;
+        want(jyotish_planetary_position_to_json(&pos, &out) == JYOTISH_ERR_NONE, "a position read cannot be written",
+          doc, n);
+        var again: JyotishPlanetaryPosition;
+        var e2 = jyotish_planetary_position_from_json(&again, out.ptr, out.len, &why);
+        var x: f64 = again.longitude_deg;
+        var y: f64 = pos.longitude_deg;
+        var same = again.planet == pos.planet && load64(&x) == load64(&y) && again.timestamp == pos.timestamp;
+        want(e2 == JYOTISH_ERR_NONE && same == 1, "a position written back reads as itself", doc, n);
+    }
+    var planet = 0 - 7;
+    e = jyotish_planet_from_json(&planet, doc, n, &why);
+    if (e != JYOTISH_ERR_NONE) {
+        want(planet == 0 - 7, "a refused body changed its output", doc, n);
+    } else {
+        read_ok = read_ok + 1;
+        want(_jyotish_planet_valid(planet) == 1, "a body read is a body", doc, n);
+    }
+    jyotish_error_drop(&why);
+    jyotish_buf_drop(&out);
+    want(fl_live_count() == live, "a read left a block behind", doc, n);
+    return 0;
+}
+
+# Runs the rounds and reports what broke.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var doc = alloc(ROOM);
+    var k = 0;
+    while (k < ROUNDS) {
+        one(doc, damaged(doc));
+        k = k + 1;
+    }
+    want(fl_poison_violations() == 0, "a write outside a block or after its free", "", 0);
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" documents, ", 12);
+    print_num(read_ok);
+    print(" read, ", 7);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -1,5 +1,4 @@
-# parity_core.cyr — the golden corpus's reader and comparison, shared by the parity suites. (falak 2.0.1's, without
-# its enums, which come with the first module that has one.)
+# parity_core.cyr — the golden corpus's reader and comparison, shared by the parity suites. (falak 2.0.1's.)
 #
 # The row format is scripts/oracle/golden.py's. A suite gives `_par_dispatch(fp, fn_len)`, which reads the inputs with
 # `_par_in*`, calls the port, pushes results with `_par_got`, and returns 1, or 0 for a function it does not know.
@@ -42,6 +41,35 @@ fn _par_got(kind, v): i64 {
 fn _par_in_place(own, over, n): i64 {
     if (memeq(own, over, 8 * n) == 1) { return 0; }
     return _par_got(105, 0 - 1);
+}
+
+# The index in an enum of `count` variants, named by the function `name`, that input k, an `e:<Enum>.<Variant>` token,
+# names; -1 for None or anything else.
+#must_use
+fn _par_in_enum(k, name, count): i64 {
+    if (k >= _par_in_n || load64(&_par_in_kind + k * 8) != 101) { return 0 - 1; }
+    var p = load64(&_par_in_val + k * 8);
+    var n = load64(&_par_in_len + k * 8);
+    while (n > 0 && load8(p) != 46) {
+        p = p + 1;
+        n = n - 1;
+    }
+    var v = 0;
+    while (v < count) {
+        if (_par_eq(p + 1, n - 1, fncall1(name, v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return 0 - 1;
+}
+
+# Records an enum output: `kind` is its name with a dot after it, `name` the variant's.
+fn _par_got_enum(kind, name): i64 {
+    var m = strlen(kind);
+    var n = strlen(name);
+    var p = alloc(m + n + 1);
+    memcpy(p, kind, m);
+    memcpy(p + m, name, n + 1);
+    return _par_got_bytes(101, p, m + n);
 }
 
 # Records one output that is bytes: 's' a text, 'E' an error's variant name, 'e' an enum's.

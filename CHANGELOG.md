@@ -30,6 +30,9 @@ release milestone.
 - **M1 part 1, the foundation's numbers**: `dist/jyotish.cyr`, the one bundle, with `src/mathx.cyr` (the 26 float methods 1.1.0 calls: ganita's correctly
   rounded transcendentals and Rust's float rules), `src/num.cyr` (Kahan's sum and the root finder every search uses), `src/coords.cyr` and the generated
   `src/constants.cyr`. 9,881 golden rows replay bit for bit on x86_64 ELF, aarch64 and PE, and 1.1.0's 9 tests of `num` and `coords` are ported.
+- **M1 part 2, errors and JSON**: `src/error.cyr` (D10's codes, `JyotishError`'s text byte for byte, and the message builder), `src/owned.cyr`,
+  `src/numtext.cyr`, `src/json.cyr` (the parts of serde_json's form, both ways) and `src/planet.cyr` (`Planet` and `PlanetaryPosition`, with their JSON). 16,737
+  golden rows replay bit for bit on three targets, JSON both ways among them; 1.1.0's 8 tests of `error` and `planet` and its 3 benches of a body are ported.
 
 ### Changed
 

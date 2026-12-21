@@ -1,0 +1,127 @@
+# planet.cyr — the solar system's bodies, and a body's position at an instant.
+# spec: planet.rs
+
+# A solar system body: 1.1.0's `Planet`. Its members are append-only, and a number that is none of them is refused (ADR
+# 002 row 8).
+enum JyotishPlanet {
+    # The Sun (Sol).
+    JYOTISH_PLANET_SUN = 0;
+    # The Moon (Luna).
+    JYOTISH_PLANET_MOON = 1;
+    # Mercury.
+    JYOTISH_PLANET_MERCURY = 2;
+    # Venus.
+    JYOTISH_PLANET_VENUS = 3;
+    # Mars.
+    JYOTISH_PLANET_MARS = 4;
+    # Jupiter.
+    JYOTISH_PLANET_JUPITER = 5;
+    # Saturn.
+    JYOTISH_PLANET_SATURN = 6;
+    # Uranus.
+    JYOTISH_PLANET_URANUS = 7;
+    # Neptune.
+    JYOTISH_PLANET_NEPTUNE = 8;
+    # Pluto (dwarf planet).
+    JYOTISH_PLANET_PLUTO = 9;
+}
+
+# How many bodies `JyotishPlanet` has.
+const _JYOTISH_PLANETS = 10;
+
+# The name of the body `k`, as 1.1.0's Display and serde write it; "" for a number that is no body.
+#must_use
+fn _jyotish_planet_name(k): cstring {
+    match k {
+        JYOTISH_PLANET_SUN => { return "Sun"; }
+        JYOTISH_PLANET_MOON => { return "Moon"; }
+        JYOTISH_PLANET_MERCURY => { return "Mercury"; }
+        JYOTISH_PLANET_VENUS => { return "Venus"; }
+        JYOTISH_PLANET_MARS => { return "Mars"; }
+        JYOTISH_PLANET_JUPITER => { return "Jupiter"; }
+        JYOTISH_PLANET_SATURN => { return "Saturn"; }
+        JYOTISH_PLANET_URANUS => { return "Uranus"; }
+        JYOTISH_PLANET_NEPTUNE => { return "Neptune"; }
+        JYOTISH_PLANET_PLUTO => { return "Pluto"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# 1 when `planet` is a member of JyotishPlanet.
+#must_use
+fn _jyotish_planet_valid(planet): i64 {
+    return planet >= 0 && planet < _JYOTISH_PLANETS;
+}
+
+# Appends the body's name to `out`: Rust's `planet.to_string()`, "Mars". JYOTISH_ERR_INVALID_PARAMETER, with nothing
+# written, for a number that is no body; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_planet_display(planet, out: *JyotishBuf): i64 {
+    if (_jyotish_planet_valid(planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, _jyotish_planet_name(planet));
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Appends the body as serde_json writes it: `"Mars"`. Refuses as jyotish_planet_display does.
+fn jyotish_planet_to_json(planet, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(planet, &_jyotish_planet_name, _JYOTISH_PLANETS, out);
+}
+
+# Reads the `n` bytes at `p`, `"Mars"` or `{"Mars":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_planet_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_planet_name, _JYOTISH_PLANETS);
+}
+
+# The position of a body at an instant: 1.1.0's `PlanetaryPosition`. The longitude is ecliptic, in degrees in [0, 360),
+# the latitude in degrees, the distance from the observer in au, and the timestamp in seconds since the Unix epoch, UTC:
+# positions are computed at a TT Julian date, and their constructors take ΔT off it.
+struct JyotishPlanetaryPosition { planet; longitude_deg: f64; latitude_deg: f64; distance_au: f64; timestamp; }
+
+# Puts the position at `out`: Rust's `PlanetaryPosition::new`. JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was, for
+# a `planet` that is no body.
+fn jyotish_planetary_position_new(out: *JyotishPlanetaryPosition, planet, longitude_deg: f64, latitude_deg: f64,
+  distance_au: f64, timestamp): i64 {
+    if (_jyotish_planet_valid(planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    out.planet = planet;
+    out.longitude_deg = longitude_deg;
+    out.latitude_deg = latitude_deg;
+    out.distance_au = distance_au;
+    out.timestamp = timestamp;
+    return JYOTISH_ERR_NONE;
+}
+
+# Appends the position as serde_json writes it: its fields in order, a non-finite f64 as `null`. Refuses a `planet` that
+# is no body as jyotish_planet_display does; on any failure `out` is as it was.
+fn jyotish_planetary_position_to_json(pos: *JyotishPlanetaryPosition, out: *JyotishBuf): i64 {
+    if (_jyotish_planet_valid(pos.planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, "{");
+    e = e | _jyotish_json_put_key(out, "planet") | _jyotish_json_put_name(out, _jyotish_planet_name(pos.planet));
+    e = e | _jyotish_json_put_key(out, "longitude_deg") | _jyotish_json_put_f64(out, pos.longitude_deg);
+    e = e | _jyotish_json_put_key(out, "latitude_deg") | _jyotish_json_put_f64(out, pos.latitude_deg);
+    e = e | _jyotish_json_put_key(out, "distance_au") | _jyotish_json_put_f64(out, pos.distance_au);
+    e = e | _jyotish_json_put_key(out, "timestamp") | _jyotish_buf_int(out, pos.timestamp);
+    e = e | _jyotish_buf_cstr(out, "}");
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as serde_json reads a PlanetaryPosition: an object of its fields by name, unknown ones
+# passed over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in
+# `err`, which may be 0, and `out` as it was.
+fn jyotish_planetary_position_from_json(out: *JyotishPlanetaryPosition, p, n, err: *JyotishError): i64 {
+    var r: JyotishJson;
+    var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 5);
+    var named = _jyotish_json_field(&r, v, 0, "planet");
+    var planet = _jyotish_json_variant(&r, named, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var lon: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 1, "longitude_deg"));
+    var lat: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 2, "latitude_deg"));
+    var dist: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 3, "distance_au"));
+    var stamp = _jyotish_json_int(&r, _jyotish_json_field(&r, v, 4, "timestamp"), _JYOTISH_I64_MIN, _JYOTISH_I64_MAX);
+    var e = _jyotish_json_close(&r);
+    if (e == JYOTISH_ERR_NONE) { e = jyotish_planetary_position_new(out, planet, lon, lat, dist, stamp); }
+    return e;
+}

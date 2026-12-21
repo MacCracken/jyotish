@@ -1,0 +1,201 @@
+# error.cyr — jyotish's errors (D10, ADR 002 row 2): a code for the program, and the text Rust 1.1.0's `JyotishError`
+# carries.
+# spec: error.rs
+#
+# A fallible function returns a code, JYOTISH_ERR_NONE when it succeeded, and takes an `err: *JyotishError`, which may
+# be 0, for the text: `var e = jyotish_compute_houses(&cusps, system, lst, lat, eps, &err);`. It writes to `err` only
+# when it fails. Codes 1 to 5 are 1.1.0's variants in order; the rest are the port's own. They are append-only and never
+# renumbered.
+
+enum JyotishErrorCode {
+    JYOTISH_ERR_NONE = 0;
+    # An invalid parameter was given to a computation: `JyotishError::InvalidParameter`.
+    JYOTISH_ERR_INVALID_PARAMETER = 1;
+    # A mathematical computation failed: `JyotishError::MathError`.
+    JYOTISH_ERR_MATH = 2;
+    # A date or time conversion or validation failed: `JyotishError::DateError`.
+    JYOTISH_ERR_DATE = 3;
+    # An ephemeris lookup or interpolation failed: `JyotishError::EphemerisError`.
+    JYOTISH_ERR_EPHEMERIS = 4;
+    # An I/O operation failed: `JyotishError::Io`. Its message is the port's own, not the system's (ADR 002 row 3).
+    JYOTISH_ERR_IO = 5;
+    # An allocation was refused, where Rust aborts the process (ADR 002 row 7).
+    JYOTISH_ERR_OUT_OF_MEMORY = 6;
+    # A JSON document was malformed or did not fit the type (ADR 005).
+    JYOTISH_ERR_DESERIALIZE = 7;
+}
+
+# An error: its code, and its message's bytes. Call jyotish_error_init on a new record before anything else (a struct
+# local starts with whatever the stack held), and jyotish_error_drop when done with it.
+struct JyotishError { code; msg: JyotishBuf; }
+
+# Makes `err` no error, its text to come from the Allocator `owner` (0: the freelist). It frees nothing.
+fn jyotish_error_init(err: *JyotishError, owner): i64 {
+    err.code = JYOTISH_ERR_NONE;
+    return jyotish_buf_init(_jyotish_error_msg(err), owner);
+}
+
+# Frees the message and makes `err` no error.
+fn jyotish_error_drop(err: *JyotishError): i64 {
+    err.code = JYOTISH_ERR_NONE;
+    return jyotish_buf_drop(_jyotish_error_msg(err));
+}
+
+# The message's buffer inside `err`.
+#must_use
+fn _jyotish_error_msg(err: *JyotishError): *JyotishBuf {
+    var p = err;
+    return p + offsetof(JyotishError, msg);
+}
+
+# Makes `err` the error `code` with the `n` bytes at `p` as its message, as `JyotishError::MathError(text)` does in
+# Rust. Returns `code`, so a function can end `return jyotish_error_set(err, …);`. `err` may be 0. A message that cannot
+# be allocated is left empty: the code, which is what a program acts on, stands.
+fn jyotish_error_set(err: *JyotishError, code, p, n): i64 {
+    if (err == 0) { return code; }
+    var m: *JyotishBuf = _jyotish_error_msg(err);
+    err.code = code;
+    m.len = 0;
+    var refused = _jyotish_buf_append(m, p, n, 1);          # and then the message is still empty
+    return code;
+}
+
+# The name of a code: Rust's variant name for 1 to 5, then the port's own.
+#must_use
+fn jyotish_error_name(code): cstring {
+    match code {
+        JYOTISH_ERR_NONE => { return "None"; }
+        JYOTISH_ERR_INVALID_PARAMETER => { return "InvalidParameter"; }
+        JYOTISH_ERR_MATH => { return "MathError"; }
+        JYOTISH_ERR_DATE => { return "DateError"; }
+        JYOTISH_ERR_EPHEMERIS => { return "EphemerisError"; }
+        JYOTISH_ERR_IO => { return "Io"; }
+        JYOTISH_ERR_OUT_OF_MEMORY => { return "OutOfMemory"; }
+        JYOTISH_ERR_DESERIALIZE => { return "Deserialize"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# What a code's Display text says before its message: 1.1.0's `#[error("…")]` words.
+#must_use
+fn _jyotish_error_kind(code): cstring {
+    match code {
+        JYOTISH_ERR_NONE => { return "no error"; }
+        JYOTISH_ERR_INVALID_PARAMETER => { return "invalid parameter"; }
+        JYOTISH_ERR_MATH => { return "math error"; }
+        JYOTISH_ERR_DATE => { return "date error"; }
+        JYOTISH_ERR_EPHEMERIS => { return "ephemeris error"; }
+        JYOTISH_ERR_IO => { return "I/O error"; }
+        JYOTISH_ERR_OUT_OF_MEMORY => { return "out of memory"; }
+        JYOTISH_ERR_DESERIALIZE => { return "deserialize error"; }
+        _ => { return "unknown error"; }
+    }
+    return "unknown error";
+}
+
+# Appends the error's text to `out`, as Rust's `{}` writes it: "invalid parameter: " and the message. The port's own
+# codes leave out the colon when there is no message. Returns JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, if the
+# text does not fit.
+#must_use
+fn jyotish_error_display(err: *JyotishError, out: *JyotishBuf): i64 {
+    var m: *JyotishBuf = _jyotish_error_msg(err);
+    var before = out.len;
+    var code = err.code;
+    var e = _jyotish_buf_cstr(out, _jyotish_error_kind(code));
+    if (m.len > 0 || (code > JYOTISH_ERR_NONE && code <= JYOTISH_ERR_IO)) { e = e | _jyotish_buf_cstr(out, ": "); }
+    e = e | _jyotish_buf_append(out, m.ptr, m.len, 1);
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# ── building a message ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends `text` with each placeholder replaced by the next of the words a, b, c and d. The placeholders are Rust's, but
+# for the two that name a type, which a word does not say: `{}` is an f64 as Rust's `{}` writes it, `{:.N}` one to N
+# places, N a single digit, `{i}` an integer and `{s}` a C string. Any other brace is itself.
+#must_use
+fn _jyotish_buf_format(out: *JyotishBuf, text: cstring, a, b, c, d): i64 {
+    var words: i64[4];
+    words[0] = a;
+    words[1] = b;
+    words[2] = c;
+    words[3] = d;
+    var k = 0;
+    var e = JYOTISH_ERR_NONE;
+    var p = text;
+    while (load8(p) != 0) {
+        var n = 0;
+        while (load8(p + n) != 0 && load8(p + n) != 123) { n = n + 1; }
+        e = e | _jyotish_buf_append(out, p, n, 1);
+        p = p + n;
+        if (load8(p) != 0) {
+            var used = 0;
+            if (k < 4) { used = _jyotish_buf_placeholder(out, p + 1, words[k]); }
+            if (used < 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+            if (used == 0) {
+                e = e | _jyotish_buf_append(out, p, 1, 1);
+            } else {
+                k = k + 1;
+            }
+            p = p + 1 + used;
+        }
+    }
+    return e;
+}
+
+# 1 when the C string at `p` starts with `word`.
+#must_use
+fn _jyotish_text_starts(p, word: cstring): i64 {
+    var k = 0;
+    while (load8(word + k) != 0) {
+        if (load8(p + k) != load8(word + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# Appends `word` as the placeholder at `p`, just past its opening brace, says. Returns how many bytes the rest of the
+# placeholder has, 0 when it is none, or -1 when memory is refused.
+#must_use
+fn _jyotish_buf_placeholder(out: *JyotishBuf, p, word): i64 {
+    var x: f64 = word;
+    var e = JYOTISH_ERR_NONE;
+    var used = 0;
+    if (_jyotish_text_starts(p, "}") == 1) {
+        used = 1;
+        e = _jyotish_buf_display(out, x);
+    } elif (_jyotish_text_starts(p, "i}") == 1) {
+        used = 2;
+        e = _jyotish_buf_int(out, word);
+    } elif (_jyotish_text_starts(p, "s}") == 1) {
+        used = 2;
+        e = _jyotish_buf_cstr(out, word);
+    } elif (_jyotish_text_starts(p, ":.") == 1) {
+        var places = load8(p + 2) - 48;              # p + 2 is the string's NUL at worst: ":." came before it
+        if (places >= 0 && places <= 9) {
+            if (load8(p + 3) == 125) {
+                used = 4;
+                e = _jyotish_buf_fixed(out, x, places);
+            }
+        }
+    }
+    if (e != JYOTISH_ERR_NONE) { return 0 - 1; }
+    return used;
+}
+
+# Makes `err` the error `code` with the message that `text` gives, its placeholders replaced by a, b, c and d, as
+# _jyotish_buf_format does. `err` may be 0. Returns `code`.
+fn _jyotish_fail4(err: *JyotishError, code, text: cstring, a, b, c, d): i64 {
+    jyotish_error_set(err, code, 0, 0);
+    if (err != 0) {
+        var m: *JyotishBuf = _jyotish_error_msg(err);
+        if (_jyotish_buf_format(m, text, a, b, c, d) != JYOTISH_ERR_NONE) { m.len = 0; }
+    }
+    return code;
+}
+
+# _jyotish_fail4 for a message of at most two placeholders.
+fn _jyotish_fail(err: *JyotishError, code, text: cstring, a, b): i64 {
+    return _jyotish_fail4(err, code, text, a, b, 0, 0);
+}

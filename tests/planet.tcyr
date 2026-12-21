@@ -1,0 +1,123 @@
+# planet.tcyr — the bodies and a position: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+
+# The body's Display text as a C string, in a fresh buffer; "" when it is refused.
+fn named(planet): i64 {
+    var b: JyotishBuf;
+    jyotish_buf_init(&b, 0);
+    if (jyotish_planet_display(planet, &b) != JYOTISH_ERR_NONE) { return ""; }
+    var p = alloc(b.len + 1);
+    memcpy(p, b.ptr, b.len);
+    store8(p + b.len, 0);
+    jyotish_buf_drop(&b);
+    return p;
+}
+
+# 1 when the bytes of `b` are the C string a and then b.
+#must_use
+fn is(b: *JyotishBuf, a, c): i64 {
+    var n = strlen(a);
+    var m = strlen(c);
+    if (b.len != n + m) { return 0; }
+    return memeq(b.ptr, a, n) == 1 && memeq(b.ptr + n, c, m) == 1;
+}
+
+# rust src/planet.rs: planet_display
+fn planet_display() {
+    test_group("Planet's Display");
+    assert_streq(named(JYOTISH_PLANET_SUN), "Sun", "Sun");
+    assert_streq(named(JYOTISH_PLANET_MOON), "Moon", "Moon");
+    assert_streq(named(JYOTISH_PLANET_MERCURY), "Mercury", "Mercury");
+    assert_streq(named(JYOTISH_PLANET_VENUS), "Venus", "Venus");
+    assert_streq(named(JYOTISH_PLANET_MARS), "Mars", "Mars");
+    assert_streq(named(JYOTISH_PLANET_JUPITER), "Jupiter", "Jupiter");
+    assert_streq(named(JYOTISH_PLANET_SATURN), "Saturn", "Saturn");
+    assert_streq(named(JYOTISH_PLANET_URANUS), "Uranus", "Uranus");
+    assert_streq(named(JYOTISH_PLANET_NEPTUNE), "Neptune", "Neptune");
+    assert_streq(named(JYOTISH_PLANET_PLUTO), "Pluto", "Pluto");
+}
+
+# rust src/planet.rs: planet_serde_roundtrip
+fn planet_serde_roundtrip() {
+    test_group("Planet to JSON and back");
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    assert_eq(jyotish_planet_to_json(JYOTISH_PLANET_JUPITER, &out), JYOTISH_ERR_NONE, "written");
+    assert(out.len == 9 && memeq(out.ptr, "\"Jupiter\"", 9) == 1, "as \"Jupiter\"");
+    var back = 0 - 1;
+    assert_eq(jyotish_planet_from_json(&back, out.ptr, out.len, 0), JYOTISH_ERR_NONE, "read");
+    assert_eq(back, JYOTISH_PLANET_JUPITER, "the same body");
+    jyotish_buf_drop(&out);
+}
+
+# rust src/planet.rs: position_serde_roundtrip
+fn position_serde_roundtrip() {
+    test_group("PlanetaryPosition to JSON and back");
+    var pos: JyotishPlanetaryPosition;
+    assert_eq(jyotish_planetary_position_new(&pos, JYOTISH_PLANET_MARS, 145.3, 1.2, 1.524, 1711324800),
+      JYOTISH_ERR_NONE, "made");
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    assert_eq(jyotish_planetary_position_to_json(&pos, &out), JYOTISH_ERR_NONE, "written");
+    var head = "{\"planet\":\"Mars\",\"longitude_deg\":145.3,";
+    assert_eq(is(&out, head, "\"latitude_deg\":1.2,\"distance_au\":1.524,\"timestamp\":1711324800}"), 1,
+      "as serde_json writes it");
+    var back: JyotishPlanetaryPosition;
+    assert_eq(jyotish_planetary_position_from_json(&back, out.ptr, out.len, 0), JYOTISH_ERR_NONE, "read");
+    assert_eq(back.planet, JYOTISH_PLANET_MARS, "the body");
+    var off: f64 = back.longitude_deg - 145.3;
+    assert(f64_abs(off) < F64_EPSILON, "the longitude");
+    assert(back.timestamp == 1711324800 && back.distance_au == 1.524, "and the rest");
+    jyotish_buf_drop(&out);
+}
+
+# A number that is no body is refused wherever a body goes (ADR 002 row 8), and a NaN written as null cannot be read
+# back.
+fn refusals() {
+    test_group("what the port refuses");
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    assert_eq(jyotish_planet_display(10, &out), JYOTISH_ERR_INVALID_PARAMETER, "a body past Pluto has no name");
+    assert_eq(jyotish_planet_display(0 - 1, &out), JYOTISH_ERR_INVALID_PARAMETER, "nor one before the Sun");
+    assert_eq(jyotish_planet_to_json(10, &out), JYOTISH_ERR_INVALID_PARAMETER, "nor any JSON");
+    var pos: JyotishPlanetaryPosition;
+    pos.planet = JYOTISH_PLANET_VENUS;
+    assert_eq(jyotish_planetary_position_new(&pos, 10, 1.0, 2.0, 3.0, 4), JYOTISH_ERR_INVALID_PARAMETER,
+      "nor a position");
+    assert_eq(pos.planet, JYOTISH_PLANET_VENUS, "... which is as it was");
+    pos.planet = 99;
+    assert_eq(jyotish_planetary_position_to_json(&pos, &out), JYOTISH_ERR_INVALID_PARAMETER,
+      "a record that holds one is not written");
+    assert_eq(out.len, 0, "nothing was written");
+    var nan: f64 = F64_NAN;
+    jyotish_planetary_position_new(&pos, JYOTISH_PLANET_MOON, nan, 0.0, 0.0026, 0x8000000000000000);
+    assert_eq(jyotish_planetary_position_to_json(&pos, &out), JYOTISH_ERR_NONE, "a NaN is written");
+    var tail = "\"distance_au\":0.0026,\"timestamp\":-9223372036854775808}";
+    assert_eq(is(&out, "{\"planet\":\"Moon\",\"longitude_deg\":null,\"latitude_deg\":0.0,", tail), 1,
+      "as null, and the least i64 as itself");
+    var back: JyotishPlanetaryPosition;
+    assert_eq(jyotish_planetary_position_from_json(&back, out.ptr, out.len, 0), JYOTISH_ERR_DESERIALIZE,
+      "and null is no number");
+    jyotish_buf_drop(&out);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    planet_display();
+    planet_serde_roundtrip();
+    position_serde_roundtrip();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

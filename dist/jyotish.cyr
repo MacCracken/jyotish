@@ -5,7 +5,15 @@
 
 # Requires (compile-verified; the leaves of dist/jyotish.deps):
 include "lib/math.cyr"
+include "lib/bayan.cyr"
 include "lib/ganita.cyr"
+include "lib/alloc.cyr"
+include "lib/freelist.cyr"
+include "lib/string.cyr"
+include "lib/float_text.cyr"
+include "lib/fmt.cyr"
+include "lib/fnptr.cyr"
+include "lib/str.cyr"
 
 # --- constants.cyr ---
 
@@ -351,4 +359,739 @@ fn jyotish_ecliptic_to_equatorial(lon_deg: f64, lat_deg: f64, obliquity_deg: f64
     var dec_deg: f64 = jyotish_rad_to_deg(dec);
     var ra_norm: f64 = jyotish_normalize_degrees(ra_deg);
     return (ra_norm, dec_deg);
+}
+
+# --- numtext.cyr ---
+
+# numtext.cyr — the text Rust's `{}` gives an f64 in 1.1.0's messages (D10), which bayan has. The other that messages
+# use, `{:.N}`, is lib/float_text.cyr's, and src/owned.cyr appends both to a buffer. own: no number but a buffer's size
+
+# The longest `{}` is 327 bytes, the negative smallest subnormal's. bayan asks for 330.
+const _JYOTISH_F64_TEXT = 336;
+
+# Rust's `{}` of x at `out`, which has room for _JYOTISH_F64_TEXT bytes: the shortest digits that read back as x,
+# written without an exponent. Returns the length.
+fn _jyotish_display(x: f64, out): i64 {
+    return bayan_f64_to_display(load64(&x), out);
+}
+
+# --- owned.cyr ---
+
+# owned.cyr — owned, growable memory: what stands in for Rust's `Vec` and `String` fields (D13, ADR 002 row 7).
+# own: no number but sizes
+#
+# A JyotishBuf holds bytes or records; the code that owns it knows the element size and passes it. It records the
+# Allocator its block came from, so growing, dropping and cloning go back to the same one. With no Allocator named,
+# that is the freelist (lib/freelist.cyr), whose blocks are freed one by one. A refused allocation is
+# JYOTISH_ERR_OUT_OF_MEMORY with the buffer as it was, where Rust aborts the process.
+
+# `ptr` is 0 while nothing is allocated; `len` and `cap` count elements; `owner` is an Allocator, or 0 for the
+# freelist. Call jyotish_buf_init on a new record before anything else: a struct local starts with whatever the stack
+# held.
+struct JyotishBuf { ptr; len; cap; owner; }
+
+# The most bytes one buffer may hold: past any path or message, and small enough that no size computed here overflows.
+const _JYOTISH_BUF_MAX = 1099511627776;
+
+# Makes `b` empty, its memory to come from the Allocator `owner` (0: the freelist). It frees nothing: use it on a new
+# record, and jyotish_buf_drop on one that holds memory. Returns JYOTISH_ERR_NONE.
+fn jyotish_buf_init(b: *JyotishBuf, owner): i64 {
+    b.ptr = 0;
+    b.len = 0;
+    b.cap = 0;
+    b.owner = owner;
+    return JYOTISH_ERR_NONE;
+}
+
+# Frees what `b` holds and leaves it empty, with the same owner. Dropping an empty buffer does nothing.
+fn jyotish_buf_drop(b: *JyotishBuf): i64 {
+    if (b.ptr != 0) { free_via(_jyotish_buf_owner(b), b.ptr); }
+    return jyotish_buf_init(b, b.owner);
+}
+
+# The Allocator `b` draws from.
+#must_use
+fn _jyotish_buf_owner(b: *JyotishBuf): i64 {
+    if (b.owner != 0) { return b.owner; }
+    return fl_allocator();
+}
+
+# Makes room for `need` elements of `esize` bytes: at least twice the capacity, so appending one at a time costs a
+# constant number of copies an element. The contents and the length stay. JYOTISH_ERR_OUT_OF_MEMORY leaves `b` as it
+# was.
+#must_use
+fn _jyotish_buf_reserve(b: *JyotishBuf, need, esize): i64 {
+    if (need <= b.cap) { return JYOTISH_ERR_NONE; }
+    var most = _JYOTISH_BUF_MAX / esize;
+    if (need > most) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    var cap = 2 * b.cap;
+    if (cap < 4) { cap = 4; }
+    if (cap * esize < 32) { cap = 32 / esize; }
+    if (cap > most) { cap = most; }
+    if (cap < need) { cap = need; }
+    var a = _jyotish_buf_owner(b);
+    var p = alloc_via(a, cap * esize);
+    if (p == 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    if (b.len > 0) { memcpy(p, b.ptr, b.len * esize); }
+    if (b.ptr != 0) { free_via(a, b.ptr); }
+    b.ptr = p;
+    b.cap = cap;
+    return JYOTISH_ERR_NONE;
+}
+
+# Appends the `n` elements of `esize` bytes at `src`, which must not lie in `b` itself: growing frees the old block.
+# JYOTISH_ERR_OUT_OF_MEMORY leaves `b` as it was.
+#must_use
+fn _jyotish_buf_append(b: *JyotishBuf, src, n, esize): i64 {
+    if (n <= 0) { return JYOTISH_ERR_NONE; }
+    if (n > _JYOTISH_BUF_MAX) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    var e = _jyotish_buf_reserve(b, b.len + n, esize);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    memcpy(b.ptr + b.len * esize, src, n * esize);
+    b.len = b.len + n;
+    return JYOTISH_ERR_NONE;
+}
+
+# Appends the C string `s`, without its NUL.
+#must_use
+fn _jyotish_buf_cstr(b: *JyotishBuf, s: cstring): i64 {
+    return _jyotish_buf_append(b, s, strlen(s), 1);
+}
+
+# Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, its capacity src's length.
+# JYOTISH_ERR_OUT_OF_MEMORY leaves `dst` empty.
+#must_use
+fn _jyotish_buf_clone(dst: *JyotishBuf, src: *JyotishBuf, esize): i64 {
+    jyotish_buf_init(dst, src.owner);
+    if (src.len == 0) { return JYOTISH_ERR_NONE; }
+    var p = alloc_via(_jyotish_buf_owner(src), src.len * esize);
+    if (p == 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    memcpy(p, src.ptr, src.len * esize);
+    dst.ptr = p;
+    dst.len = src.len;
+    dst.cap = src.len;
+    return JYOTISH_ERR_NONE;
+}
+
+# Appends x as Rust's `{}` writes an f64: positional, never an exponent.
+#must_use
+fn _jyotish_buf_display(b: *JyotishBuf, x: f64): i64 {
+    var text[_JYOTISH_F64_TEXT];
+    return _jyotish_buf_append(b, &text, _jyotish_display(x, &text), 1);
+}
+
+# Appends x as Rust's `{:.N}` writes an f64, N being `places`, at most 10.
+#must_use
+fn _jyotish_buf_fixed(b: *JyotishBuf, x: f64, places): i64 {
+    var text[_JYOTISH_F64_TEXT];
+    return _jyotish_buf_append(b, &text, fmt_float_fixed_buf(load64(&x), &text, places), 1);
+}
+
+# Appends the integer n, a minus sign before a negative one.
+#must_use
+fn _jyotish_buf_int(b: *JyotishBuf, n): i64 {
+    var text[24];
+    return _jyotish_buf_append(b, &text, fmt_int_buf(n, &text), 1);
+}
+
+# Scratch memory given back all at once: blocks of the freelist, handed out in pieces. Its first five words are an
+# Allocator (lib/alloc.cyr's layout), so a region's address is one, for a library that takes its allocator as an
+# argument. `refused` is 1 once an allocation failed.
+struct JyotishRegion { alloc_fn; realloc_fn; free_fn; reset_fn; state; block; at; end; refused; }
+
+# The first block's bytes: the freelist's largest class. Each later one is at least twice the last.
+const _JYOTISH_REGION_BLOCK = 4096;
+
+# Makes `r` an empty region. It allocates nothing.
+fn _jyotish_region_init(r: *JyotishRegion): i64 {
+    r.alloc_fn = &_jyotish_region_alloc;
+    r.realloc_fn = &_jyotish_region_realloc;
+    r.free_fn = &_jyotish_region_free;
+    r.reset_fn = &_jyotish_region_drop;
+    r.state = r;
+    r.block = 0;
+    r.at = 0;
+    r.end = 0;
+    r.refused = 0;
+    return 0;
+}
+
+# `size` bytes of `r`, 8-aligned, or 0 when the freelist refuses another block. Each block starts with the address of
+# the one before it.
+fn _jyotish_region_alloc(r: *JyotishRegion, size): i64 {
+    if (size <= 0) { return 0; }
+    if (size > _JYOTISH_BUF_MAX) {
+        r.refused = 1;
+        return 0;
+    }
+    var n = (size + 7) & (0 - 8);
+    if (n > r.end - r.at) {
+        var want = 2 * (r.end - r.block);
+        if (want < _JYOTISH_REGION_BLOCK) { want = _JYOTISH_REGION_BLOCK; }
+        if (want < n + 8) { want = n + 8; }
+        var p = fl_alloc(want);
+        if (p == 0) {
+            r.refused = 1;
+            return 0;
+        }
+        store64(p, r.block);
+        r.block = p;
+        r.at = p + 8;
+        r.end = p + want;
+    }
+    var out = r.at;
+    r.at = out + n;
+    return out;
+}
+
+# A piece of `size` bytes that starts with what `old` held; `old` stays until the region is dropped.
+fn _jyotish_region_realloc(r: *JyotishRegion, old, old_size, size): i64 {
+    var p = _jyotish_region_alloc(r, size);
+    var n = old_size;
+    if (size < n) { n = size; }
+    if (p != 0 && old != 0 && n > 0) { memcpy(p, old, n); }
+    return p;
+}
+
+# Nothing: a piece is given back with its region.
+fn _jyotish_region_free(r: *JyotishRegion, p): i64 {
+    return 0;
+}
+
+# Frees every block of `r` and leaves it empty.
+fn _jyotish_region_drop(r: *JyotishRegion): i64 {
+    var p = r.block;
+    while (p != 0) {
+        var before = load64(p);
+        fl_free(p);
+        p = before;
+    }
+    return _jyotish_region_init(r);
+}
+
+# --- error.cyr ---
+
+# error.cyr — jyotish's errors (D10, ADR 002 row 2): a code for the program, and the text Rust 1.1.0's `JyotishError`
+# carries.
+# spec: error.rs
+#
+# A fallible function returns a code, JYOTISH_ERR_NONE when it succeeded, and takes an `err: *JyotishError`, which may
+# be 0, for the text: `var e = jyotish_compute_houses(&cusps, system, lst, lat, eps, &err);`. It writes to `err` only
+# when it fails. Codes 1 to 5 are 1.1.0's variants in order; the rest are the port's own. They are append-only and never
+# renumbered.
+
+enum JyotishErrorCode {
+    JYOTISH_ERR_NONE = 0;
+    # An invalid parameter was given to a computation: `JyotishError::InvalidParameter`.
+    JYOTISH_ERR_INVALID_PARAMETER = 1;
+    # A mathematical computation failed: `JyotishError::MathError`.
+    JYOTISH_ERR_MATH = 2;
+    # A date or time conversion or validation failed: `JyotishError::DateError`.
+    JYOTISH_ERR_DATE = 3;
+    # An ephemeris lookup or interpolation failed: `JyotishError::EphemerisError`.
+    JYOTISH_ERR_EPHEMERIS = 4;
+    # An I/O operation failed: `JyotishError::Io`. Its message is the port's own, not the system's (ADR 002 row 3).
+    JYOTISH_ERR_IO = 5;
+    # An allocation was refused, where Rust aborts the process (ADR 002 row 7).
+    JYOTISH_ERR_OUT_OF_MEMORY = 6;
+    # A JSON document was malformed or did not fit the type (ADR 005).
+    JYOTISH_ERR_DESERIALIZE = 7;
+}
+
+# An error: its code, and its message's bytes. Call jyotish_error_init on a new record before anything else (a struct
+# local starts with whatever the stack held), and jyotish_error_drop when done with it.
+struct JyotishError { code; msg: JyotishBuf; }
+
+# Makes `err` no error, its text to come from the Allocator `owner` (0: the freelist). It frees nothing.
+fn jyotish_error_init(err: *JyotishError, owner): i64 {
+    err.code = JYOTISH_ERR_NONE;
+    return jyotish_buf_init(_jyotish_error_msg(err), owner);
+}
+
+# Frees the message and makes `err` no error.
+fn jyotish_error_drop(err: *JyotishError): i64 {
+    err.code = JYOTISH_ERR_NONE;
+    return jyotish_buf_drop(_jyotish_error_msg(err));
+}
+
+# The message's buffer inside `err`.
+#must_use
+fn _jyotish_error_msg(err: *JyotishError): *JyotishBuf {
+    var p = err;
+    return p + offsetof(JyotishError, msg);
+}
+
+# Makes `err` the error `code` with the `n` bytes at `p` as its message, as `JyotishError::MathError(text)` does in
+# Rust. Returns `code`, so a function can end `return jyotish_error_set(err, …);`. `err` may be 0. A message that cannot
+# be allocated is left empty: the code, which is what a program acts on, stands.
+fn jyotish_error_set(err: *JyotishError, code, p, n): i64 {
+    if (err == 0) { return code; }
+    var m: *JyotishBuf = _jyotish_error_msg(err);
+    err.code = code;
+    m.len = 0;
+    var refused = _jyotish_buf_append(m, p, n, 1);          # and then the message is still empty
+    return code;
+}
+
+# The name of a code: Rust's variant name for 1 to 5, then the port's own.
+#must_use
+fn jyotish_error_name(code): cstring {
+    match code {
+        JYOTISH_ERR_NONE => { return "None"; }
+        JYOTISH_ERR_INVALID_PARAMETER => { return "InvalidParameter"; }
+        JYOTISH_ERR_MATH => { return "MathError"; }
+        JYOTISH_ERR_DATE => { return "DateError"; }
+        JYOTISH_ERR_EPHEMERIS => { return "EphemerisError"; }
+        JYOTISH_ERR_IO => { return "Io"; }
+        JYOTISH_ERR_OUT_OF_MEMORY => { return "OutOfMemory"; }
+        JYOTISH_ERR_DESERIALIZE => { return "Deserialize"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# What a code's Display text says before its message: 1.1.0's `#[error("…")]` words.
+#must_use
+fn _jyotish_error_kind(code): cstring {
+    match code {
+        JYOTISH_ERR_NONE => { return "no error"; }
+        JYOTISH_ERR_INVALID_PARAMETER => { return "invalid parameter"; }
+        JYOTISH_ERR_MATH => { return "math error"; }
+        JYOTISH_ERR_DATE => { return "date error"; }
+        JYOTISH_ERR_EPHEMERIS => { return "ephemeris error"; }
+        JYOTISH_ERR_IO => { return "I/O error"; }
+        JYOTISH_ERR_OUT_OF_MEMORY => { return "out of memory"; }
+        JYOTISH_ERR_DESERIALIZE => { return "deserialize error"; }
+        _ => { return "unknown error"; }
+    }
+    return "unknown error";
+}
+
+# Appends the error's text to `out`, as Rust's `{}` writes it: "invalid parameter: " and the message. The port's own
+# codes leave out the colon when there is no message. Returns JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, if the
+# text does not fit.
+#must_use
+fn jyotish_error_display(err: *JyotishError, out: *JyotishBuf): i64 {
+    var m: *JyotishBuf = _jyotish_error_msg(err);
+    var before = out.len;
+    var code = err.code;
+    var e = _jyotish_buf_cstr(out, _jyotish_error_kind(code));
+    if (m.len > 0 || (code > JYOTISH_ERR_NONE && code <= JYOTISH_ERR_IO)) { e = e | _jyotish_buf_cstr(out, ": "); }
+    e = e | _jyotish_buf_append(out, m.ptr, m.len, 1);
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# ── building a message ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends `text` with each placeholder replaced by the next of the words a, b, c and d. The placeholders are Rust's, but
+# for the two that name a type, which a word does not say: `{}` is an f64 as Rust's `{}` writes it, `{:.N}` one to N
+# places, N a single digit, `{i}` an integer and `{s}` a C string. Any other brace is itself.
+#must_use
+fn _jyotish_buf_format(out: *JyotishBuf, text: cstring, a, b, c, d): i64 {
+    var words: i64[4];
+    words[0] = a;
+    words[1] = b;
+    words[2] = c;
+    words[3] = d;
+    var k = 0;
+    var e = JYOTISH_ERR_NONE;
+    var p = text;
+    while (load8(p) != 0) {
+        var n = 0;
+        while (load8(p + n) != 0 && load8(p + n) != 123) { n = n + 1; }
+        e = e | _jyotish_buf_append(out, p, n, 1);
+        p = p + n;
+        if (load8(p) != 0) {
+            var used = 0;
+            if (k < 4) { used = _jyotish_buf_placeholder(out, p + 1, words[k]); }
+            if (used < 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+            if (used == 0) {
+                e = e | _jyotish_buf_append(out, p, 1, 1);
+            } else {
+                k = k + 1;
+            }
+            p = p + 1 + used;
+        }
+    }
+    return e;
+}
+
+# 1 when the C string at `p` starts with `word`.
+#must_use
+fn _jyotish_text_starts(p, word: cstring): i64 {
+    var k = 0;
+    while (load8(word + k) != 0) {
+        if (load8(p + k) != load8(word + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# Appends `word` as the placeholder at `p`, just past its opening brace, says. Returns how many bytes the rest of the
+# placeholder has, 0 when it is none, or -1 when memory is refused.
+#must_use
+fn _jyotish_buf_placeholder(out: *JyotishBuf, p, word): i64 {
+    var x: f64 = word;
+    var e = JYOTISH_ERR_NONE;
+    var used = 0;
+    if (_jyotish_text_starts(p, "}") == 1) {
+        used = 1;
+        e = _jyotish_buf_display(out, x);
+    } elif (_jyotish_text_starts(p, "i}") == 1) {
+        used = 2;
+        e = _jyotish_buf_int(out, word);
+    } elif (_jyotish_text_starts(p, "s}") == 1) {
+        used = 2;
+        e = _jyotish_buf_cstr(out, word);
+    } elif (_jyotish_text_starts(p, ":.") == 1) {
+        var places = load8(p + 2) - 48;              # p + 2 is the string's NUL at worst: ":." came before it
+        if (places >= 0 && places <= 9) {
+            if (load8(p + 3) == 125) {
+                used = 4;
+                e = _jyotish_buf_fixed(out, x, places);
+            }
+        }
+    }
+    if (e != JYOTISH_ERR_NONE) { return 0 - 1; }
+    return used;
+}
+
+# Makes `err` the error `code` with the message that `text` gives, its placeholders replaced by a, b, c and d, as
+# _jyotish_buf_format does. `err` may be 0. Returns `code`.
+fn _jyotish_fail4(err: *JyotishError, code, text: cstring, a, b, c, d): i64 {
+    jyotish_error_set(err, code, 0, 0);
+    if (err != 0) {
+        var m: *JyotishBuf = _jyotish_error_msg(err);
+        if (_jyotish_buf_format(m, text, a, b, c, d) != JYOTISH_ERR_NONE) { m.len = 0; }
+    }
+    return code;
+}
+
+# _jyotish_fail4 for a message of at most two placeholders.
+fn _jyotish_fail(err: *JyotishError, code, text: cstring, a, b): i64 {
+    return _jyotish_fail4(err, code, text, a, b, 0, 0);
+}
+
+# --- json.cyr ---
+
+# json.cyr — the parts every type's JSON codec is made of (D11, ADR 005). (falak 2.0.1's, cut to what the landed types
+# use: the rest joins with the first type that needs it.) own: serde's rules
+#
+# A `_to_json` function appends what serde_json writes for the same value of 1.1.0's type, byte for byte. A `_from_json`
+# function reads what serde_json reads. Both return JYOTISH_ERR_NONE or the code of what went wrong, and change their
+# output only when they succeed.
+
+# ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each appends to `out` and returns JYOTISH_ERR_NONE or JYOTISH_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a
+# failure it puts `out.len` back.
+
+# Appends `"name":`, with a comma before it unless it is the object's first field.
+#must_use
+fn _jyotish_json_put_key(out: *JyotishBuf, name: cstring): i64 {
+    var e = JYOTISH_ERR_NONE;
+    if (out.len > 0 && load8(out.ptr + out.len - 1) != 123) { e = _jyotish_buf_cstr(out, ","); }
+    return e | _jyotish_json_put_name(out, name) | _jyotish_buf_cstr(out, ":");
+}
+
+# Appends `"name"`: a field's name or a unit variant, which need no escapes.
+#must_use
+fn _jyotish_json_put_name(out: *JyotishBuf, name: cstring): i64 {
+    return _jyotish_buf_cstr(out, "\"") | _jyotish_buf_cstr(out, name) | _jyotish_buf_cstr(out, "\"");
+}
+
+# Appends x in its shortest form that reads back, `null` for a NaN or an infinity.
+#must_use
+fn _jyotish_json_put_f64(out: *JyotishBuf, x: f64): i64 {
+    var text[_JYOTISH_F64_TEXT];
+    return _jyotish_buf_append(out, &text, bayan_f64_to_json_serde(load64(&x), &text), 1);
+}
+
+# ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
+# every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
+#
+#     var r: JyotishJson;
+#     var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 2);
+#     var lon: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 0, "longitude_deg"));
+#     var stamp = _jyotish_json_int(&r, _jyotish_json_field(&r, v, 1, "timestamp"), _JYOTISH_I64_MIN, _JYOTISH_I64_MAX);
+#     if (_jyotish_json_close(&r) == JYOTISH_ERR_NONE) { … fill the output … }
+#
+# Text read from the tree lives until _jyotish_json_close frees it, so a codec with a String copies it first.
+
+# The range of an i64, which a JSON integer of 1.1.0's `i64` fields must be in.
+const _JYOTISH_I64_MIN = 0x8000000000000000;
+const _JYOTISH_I64_MAX = 0x7FFFFFFFFFFFFFFF;
+
+# A document being read. `code` is the first failure's, `err` the caller's record for its message, and `name` the field
+# last looked up.
+struct JyotishJson { mem: JyotishRegion; code; err; name; }
+
+# The region inside `r`, which holds the tree.
+#must_use
+fn _jyotish_json_mem(r: *JyotishJson): *JyotishRegion {
+    var p = r;
+    return p + offsetof(JyotishJson, mem);
+}
+
+# Parses the `n` bytes at `p`, one JSON value with blanks around it, for `r`. Returns the tree's root, or 0 when the
+# bytes are not that or memory ran out. Pair it with _jyotish_json_close, whatever it returns.
+fn _jyotish_json_open(r: *JyotishJson, p, n, err: *JyotishError): i64 {
+    _jyotish_region_init(_jyotish_json_mem(r));
+    r.code = JYOTISH_ERR_NONE;
+    r.err = err;
+    r.name = "";
+    if (p == 0 || n < 0) { return _jyotish_json_refuse(r, "no document"); }
+    var ps[_JP_STATE_SIZE];
+    var keep = JSON_OPT_KEEP_DUPLICATES | JSON_OPT_KEEP_OUT_OF_RANGE;        # serde minds them only in fields it reads
+    var v = bayan_json_v_parse_opts_a(_jyotish_json_mem(r), &ps, p, n, keep, 0);
+    if (v != 0 && r.mem.refused == 0) { return v; }
+    _jyotish_json_refuse(r, bayan_json_state_error(&ps));
+    if (err == 0 || r.code != JYOTISH_ERR_DESERIALIZE) { return 0; }
+    var m: *JyotishBuf = _jyotish_error_msg(err);
+    if (m.len == 0) { return 0; }          # no memory for the reason, so none is asked for the place
+    var e = _jyotish_buf_cstr(m, " at byte ") | _jyotish_buf_int(m, bayan_json_state_error_pos(&ps));
+    if (e != JYOTISH_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# Frees the tree. Returns the read's outcome: JYOTISH_ERR_NONE, JYOTISH_ERR_DESERIALIZE or JYOTISH_ERR_OUT_OF_MEMORY.
+fn _jyotish_json_close(r: *JyotishJson): i64 {
+    _jyotish_region_drop(_jyotish_json_mem(r));
+    return r.code;
+}
+
+# Fails the read, unless it has failed already: "<field>: <why>" goes to the caller's record. Returns 0.
+fn _jyotish_json_refuse(r: *JyotishJson, why: cstring): i64 {
+    if (r.code != JYOTISH_ERR_NONE) { return 0; }
+    r.code = JYOTISH_ERR_DESERIALIZE;
+    if (r.mem.refused == 1) { r.code = JYOTISH_ERR_OUT_OF_MEMORY; }
+    jyotish_error_set(r.err, r.code, r.name, strlen(r.name));
+    if (r.err == 0) { return 0; }
+    var m: *JyotishBuf = _jyotish_error_msg(r.err);
+    var e = JYOTISH_ERR_NONE;
+    if (m.len > 0) { e = _jyotish_buf_cstr(m, ": "); }
+    e = e | _jyotish_buf_cstr(m, why);
+    if (e != JYOTISH_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# The node `v` as a struct of `n` fields, which serde reads from an object by name or an array by position: v, or 0 when
+# it is neither.
+fn _jyotish_json_struct(r: *JyotishJson, v, n): i64 {
+    if (bayan_json_v_is_obj(v)) { return v; }
+    if (bayan_json_v_is_arr(v) && bayan_json_v_arr_len(v) <= n) { return v; }
+    return _jyotish_json_not(r, v, "expected an object with the type's fields");
+}
+
+# Field `i`, named `name`, of the struct node `v`: its node, or 0 when it is absent or the read has failed. An object
+# that names it twice is refused; names the type does not have are passed over.
+fn _jyotish_json_field(r: *JyotishJson, v, i, name: cstring): i64 {
+    if (r.code != JYOTISH_ERR_NONE) { return 0; }
+    r.name = name;
+    if (bayan_json_v_is_arr(v)) { return bayan_json_v_arr_get(v, i); }
+    if (bayan_json_v_obj_count_by_cstr(v, name) > 1) { return _jyotish_json_refuse(r, "given twice"); }
+    return bayan_json_v_obj_get_by_cstr(v, name);
+}
+
+# Refuses the node `v` as not `what`, or as missing. Returns 0.
+fn _jyotish_json_not(r: *JyotishJson, v, what: cstring): i64 {
+    if (v == 0) { return _jyotish_json_refuse(r, "missing"); }
+    return _jyotish_json_refuse(r, what);
+}
+
+# The node `v` as an f64: any JSON number that rounds to a finite one.
+fn _jyotish_json_f64(r: *JyotishJson, v): f64 {
+    var x: f64 = bayan_json_v_float(v);          # 0 for anything but a number
+    if (bayan_json_v_is_float(v) || bayan_json_v_is_int(v) || bayan_json_v_is_uint(v)) {
+        if (f64_is_finite(x) == 0) { _jyotish_json_refuse(r, "the number is out of range"); }
+    } else {
+        _jyotish_json_not(r, v, "expected a number");
+    }
+    return x;
+}
+
+# The node `v` as an integer from `low` to `high`. A number with a point or an exponent is none, whatever its value.
+fn _jyotish_json_int(r: *JyotishJson, v, low, high): i64 {
+    if (bayan_json_v_is_int(v)) {
+        var n = bayan_json_v_int(v);
+        if (n >= low && n <= high) { return n; }
+        return _jyotish_json_refuse(r, "the integer is out of range");
+    }
+    if (bayan_json_v_is_uint(v)) { return _jyotish_json_refuse(r, "the integer is out of range"); }
+    return _jyotish_json_not(r, v, "expected an integer");
+}
+
+# The node `v` as text: the `Str` in the tree, or 0.
+fn _jyotish_json_text(r: *JyotishJson, v): i64 {
+    if (bayan_json_v_is_str(v)) { return bayan_json_v_str(v); }
+    return _jyotish_json_not(r, v, "expected a string");
+}
+
+# The node `v` as a unit variant, `"Name"` or `{"Name":null}`: the k in 0 to `count` - 1 whose name, `name(k)`, it is.
+fn _jyotish_json_variant(r: *JyotishJson, v, name, count): i64 {
+    var s = 0;
+    if (bayan_json_v_is_str(v)) { s = bayan_json_v_str(v); }
+    if (bayan_json_v_obj_len(v) == 1 && bayan_json_v_is_null(bayan_json_v_obj_val(v, 0))) {
+        s = bayan_json_v_obj_key(v, 0);
+    }
+    if (s == 0) { return _jyotish_json_not(r, v, "expected a variant's name"); }
+    var k = 0;
+    while (k < count) {
+        var w = fncall1(name, k);
+        if (strlen(w) == str_len(s) && memeq(w, str_data(s), str_len(s)) == 1) { return k; }
+        k = k + 1;
+    }
+    return _jyotish_json_refuse(r, "no variant has that name");
+}
+
+# ── unit enums ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the variant `k` of a unit enum of `count`, named by the function `name`. JYOTISH_ERR_INVALID_PARAMETER, with
+# nothing written, for a k the enum has not.
+fn _jyotish_json_write_variant(k, name, count, out: *JyotishBuf): i64 {
+    if (k < 0 || k >= count) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_json_put_name(out, fncall1(name, k));
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
+fn _jyotish_json_read_variant(out, p, n, err: *JyotishError, name, count): i64 {
+    var r: JyotishJson;
+    var k = _jyotish_json_variant(&r, _jyotish_json_open(&r, p, n, err), name, count);
+    var e = _jyotish_json_close(&r);
+    if (e == JYOTISH_ERR_NONE) { store64(out, k); }
+    return e;
+}
+
+# --- planet.cyr ---
+
+# planet.cyr — the solar system's bodies, and a body's position at an instant.
+# spec: planet.rs
+
+# A solar system body: 1.1.0's `Planet`. Its members are append-only, and a number that is none of them is refused (ADR
+# 002 row 8).
+enum JyotishPlanet {
+    # The Sun (Sol).
+    JYOTISH_PLANET_SUN = 0;
+    # The Moon (Luna).
+    JYOTISH_PLANET_MOON = 1;
+    # Mercury.
+    JYOTISH_PLANET_MERCURY = 2;
+    # Venus.
+    JYOTISH_PLANET_VENUS = 3;
+    # Mars.
+    JYOTISH_PLANET_MARS = 4;
+    # Jupiter.
+    JYOTISH_PLANET_JUPITER = 5;
+    # Saturn.
+    JYOTISH_PLANET_SATURN = 6;
+    # Uranus.
+    JYOTISH_PLANET_URANUS = 7;
+    # Neptune.
+    JYOTISH_PLANET_NEPTUNE = 8;
+    # Pluto (dwarf planet).
+    JYOTISH_PLANET_PLUTO = 9;
+}
+
+# How many bodies `JyotishPlanet` has.
+const _JYOTISH_PLANETS = 10;
+
+# The name of the body `k`, as 1.1.0's Display and serde write it; "" for a number that is no body.
+#must_use
+fn _jyotish_planet_name(k): cstring {
+    match k {
+        JYOTISH_PLANET_SUN => { return "Sun"; }
+        JYOTISH_PLANET_MOON => { return "Moon"; }
+        JYOTISH_PLANET_MERCURY => { return "Mercury"; }
+        JYOTISH_PLANET_VENUS => { return "Venus"; }
+        JYOTISH_PLANET_MARS => { return "Mars"; }
+        JYOTISH_PLANET_JUPITER => { return "Jupiter"; }
+        JYOTISH_PLANET_SATURN => { return "Saturn"; }
+        JYOTISH_PLANET_URANUS => { return "Uranus"; }
+        JYOTISH_PLANET_NEPTUNE => { return "Neptune"; }
+        JYOTISH_PLANET_PLUTO => { return "Pluto"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# 1 when `planet` is a member of JyotishPlanet.
+#must_use
+fn _jyotish_planet_valid(planet): i64 {
+    return planet >= 0 && planet < _JYOTISH_PLANETS;
+}
+
+# Appends the body's name to `out`: Rust's `planet.to_string()`, "Mars". JYOTISH_ERR_INVALID_PARAMETER, with nothing
+# written, for a number that is no body; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_planet_display(planet, out: *JyotishBuf): i64 {
+    if (_jyotish_planet_valid(planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, _jyotish_planet_name(planet));
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Appends the body as serde_json writes it: `"Mars"`. Refuses as jyotish_planet_display does.
+fn jyotish_planet_to_json(planet, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(planet, &_jyotish_planet_name, _JYOTISH_PLANETS, out);
+}
+
+# Reads the `n` bytes at `p`, `"Mars"` or `{"Mars":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_planet_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_planet_name, _JYOTISH_PLANETS);
+}
+
+# The position of a body at an instant: 1.1.0's `PlanetaryPosition`. The longitude is ecliptic, in degrees in [0, 360),
+# the latitude in degrees, the distance from the observer in au, and the timestamp in seconds since the Unix epoch, UTC:
+# positions are computed at a TT Julian date, and their constructors take ΔT off it.
+struct JyotishPlanetaryPosition { planet; longitude_deg: f64; latitude_deg: f64; distance_au: f64; timestamp; }
+
+# Puts the position at `out`: Rust's `PlanetaryPosition::new`. JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was, for
+# a `planet` that is no body.
+fn jyotish_planetary_position_new(out: *JyotishPlanetaryPosition, planet, longitude_deg: f64, latitude_deg: f64,
+  distance_au: f64, timestamp): i64 {
+    if (_jyotish_planet_valid(planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    out.planet = planet;
+    out.longitude_deg = longitude_deg;
+    out.latitude_deg = latitude_deg;
+    out.distance_au = distance_au;
+    out.timestamp = timestamp;
+    return JYOTISH_ERR_NONE;
+}
+
+# Appends the position as serde_json writes it: its fields in order, a non-finite f64 as `null`. Refuses a `planet` that
+# is no body as jyotish_planet_display does; on any failure `out` is as it was.
+fn jyotish_planetary_position_to_json(pos: *JyotishPlanetaryPosition, out: *JyotishBuf): i64 {
+    if (_jyotish_planet_valid(pos.planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, "{");
+    e = e | _jyotish_json_put_key(out, "planet") | _jyotish_json_put_name(out, _jyotish_planet_name(pos.planet));
+    e = e | _jyotish_json_put_key(out, "longitude_deg") | _jyotish_json_put_f64(out, pos.longitude_deg);
+    e = e | _jyotish_json_put_key(out, "latitude_deg") | _jyotish_json_put_f64(out, pos.latitude_deg);
+    e = e | _jyotish_json_put_key(out, "distance_au") | _jyotish_json_put_f64(out, pos.distance_au);
+    e = e | _jyotish_json_put_key(out, "timestamp") | _jyotish_buf_int(out, pos.timestamp);
+    e = e | _jyotish_buf_cstr(out, "}");
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as serde_json reads a PlanetaryPosition: an object of its fields by name, unknown ones
+# passed over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in
+# `err`, which may be 0, and `out` as it was.
+fn jyotish_planetary_position_from_json(out: *JyotishPlanetaryPosition, p, n, err: *JyotishError): i64 {
+    var r: JyotishJson;
+    var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 5);
+    var named = _jyotish_json_field(&r, v, 0, "planet");
+    var planet = _jyotish_json_variant(&r, named, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var lon: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 1, "longitude_deg"));
+    var lat: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 2, "latitude_deg"));
+    var dist: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 3, "distance_au"));
+    var stamp = _jyotish_json_int(&r, _jyotish_json_field(&r, v, 4, "timestamp"), _JYOTISH_I64_MIN, _JYOTISH_I64_MAX);
+    var e = _jyotish_json_close(&r);
+    if (e == JYOTISH_ERR_NONE) { e = jyotish_planetary_position_new(out, planet, lon, lat, dist, stamp); }
+    return e;
 }

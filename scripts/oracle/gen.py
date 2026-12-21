@@ -18,8 +18,10 @@ The golden modules, one tests/golden/<name>.tsv each. tests/parity.tcyr replays 
 - `floats`: Rust's float methods that are no transcendental, as model/num.py has them (ADR 004);
 - `coords`, `num`: the landed modules' functions, by their models (model/coords.py, model/summing.py), whose truth gate holds them
   to the exact values; `num` has find_root over three families of functions: smooth, a step, and one that refuses;
-- `text`: Rust's `{}`, `{:.4}`, `{:.2}` and `{:.0}` of an f64, and serde_json's, from the exact value. Not replayed until the
-  port prints numbers (M1 part 2).
+- `text`: Rust's `{}`, `{:.4}`, `{:.2}` and `{:.0}` of an f64, and serde_json's, from the exact value;
+- `error`: JyotishError's Display text, and a message's placeholders (emit/error.py);
+- `json`: what serde_json writes and reads, for the parts of src/json.cyr and the landed serde types (emit/json.py);
+- `planet`: Planet's Display text, from the spec's own match.
 """
 import hashlib
 import math
@@ -36,6 +38,8 @@ import golden as G  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import milestones as MS  # noqa: E402
 import rustsrc as R  # noqa: E402
+from emit import error as EE  # noqa: E402
+from emit import json as EJ  # noqa: E402
 from model import coords as CO  # noqa: E402
 from model import num as N  # noqa: E402
 from model import summing as SU  # noqa: E402
@@ -272,6 +276,14 @@ def num_rows():
     return m
 
 
+def planet_rows():
+    """Planet's Display: each variant's name, which 1.1.0 writes out in its match."""
+    m = G.Module("planet")
+    for name in next(e for e in R.enums("planet.rs") if e[0] == "Planet")[4]:
+        m.row("Planet::to_string", "A", [G.e("Planet", name[0])], [G.s(name[0])])
+    return m
+
+
 def text_values():
     """The f64s the text rows print: specials, ties, carries, powers, the spec's literals and random ones."""
     rng = random.Random(7)
@@ -299,8 +311,8 @@ def text_rows():
 
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows)
-REPLAYED = ("constants", "math", "floats", "coords", "num")             # tests/golden/modules.txt: what tests/parity.tcyr replays
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet")   # tests/golden/modules.txt: what parity.tcyr replays
 
 
 def committed():
