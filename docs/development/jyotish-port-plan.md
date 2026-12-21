@@ -216,3 +216,5 @@ They would be new features for 2.x.
   The maintainer accepted A12–A16, a planet's own parallax in A5, A10's count and API rows 17 and 18 the same day ("accept").
 - **2026-12-20, the gates** (part 5): `scripts/gates.sh`, which CI runs, with surface parity and the ledgers. No decision changed. D6's names for the nine
   functions whose names clash are in [ADR 002](../adr/002-port-api-divergences.md).
+- **2026-12-21, M8 is complete**, and `VERSION` is 2.0.0 by the maintainer's word: every item, test, example and bench of 1.1.0 ported or dropped by a row of ADR 002, the
+  guides, the examples and the release workflow. The zugot recipe and the agnosticos page follow the tag; then the audit of 2.0.0, its repairs, and the bridges.

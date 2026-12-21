@@ -5,8 +5,8 @@
 
 ## Version
 
-**1.1.0** in `VERSION`, which stays there until the port's release milestone (M8) sets 2.0.0. The Rust crate 1.1.0 (tag `1.1.0`, commit
-4d9269c, crates.io 2026-12-13) is the last Rust release and the port's functional spec.
+**2.0.0** in `VERSION`, since 2026-12-21: the port of the Rust crate 1.1.0 (tag `1.1.0`, commit 4d9269c, crates.io 2026-12-13), which is the last
+Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -44,8 +44,8 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M6 part 5: `eclipse` | done 2026-12-20 (0f36623) |
 | M7: `jpl` | done 2026-12-21 (ea6d9c4) |
 | M8 part 1: the integration tests, the documentation examples, the completeness checks | done 2026-12-21 (d4845fb) |
-| M8 part 2: the documents, the release workflow and its rehearsal | done 2026-12-21, not yet committed |
-| `VERSION` 2.0.0 | on the maintainer's word |
+| M8 part 2: the documents, the release workflow and its rehearsal | done 2026-12-21 (c122192). **M8 is complete**, and with it the port |
+| `VERSION` 2.0.0, by the maintainer's word | done 2026-12-21, to be committed and tagged. All 70 gate steps pass on this tree, none skipped |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
 
@@ -468,8 +468,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**The version cut**, on the maintainer's word: `VERSION` to 2.0.0, `[Unreleased]` in the CHANGELOG to `[2.0.0]` with its date, `cyrius distlib`, which writes the version into
-the bundle, and the status lines here and in the plan. The maintainer commits and tags `2.0.0`, and the workflow releases it.
+**The tag `2.0.0`**, the maintainer's, on the commit of the version cut; the workflow then releases it.
 
 **After the tag**: the release's checksums against this tree, then the zugot recipe, which still names 1.0.0, and the agnosticos page. Then the audit of 2.0.0 and its repairs,
 and after them the bridges and the consumers.

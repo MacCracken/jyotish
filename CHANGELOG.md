@@ -2,10 +2,10 @@
 
 All notable changes to jyotish are documented in this file.
 
-## [Unreleased]
+## [2.0.0] — 2026-12-21
 
-The port of the Rust crate 1.1.0 to Cyrius ([port plan](docs/development/jyotish-port-plan.md)), which ships as 2.0.0: every module but the falak bridge, held by three
-accuracy gates, and the same to the bit on x86_64, aarch64 and Windows.
+The port of the Rust crate 1.1.0 to Cyrius ([port plan](docs/development/jyotish-port-plan.md)): every module but the falak bridge, held by three accuracy gates, and the
+same to the bit on x86_64, aarch64 and Windows.
 
 ### Breaking
 
