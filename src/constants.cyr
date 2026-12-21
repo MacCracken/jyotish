@@ -8,6 +8,9 @@
 # π, Rust's std::f64::consts::PI.
 const _JYOTISH_PI = 3.141592653589793;
 
+# 2π, Rust's std::f64::consts::TAU.
+const _JYOTISH_TAU = 6.283185307179586;
+
 # π/180 as Rust's f64::to_radians has it: π's double divided by 180, rounded once.
 const _JYOTISH_RADS_PER_DEG = 0.017453292519943295;
 
@@ -60,3 +63,55 @@ const _JYOTISH_DELTA_T_CORRECTION = 0.000012932;
 
 # The year from which that correction is counted.
 const _JYOTISH_DELTA_T_CORRECTION_ORIGIN = 1955.0;
+
+# ── nutation.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's TURNAS: 360 · 3600.
+const _JYOTISH_NUTATION_TURNAS = 1296000.0;
+
+# 1.1.0's AS2R: mathematics.
+const _JYOTISH_NUTATION_AS2R = 0.00000484813681109536;
+
+# 1.1.0's DPPLAN_MAS: ERFA nut00b.
+const _JYOTISH_NUTATION_DPPLAN_MAS = -0.135;
+
+# 1.1.0's DEPLAN_MAS: ERFA nut00b.
+const _JYOTISH_NUTATION_DEPLAN_MAS = 0.388;
+
+# 1.1.0's U01MUAS_TO_AS: units.
+const _JYOTISH_NUTATION_U01MUAS_TO_AS = 0.0000001;
+
+# 1.1.0's MAS_TO_AS: units.
+const _JYOTISH_NUTATION_MAS_TO_AS = 0.001;
+
+# Meeus 21.3's ζ in arcseconds, its coefficient of T^1: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_ZETA_1 = 2306.2181;
+
+# Meeus 21.3's ζ in arcseconds, its coefficient of T^2: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_ZETA_2 = 0.30188;
+
+# Meeus 21.3's ζ in arcseconds, its coefficient of T^3: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_ZETA_3 = 0.017998;
+
+# Meeus 21.3's z in arcseconds, its coefficient of T^1: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_Z_1 = 2306.2181;
+
+# Meeus 21.3's z in arcseconds, its coefficient of T^2: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_Z_2 = 1.09468;
+
+# Meeus 21.3's z in arcseconds, its coefficient of T^3: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_Z_3 = 0.018203;
+
+# Meeus 21.3's θ in arcseconds, its coefficient of T^1: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_THETA_1 = 2004.3109;
+
+# Meeus 21.3's θ in arcseconds, its coefficient of T^2: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_THETA_2 = -0.42665;
+
+# Meeus 21.3's θ in arcseconds, its coefficient of T^3: 1.1.0 has it in degrees, to seven places (ADR 002 A8, C2).
+const _JYOTISH_NUTATION_MEEUS_THETA_3 = -0.041833;
+
+# ── nutation/iau2000a.rs ─────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's U01MUAS_TO_AS: units.
+const _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS = 0.0000001;

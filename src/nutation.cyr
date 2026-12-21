@@ -1,0 +1,411 @@
+# nutation.cyr — nutation by IAU 2000B, 2000A and 2006A, and the IAU 2006 precession.
+# spec: nutation.rs, nutation/iau2000a.rs
+#
+# IAU 2000B (McCarthy & Luzum 2003, ERFA's nut00b) is 77 luni-solar terms and fixed offsets for the planetary ones it
+# leaves out: within 1 mas of 2000A at the pole over 1995–2050, and what the apparent places use. IAU 2000A (MHB2000,
+# ERFA's nut00a) is the whole series, 678 + 687 terms, and 2006A (nut06a) adds the IAU 2006 adjustment, within 0.06 mas
+# of 2000A over 1900–2100. None has the free-core nutation, which only observed pole offsets can supply. The series are
+# src/nutation_tables.cyr; angles go out in arcseconds or degrees as each name says, and `t` is Julian centuries of TT
+# from J2000.0.
+
+# ── IAU 2000B ───────────────────────────────────────────────────────────────────────────────────────────────────────
+# Its Delaunay arguments, linear in t as nut00b has them, in arcseconds reduced to a turn and then radians.
+
+# The Moon's mean anomaly l.
+#must_use
+fn _jyotish_nutation_el(t: f64): f64 {
+    var a: f64 = 485868.249036 + 1717915923.2178 * t;
+    var r: f64 = _jyotish_rem_euclid(a, _JYOTISH_NUTATION_TURNAS);
+    return r * _JYOTISH_NUTATION_AS2R;
+}
+
+# The Sun's mean anomaly l′.
+#must_use
+fn _jyotish_nutation_elp(t: f64): f64 {
+    var a: f64 = 1287104.79305 + 129596581.0481 * t;
+    var r: f64 = _jyotish_rem_euclid(a, _JYOTISH_NUTATION_TURNAS);
+    return r * _JYOTISH_NUTATION_AS2R;
+}
+
+# The Moon's mean argument of latitude F.
+#must_use
+fn _jyotish_nutation_f_arg(t: f64): f64 {
+    var a: f64 = 335779.526232 + 1739527262.8478 * t;
+    var r: f64 = _jyotish_rem_euclid(a, _JYOTISH_NUTATION_TURNAS);
+    return r * _JYOTISH_NUTATION_AS2R;
+}
+
+# The Moon's mean elongation from the Sun D.
+#must_use
+fn _jyotish_nutation_d_arg(t: f64): f64 {
+    var a: f64 = 1072260.70369 + 1602961601.2090 * t;
+    var r: f64 = _jyotish_rem_euclid(a, _JYOTISH_NUTATION_TURNAS);
+    return r * _JYOTISH_NUTATION_AS2R;
+}
+
+# The longitude of the Moon's ascending node Ω.
+#must_use
+fn _jyotish_nutation_om(t: f64): f64 {
+    var a: f64 = 450160.398036 - 6962890.5431 * t;
+    var r: f64 = _jyotish_rem_euclid(a, _JYOTISH_NUTATION_TURNAS);
+    return r * _JYOTISH_NUTATION_AS2R;
+}
+
+# (Δψ, Δε) in arcseconds at the JD `jd` of TT, by IAU 2000B: its 77 terms summed with Kahan's compensation, and the
+# offsets for the planetary terms left out. 1.1.0 takes each term's sine and cosine apart; both are correctly rounded
+# here, so one sin_cos gives the same bits at two thirds of the cost.
+#must_use
+fn jyotish_nutation_components(jd: f64): (f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var l: f64 = _jyotish_nutation_el(t);
+    var lp: f64 = _jyotish_nutation_elp(t);
+    var f: f64 = _jyotish_nutation_f_arg(t);
+    var d: f64 = _jyotish_nutation_d_arg(t);
+    var omega: f64 = _jyotish_nutation_om(t);
+    var psi: JyotishKahanSum;
+    var eps: JyotishKahanSum;
+    jyotish_kahan_sum_new(&psi);
+    jyotish_kahan_sum_new(&eps);
+    var mul: *i8 = &_jyotish_nut2000b_n;
+    var amp: *i32 = &_jyotish_nut2000b_a;
+    for (var k = 0; k < _JYOTISH_NUT2000B_TERMS; k += 1) {
+        var nl: f64 = f64_from(mul[5 * k]);
+        var nlp: f64 = f64_from(mul[5 * k + 1]);
+        var nf: f64 = f64_from(mul[5 * k + 2]);
+        var nd: f64 = f64_from(mul[5 * k + 3]);
+        var nom: f64 = f64_from(mul[5 * k + 4]);
+        var arg: f64 = nl * l + nlp * lp + nf * f + nd * d + nom * omega;
+        var s, c = _jyotish_sin_cos(arg);
+        var ps: f64 = f64_from(amp[6 * k]);
+        var pst: f64 = f64_from(amp[6 * k + 1]);
+        var pc: f64 = f64_from(amp[6 * k + 2]);
+        var ec: f64 = f64_from(amp[6 * k + 3]);
+        var ect: f64 = f64_from(amp[6 * k + 4]);
+        var es: f64 = f64_from(amp[6 * k + 5]);
+        jyotish_kahan_sum_add(&psi, (ps + pst * t) * s + pc * c);
+        jyotish_kahan_sum_add(&eps, (ec + ect * t) * c + es * s);
+    }
+    var dpsi: f64 = jyotish_kahan_sum_sum(&psi) * _JYOTISH_NUTATION_U01MUAS_TO_AS
+    + _JYOTISH_NUTATION_DPPLAN_MAS * _JYOTISH_NUTATION_MAS_TO_AS;
+    var deps: f64 = jyotish_kahan_sum_sum(&eps) * _JYOTISH_NUTATION_U01MUAS_TO_AS
+    + _JYOTISH_NUTATION_DEPLAN_MAS * _JYOTISH_NUTATION_MAS_TO_AS;
+    return (dpsi, deps);
+}
+
+# The nutation in longitude Δψ in degrees at the JD `jd` of TT, by IAU 2000B.
+#must_use
+fn jyotish_nutation_longitude(jd: f64): f64 {
+    var dpsi, deps = jyotish_nutation_components(jd);
+    return dpsi / 3600.0;
+}
+
+# The nutation in obliquity Δε in degrees at the JD `jd` of TT, by IAU 2000B.
+#must_use
+fn jyotish_nutation_obliquity(jd: f64): f64 {
+    var dpsi, deps = jyotish_nutation_components(jd);
+    return deps / 3600.0;
+}
+
+# The true obliquity of the ecliptic in degrees at the JD `jd` of TT: the IAU 2006 mean obliquity and IAU 2000B's Δε.
+#must_use
+fn jyotish_true_obliquity(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var mean: f64 = jyotish_mean_obliquity(t);
+    var deps: f64 = jyotish_nutation_obliquity(jd);
+    return mean + deps;
+}
+
+# ── IAU 2000A and 2006A ─────────────────────────────────────────────────────────────────────────────────────────────
+# The fundamental arguments of the IERS Conventions (eqs. 5.43 and 5.44), as nut00a has them: the IERS 2003 forms of l,
+# F and Ω and the MHB2000 constants of l′ and D. A polynomial in arcseconds, reduced with its sign as ERFA reduces it.
+
+# c0 + c1 t + c2 t² + c3 t³ + c4 t⁴ arcseconds, reduced to a turn with its sign, in radians.
+#must_use
+fn _jyotish_nutation_arcsec_poly(t: f64, c0: f64, c1: f64, c2: f64, c3: f64, c4: f64): f64 {
+    var a: f64 = c0 + t * (c1 + t * (c2 + t * (c3 + t * c4)));
+    var r: f64 = _jyotish_fmod(a, _JYOTISH_NUTATION_TURNAS);
+    return r * _JYOTISH_NUTATION_AS2R;
+}
+
+# The Moon's mean anomaly l (IERS 2003).
+#must_use
+fn _jyotish_fal03(t: f64): f64 {
+    return _jyotish_nutation_arcsec_poly(t, 485868.249036, 1717915923.2178, 31.8792, 0.051635, -0.00024470);
+}
+
+# The Sun's mean anomaly l′ (MHB2000).
+#must_use
+fn _jyotish_falp_mhb2000(t: f64): f64 {
+    return _jyotish_nutation_arcsec_poly(t, 1287104.79305, 129596581.0481, -0.5532, 0.000136, -0.00001149);
+}
+
+# The Moon's mean argument of latitude F (IERS 2003).
+#must_use
+fn _jyotish_faf03(t: f64): f64 {
+    return _jyotish_nutation_arcsec_poly(t, 335779.526232, 1739527262.8478, -12.7512, -0.001037, 0.00000417);
+}
+
+# The Moon's mean elongation D (MHB2000).
+#must_use
+fn _jyotish_fad_mhb2000(t: f64): f64 {
+    return _jyotish_nutation_arcsec_poly(t, 1072260.70369, 1602961601.2090, -6.3706, 0.006593, -0.00003169);
+}
+
+# The longitude of the Moon's node Ω (IERS 2003).
+#must_use
+fn _jyotish_faom03(t: f64): f64 {
+    return _jyotish_nutation_arcsec_poly(t, 450160.398036, -6962890.5431, 7.4722, 0.007702, -0.00005939);
+}
+
+# Puts at `out` the mean longitudes of Mercury to Uranus in radians, each reduced to a turn with its sign (IERS 2003).
+fn _jyotish_nutation_planetary_longitudes(out: *f64, t: f64): i64 {
+    out[0] = _jyotish_fmod(4.402608842 + 2608.7903141574 * t, _JYOTISH_TAU);
+    out[1] = _jyotish_fmod(3.176146697 + 1021.3285546211 * t, _JYOTISH_TAU);
+    out[2] = _jyotish_fmod(1.753470314 + 628.3075849991 * t, _JYOTISH_TAU);
+    out[3] = _jyotish_fmod(6.203480913 + 334.0612426700 * t, _JYOTISH_TAU);
+    out[4] = _jyotish_fmod(0.599546497 + 52.9690962641 * t, _JYOTISH_TAU);
+    out[5] = _jyotish_fmod(0.874016757 + 21.3299104960 * t, _JYOTISH_TAU);
+    out[6] = _jyotish_fmod(5.481293872 + 7.4781598567 * t, _JYOTISH_TAU);
+    return 0;
+}
+
+# The general accumulated precession in longitude p_A in radians (IERS 2003).
+#must_use
+fn _jyotish_fapa03(t: f64): f64 {
+    return (0.024381750 + 0.00000538691 * t) * t;
+}
+
+# A term's argument: the sum of its `count` multipliers at `n` times the arguments at `args`, reduced to a turn with its
+# sign.
+#must_use
+fn _jyotish_nutation_argument(n: *i8, args: *f64, count): f64 {
+    var acc: f64 = 0.0;
+    for (var k = 0; k < count; k += 1) {
+        var m: f64 = f64_from(n[k]);
+        acc = acc + m * args[k];
+    }
+    return _jyotish_fmod(acc, _JYOTISH_TAU);
+}
+
+# (Δψ, Δε) in arcseconds at `t`, by IAU 2000A: ERFA's nut00a. The luni-solar and the planetary series are each summed
+# with Kahan's compensation.
+#must_use
+fn _jyotish_nut00a(t: f64): (f64, f64) {
+    var ls: f64[5];
+    ls[0] = _jyotish_fal03(t);
+    ls[1] = _jyotish_falp_mhb2000(t);
+    ls[2] = _jyotish_faf03(t);
+    ls[3] = _jyotish_fad_mhb2000(t);
+    ls[4] = _jyotish_faom03(t);
+    var dp: JyotishKahanSum;
+    var de: JyotishKahanSum;
+    jyotish_kahan_sum_new(&dp);
+    jyotish_kahan_sum_new(&de);
+    var lsn: *i8 = &_jyotish_nut2000a_ls_n;
+    var lsa: *i32 = &_jyotish_nut2000a_ls_a;
+    for (var k = 0; k < _JYOTISH_NUT2000A_LS_TERMS; k += 1) {
+        var arg: f64 = _jyotish_nutation_argument(lsn + 5 * k, &ls, 5);
+        var s, c = _jyotish_sin_cos(arg);
+        var a0: f64 = f64_from(lsa[6 * k]);
+        var a1: f64 = f64_from(lsa[6 * k + 1]);
+        var a2: f64 = f64_from(lsa[6 * k + 2]);
+        var a3: f64 = f64_from(lsa[6 * k + 3]);
+        var a4: f64 = f64_from(lsa[6 * k + 4]);
+        var a5: f64 = f64_from(lsa[6 * k + 5]);
+        jyotish_kahan_sum_add(&dp, (a0 + a1 * t) * s + a2 * c);
+        jyotish_kahan_sum_add(&de, (a3 + a4 * t) * c + a5 * s);
+    }
+    # The planetary series: the MHB2000 linear forms of l, F, D, Ω and Neptune's longitude, the IERS 2003 ones of
+    # the rest.
+    var pl: f64[13];
+    pl[0] = _jyotish_fmod(2.35555598 + 8328.6914269554 * t, _JYOTISH_TAU);
+    pl[1] = _jyotish_fmod(1.627905234 + 8433.466158131 * t, _JYOTISH_TAU);
+    pl[2] = _jyotish_fmod(5.198466741 + 7771.3771468121 * t, _JYOTISH_TAU);
+    pl[3] = _jyotish_fmod(2.18243920 - 33.757045 * t, _JYOTISH_TAU);
+    var planets: *f64 = &pl;
+    _jyotish_nutation_planetary_longitudes(planets + 4, t);
+    pl[11] = _jyotish_fmod(5.321159000 + 3.8127774000 * t, _JYOTISH_TAU);
+    pl[12] = _jyotish_fapa03(t);
+    var dq: JyotishKahanSum;
+    var df: JyotishKahanSum;
+    jyotish_kahan_sum_new(&dq);
+    jyotish_kahan_sum_new(&df);
+    var pln: *i8 = &_jyotish_nut2000a_pl_n;
+    var pla: *i32 = &_jyotish_nut2000a_pl_a;
+    for (var j = 0; j < _JYOTISH_NUT2000A_PL_TERMS; j += 1) {
+        var parg: f64 = _jyotish_nutation_argument(pln + 13 * j, &pl, 13);
+        var ps, pc = _jyotish_sin_cos(parg);
+        var b0: f64 = f64_from(pla[4 * j]);
+        var b1: f64 = f64_from(pla[4 * j + 1]);
+        var b2: f64 = f64_from(pla[4 * j + 2]);
+        var b3: f64 = f64_from(pla[4 * j + 3]);
+        jyotish_kahan_sum_add(&dq, b0 * ps + b1 * pc);
+        jyotish_kahan_sum_add(&df, b2 * ps + b3 * pc);
+    }
+    var u: f64 = _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS;
+    var dpsi: f64 = jyotish_kahan_sum_sum(&dp) * u + jyotish_kahan_sum_sum(&dq) * u;
+    var deps: f64 = jyotish_kahan_sum_sum(&de) * u + jyotish_kahan_sum_sum(&df) * u;
+    return (dpsi, deps);
+}
+
+# (Δψ, Δε) in arcseconds at `t`, by IAU 2006A: 2000A with the IAU 2006 adjustments of Wallace and Capitaine (2006, eq.
+# 5), ERFA's nut06a.
+#must_use
+fn _jyotish_nut06a(t: f64): (f64, f64) {
+    var dp, de = _jyotish_nut00a(t);
+    var fj2: f64 = -0.0000027774 * t;
+    var dpsi: f64 = dp + dp * (0.0000004697 + fj2);
+    var deps: f64 = de + de * fj2;
+    return (dpsi, deps);
+}
+
+# (Δψ, Δε) in arcseconds at the JD `jd` of TT, by IAU 2000A: for IAU 2000 precession, as ERFA's nut00a.
+#must_use
+fn jyotish_nutation_components_2000a(jd: f64): (f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd);
+    return _jyotish_nut00a(t);
+}
+
+# (Δψ, Δε) in arcseconds at the JD `jd` of TT, by IAU 2006A: the IERS reference to accompany IAU 2006 precession, as
+# ERFA's nut06a. Twenty times IAU 2000B's cost, for sub-milliarcsecond agreement.
+#must_use
+fn jyotish_nutation_components_2006a(jd: f64): (f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd);
+    return _jyotish_nut06a(t);
+}
+
+# The true obliquity of the ecliptic in degrees at the JD `jd` of TT: the IAU 2006 mean obliquity and IAU 2006A's Δε.
+#must_use
+fn jyotish_true_obliquity_2006a(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var mean: f64 = jyotish_mean_obliquity(t);
+    var dpsi, deps = jyotish_nutation_components_2006a(jd);
+    return mean + deps / 3600.0;
+}
+
+# ── precession ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The IAU 2006 general precession in longitude p_A in degrees at `t` (IERS Conventions 2010, eq. 5.39).
+#must_use
+fn jyotish_precession_longitude(t: f64): f64 {
+    var h: f64 = (((-0.0000000383 * t - 0.000023857) * t + 0.00007964) * t + 1.1054348) * t + 5028.796195;
+    return (h * t) / 3600.0;
+}
+
+# The ecliptic place (longitude, latitude) in degrees of a place `lon_deg`, `lat_deg` on the J2000.0 ecliptic, carried
+# to the mean ecliptic and equinox `t` centuries on: the rotation by π_A about the node Π_A, and the general precession.
+# The latitude is taken by atan2, so it keeps its digits at the poles (ADR 002 A16).
+#must_use
+fn _jyotish_precess_ecliptic_from_j2000(lon_deg: f64, lat_deg: f64, t: f64): (f64, f64) {
+    var eta_deg, big_pi_deg = jyotish_precession_ecliptic(t);
+    var p: f64 = jyotish_precession_longitude(t);
+    var eta: f64 = _jyotish_to_radians(eta_deg);
+    var big_pi: f64 = _jyotish_to_radians(big_pi_deg);
+    var lon0: f64 = _jyotish_to_radians(lon_deg);
+    var lat0: f64 = _jyotish_to_radians(lat_deg);
+    var sin_d, cos_d = _jyotish_sin_cos(big_pi - lon0);
+    var cos_eta: f64 = _jyotish_cos(eta);
+    var sin_eta: f64 = _jyotish_sin(eta);
+    var cos_lat: f64 = _jyotish_cos(lat0);
+    var sin_lat: f64 = _jyotish_sin(lat0);
+    var a: f64 = cos_eta * cos_lat * sin_d - sin_eta * sin_lat;
+    var b: f64 = cos_lat * cos_d;
+    var c: f64 = cos_eta * sin_lat + sin_eta * cos_lat * sin_d;
+    var turn: f64 = _jyotish_atan2(a, b);
+    var lon: f64 = jyotish_normalize_degrees(p + big_pi_deg - _jyotish_to_degrees(turn));
+    var rho: f64 = _jyotish_hypot(a, b);
+    var lat: f64 = _jyotish_atan2(c, rho);
+    return (lon, _jyotish_to_degrees(lat));
+}
+
+# The IAU 2006 equatorial precession angles (ζ_A, z_A, θ_A) in degrees at `t` (IERS Conventions 2010, eq. 5.40).
+#must_use
+fn jyotish_precession_equatorial(t: f64): (f64, f64, f64) {
+    var t2: f64 = t * t;
+    var t3: f64 = t2 * t;
+    var t4: f64 = t3 * t;
+    var t5: f64 = t4 * t;
+    var zeta: f64 = (2.650545 + 2306.083227 * t + 0.2988499 * t2 + 0.01801828 * t3 - 0.000005971 * t4
+      - 0.0000003173 * t5) / 3600.0;
+    var z: f64 = (-2.650545 + 2306.077181 * t + 1.0927348 * t2 + 0.01826837 * t3 - 0.000028596 * t4
+      - 0.0000002904 * t5) / 3600.0;
+    var theta: f64 = (2004.191903 * t - 0.4294934 * t2 - 0.04182264 * t3 - 0.000007089 * t4
+      - 0.0000001274 * t5) / 3600.0;
+    return (zeta, z, theta);
+}
+
+# The IAU 2006 ecliptic precession (π_A, Π_A) in degrees at `t`: the inclination of the ecliptic of date on that of
+# J2000.0, and the longitude of its ascending node.
+#must_use
+fn jyotish_precession_ecliptic(t: f64): (f64, f64) {
+    var t2: f64 = t * t;
+    var t3: f64 = t2 * t;
+    var t4: f64 = t3 * t;
+    var t5: f64 = t4 * t;
+    var pi_a: f64 = (46.998973 * t - 0.0334926 * t2 - 0.00012559 * t3 + 0.000000113 * t4
+      - 0.0000000022 * t5) / 3600.0;
+    var big_pi_a: f64 = (629546.7936 - 867.95758 * t + 0.157992 * t2 - 0.0005371 * t3 - 0.00004797 * t4
+      + 0.000000072 * t5) / 3600.0;
+    return (pi_a, big_pi_a);
+}
+
+# The frame bias (dα₀, ξ₀, η₀) in arcseconds: the ICRS right ascension of the J2000.0 mean equinox and the two
+# rotations, as the IERS Conventions 2010 round them.
+#must_use
+fn jyotish_frame_bias(): (f64, f64, f64) {
+    return (-0.0146, -0.016617, -0.0068192);
+}
+
+# The ecliptic longitude `lon_j2000` of J2000.0 carried to the mean equinox of the JD `jd` of TT, in degrees in [0,
+# 360).
+#must_use
+fn jyotish_precess_longitude(lon_j2000: f64, jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var p: f64 = jyotish_precession_longitude(t);
+    return jyotish_normalize_degrees(lon_j2000 + p);
+}
+
+# The ecliptic longitude `lon_epoch` of the mean equinox of the JD `jd` of TT carried back to J2000.0, in degrees in [0,
+# 360).
+#must_use
+fn jyotish_deprecess_longitude(lon_epoch: f64, jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var p: f64 = jyotish_precession_longitude(t);
+    return jyotish_normalize_degrees(lon_epoch - p);
+}
+
+# The rate of the general precession in degrees a Julian year at the JD `jd` of TT: dp_A/dT over 100.
+#must_use
+fn jyotish_annual_precession_rate(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var d: f64 = (((-5.0 * 0.0000000383 * t - 4.0 * 0.000023857) * t + 3.0 * 0.00007964) * t + 2.0 * 1.1054348) * t
+    + 5028.796195;
+    return d / 3600.0 / 100.0;
+}
+
+# ── Meeus's forms ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The general precession in longitude in degrees at `t`, by Meeus 21.6.
+#must_use
+fn jyotish_precession_longitude_meeus(t: f64): f64 {
+    return (5029.0966 * t + 1.11113 * t * t - 0.000006 * t * t * t) / 3600.0;
+}
+
+# c1 t + c2 t² + c3 t³ arcseconds in degrees, the powers multiplied in as Meeus 21.3 is written.
+#must_use
+fn _jyotish_meeus_cubic(t: f64, c1: f64, c2: f64, c3: f64): f64 {
+    return (c1 * t + c2 * t * t + c3 * t * t * t) / 3600.0;
+}
+
+# The equatorial precession angles (ζ, z, θ) in degrees at `t`, by Meeus 21.3: its own arcseconds, where 1.1.0 has them
+# in degrees rounded to seven places (ADR 002 A8, C2).
+#must_use
+fn jyotish_precession_equatorial_meeus(t: f64): (f64, f64, f64) {
+    var zeta: f64 = _jyotish_meeus_cubic(t, _JYOTISH_NUTATION_MEEUS_ZETA_1, _JYOTISH_NUTATION_MEEUS_ZETA_2,
+      _JYOTISH_NUTATION_MEEUS_ZETA_3);
+    var z: f64 = _jyotish_meeus_cubic(t, _JYOTISH_NUTATION_MEEUS_Z_1, _JYOTISH_NUTATION_MEEUS_Z_2,
+      _JYOTISH_NUTATION_MEEUS_Z_3);
+    var theta: f64 = _jyotish_meeus_cubic(t, _JYOTISH_NUTATION_MEEUS_THETA_1, _JYOTISH_NUTATION_MEEUS_THETA_2,
+      _JYOTISH_NUTATION_MEEUS_THETA_3);
+    return (zeta, z, theta);
+}

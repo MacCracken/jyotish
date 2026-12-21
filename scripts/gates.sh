@@ -11,7 +11,9 @@
 # - cyrius steps run one at a time (builds share lib/ and build/), so wine and qemu never run together;
 # - the read-only Python and C checks run beside them, a few at once, and every one is joined before anything that benchmarks.
 #   A step's order in the log is not its order in time;
-# - a wine run can lose its output and still exit 0, so each target's test log must equal ELF's, and every warning counts;
+# - a wine run can lose its output and still exit 0, so each target's test log must equal ELF's, and every warning counts but one: a
+#   build that reads more than 128 KB of tables prints the compiler's `large static data` advisory, which the builds BIG_TABLES names
+#   may print once each (ADR 006). The suites run with -v, which names each build before compiling it;
 # - a step whose tooling or sources are missing is SKIPped by name, never passed silently;
 # - everything is written under build/ and tests/golden/; nothing is staged; no Rust is compiled or run.
 #
@@ -47,7 +49,16 @@ fail() { # fail <what> [its log]
 }
 skip() { SKIPPED+=("$1"); echo "=== SKIP: $1"; }
 took() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
-warnings() { grep -ci 'warning' "$1"; }
+BIG_TABLES="tests/parity.tcyr" # the builds that read the big tables
+warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
+    tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
+        index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
+        tolower($0) ~ /warning/ {
+            if (index($0, "warning: large static data (") == 1 && index(big, " " src " ") > 0 && !seen) { seen = 1; next }
+            n++
+        }
+        END { print n + 0 }'
+}
 
 report() { # report <name> <want rc> <pattern that must appear> : the step's verdict, from its log, status and times
     local log=$OUT/steps/$1.out rc start end
@@ -194,10 +205,12 @@ done
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)
-told() { tr -d '\r' < "$1" | grep -vE '^note:|^ +note:'; } # a log less the compiler's own notes
+QUIET='^note:|^ +note:|^\[verbose\] |^  stdlib( \(test\))?: '                    # the compiler's notes and -v's lines
+QUIET+='|^warning: large static data \(|^  hint: [0-9]+ bytes in [0-9]+ global' # the advisory: its counts are the target's own
+told() { tr -d '\r' < "$1" | grep -vE "$QUIET"; } # a log as every target must print it
 for t in elf bounds aarch64 win; do
     [ $t = elf ] && flag=() || flag=("--$t")
-    run "test-$t" "^$suites passed, 0 failed\$" cyrius test "${flag[@]}"
+    run "test-$t" "^$suites passed, 0 failed\$" cyrius test -v "${flag[@]}"
     log=$OUT/steps/test-$t.out
     clean "test-$t"
     # Each suite's own summary: one that asserted nothing, or whose output was lost, has none.
@@ -209,7 +222,7 @@ for t in elf bounds aarch64 win; do
 done
 
 # The suites again with the spans compiled in: every one is built, on every way out of its function, and no result changes.
-run test-logging "^$suites passed, 0 failed\$" cyrius test -D JYOTISH_LOGGING
+run test-logging "^$suites passed, 0 failed\$" cyrius test -v -D JYOTISH_LOGGING
 clean test-logging
 diff <(told "$OUT/steps/test-elf.out") <(told "$OUT/steps/test-logging.out") > "$OUT/steps/test-logging.diff" \
     || fail "test-logging (its output differs from ELF's)" "$OUT/steps/test-logging.diff"

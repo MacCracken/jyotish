@@ -23,12 +23,30 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M1 part 1: the math primitives, `num` and `coords`, the bundle | done 2026-12-20 (3ab9853) |
 | M1 part 2: `error`, JSON, owned memory, `planet` | done 2026-12-20 (27d4033) |
 | M1 part 3: `logging`; the gate and CI in minutes | done 2026-12-20 (ad8632d) |
-| M2 part 1: `calendar` and `delta_t` | done 2026-12-20, not yet committed |
-| M2 part 2: `nutation` with IAU 2000A | — |
+| M2 part 1: `calendar` and `delta_t` | done 2026-12-20 (6cc1e13) |
+| M2 part 2: `nutation` with IAU 2000A | done 2026-12-20, not yet committed |
 | M2 part 3: `frames` | — |
 | M3–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M2 part 2, 2026-12-20
+
+- **`src/nutation.cyr`**: IAU 2000B (77 terms, with nut00b's offsets for the planetary terms it leaves out), IAU 2000A (678 luni-solar and 687 planetary terms)
+  and 2006A, the true obliquities, the IAU 2006 precession, the frame bias, and Meeus's two forms. Its sums are Kahan's in ERFA's term order, as 1.1.0's are.
+  The place on the ecliptic takes its latitude by atan2 (A16), and Meeus 21.3 its own arcseconds where 1.1.0 rounded them to degrees (A8, C2).
+- **Generated**: `src/nutation_tables.cyr`, the three series from ERFA 2.0.1's nut00b.c and nut00a.c, with ERFA's notice as its terms ask. Every term is
+  integers: the multipliers as `i8` and the amplitudes as `i32`, 41,818 bytes in all, which keeps every build but the replay under the compiler's 128 KB
+  advisory. The Meeus coefficients join `src/constants.cyr`, and with them `TAU`. **`_jyotish_fmod`** in `mathx` is Rust's `%` of f64s, which 2000A reduces
+  each argument with.
+- **The bits gate**: 26,318 rows, 2,715 of them `nutation`'s and 1,029 Rust's `%`. **Tests**: 1.1.0's 18 of `nutation` and 7 of `iau2000a`, against Meeus 22.a,
+  ERFA's own test values, the IERS 2010 tables to 1 µas, and 2000B within 1 mas of 2000A at the pole over 1995–2050. **Benches**: the three twins; 2000B takes
+  9.0 µs (1.1.0's record 2.6 µs) and 2006A 186 µs (118 µs). 2000B takes each term's sine and cosine at once: both are correctly rounded, so the bits are the
+  same and the time falls from 13.2 µs.
+- **The gate allows ADR 006's advisory**: the replay, which will read every table, passes 128 KB of static data now, and the compiler says so once. `gates.sh`
+  runs the suites with `-v`, so each build is named, and allows the advisory once in the builds `BIG_TABLES` names; anywhere else it is a warning like the rest.
+  Its counts of bytes are the target's own, so the comparison of targets leaves it out.
+- `literals.py --complete` names 11 literals of `nutation.rs` that the port has not: the `asin` clamp's two (A16) and Meeus 21.3's nine in degrees (C2).
 
 ### M2 part 1, 2026-12-20
 
@@ -169,15 +187,18 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: the scaffold only (`src/main.cyr` and the test, bench and fuzz stubs).
+- **Cyrius port**: 15 files in `[lib]`, through M2 part 2: 2,052 lines by hand, and 3,786 generated (the constants, ΔT's observations and the nutation
+  series). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-The smoke suite has 2 assertions. Of 1.1.0's 404 tests and 114 documentation examples, none is ported yet.
+10 suites, 352 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 80 are ported, and 12
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 26,318 rows, bit for bit.
 
 ## Dependencies
 
-stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita; for tests, assert and bench.
+stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita, bayan, float_text, freelist, fnptr and sakshi (bayan brings chrono, hashseed and
+slice); for tests, assert and bench.
 
 ## Consumers
 
@@ -186,8 +207,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M2 part 2**: `nutation` with IAU 2000A: the 2000B and 2000A series as generated tables, precession, and their 18 + 7 tests and three benches. Then part 3,
-`frames`, and M3, the theories.
+**M2 part 3**: `frames`: the ICRS, FK5 and of-date frames, the frame bias matrix and the rotations, with their tests and the bench of
+`icrs_to_mean_ecliptic_matrix`. That ends M2; M3 is the theories.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -197,6 +218,8 @@ Each part ends with the full gate run, a summary and a request to commit.
   workers) and `records.py --write truth .` (30 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
   when they end: an empty log is not a hang.
 - `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's.
+- A build that reads more than 128 KB of tables prints `large static data`. Only the builds in `gates.sh`'s `BIG_TABLES` may; add one there by name when its
+  tables need it, never by loosening the count.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.

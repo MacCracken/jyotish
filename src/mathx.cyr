@@ -136,6 +136,14 @@ fn _jyotish_fract(x: f64): f64 {
     return r;
 }
 
+# x less the whole multiples of y that bring it nearest 0 with its sign, exactly: Rust's `x % y` of f64s, C's fmod. An
+# infinite x, a y of 0 or a NaN gives a NaN.
+#must_use
+fn _jyotish_fmod(x: f64, y: f64): f64 {
+    var r: f64 = f64_fmod(x, y);
+    return r;
+}
+
 # 1 when x is neither infinite nor a NaN: Rust's `x.is_finite()`.
 #must_use
 fn _jyotish_is_finite(x: f64): i64 {

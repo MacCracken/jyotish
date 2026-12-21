@@ -1,0 +1,83 @@
+# parity_nutation.cyr — the dispatcher of the golden module `nutation` for tests/parity.tcyr: IAU 2000B, 2000A and
+# 2006A, and the precessions.
+
+# Records two f64 outputs.
+fn _par_got_f2(a: f64, b: f64): i64 {
+    return _par_got(102, load64(&a)) + _par_got(102, load64(&b));
+}
+
+# Records three f64 outputs.
+fn _par_got_f3(a: f64, b: f64, c: f64): i64 {
+    return _par_got(102, load64(&a)) + _par_got(102, load64(&b)) + _par_got(102, load64(&c));
+}
+
+# The series, at a JD: 1, or 0 for another function.
+fn _par_series(fp, n, x: f64): i64 {
+    if (_par_eq(fp, n, "nutation::nutation_components") == 1) {
+        var p, e = jyotish_nutation_components(x);
+        return 1 + _par_got_f2(p, e);
+    }
+    if (_par_eq(fp, n, "nutation::nutation_components_2000a") == 1) {
+        var pa, ea = jyotish_nutation_components_2000a(x);
+        return 1 + _par_got_f2(pa, ea);
+    }
+    if (_par_eq(fp, n, "nutation::nutation_components_2006a") == 1) {
+        var p6, e6 = jyotish_nutation_components_2006a(x);
+        return 1 + _par_got_f2(p6, e6);
+    }
+    if (_par_eq(fp, n, "nutation::nutation_longitude") == 1) { return 1 + _par_got_f(jyotish_nutation_longitude(x)); }
+    if (_par_eq(fp, n, "nutation::nutation_obliquity") == 1) { return 1 + _par_got_f(jyotish_nutation_obliquity(x)); }
+    if (_par_eq(fp, n, "nutation::true_obliquity") == 1) { return 1 + _par_got_f(jyotish_true_obliquity(x)); }
+    if (_par_eq(fp, n, "nutation::true_obliquity_2006a") == 1) {
+        return 1 + _par_got_f(jyotish_true_obliquity_2006a(x));
+    }
+    return 0;
+}
+
+# The precessions: 1, or 0 for another function.
+fn _par_precessions(fp, n, x: f64, y: f64, z: f64): i64 {
+    if (_par_eq(fp, n, "nutation::precession_longitude") == 1) {
+        return 1 + _par_got_f(jyotish_precession_longitude(x));
+    }
+    if (_par_eq(fp, n, "nutation::precession_equatorial") == 1) {
+        var zeta, zz, theta = jyotish_precession_equatorial(x);
+        return 1 + _par_got_f3(zeta, zz, theta);
+    }
+    if (_par_eq(fp, n, "nutation::precession_ecliptic") == 1) {
+        var pi_a, big_pi_a = jyotish_precession_ecliptic(x);
+        return 1 + _par_got_f2(pi_a, big_pi_a);
+    }
+    if (_par_eq(fp, n, "nutation::precession_longitude_meeus") == 1) {
+        return 1 + _par_got_f(jyotish_precession_longitude_meeus(x));
+    }
+    if (_par_eq(fp, n, "nutation::precession_equatorial_meeus") == 1) {
+        var mz, mzz, mt = jyotish_precession_equatorial_meeus(x);
+        return 1 + _par_got_f3(mz, mzz, mt);
+    }
+    if (_par_eq(fp, n, "nutation::frame_bias") == 1) {
+        var da, xi, eta = jyotish_frame_bias();
+        return 1 + _par_got_f3(da, xi, eta);
+    }
+    if (_par_eq(fp, n, "nutation::precess_ecliptic_from_j2000") == 1) {
+        var lon, lat = _jyotish_precess_ecliptic_from_j2000(x, y, z);
+        return 1 + _par_got_f2(lon, lat);
+    }
+    if (_par_eq(fp, n, "nutation::precess_longitude") == 1) { return 1 + _par_got_f(jyotish_precess_longitude(x, y)); }
+    if (_par_eq(fp, n, "nutation::deprecess_longitude") == 1) {
+        return 1 + _par_got_f(jyotish_deprecess_longitude(x, y));
+    }
+    if (_par_eq(fp, n, "nutation::annual_precession_rate") == 1) {
+        return 1 + _par_got_f(jyotish_annual_precession_rate(x));
+    }
+    return 0;
+}
+
+# nutation.
+fn _par_nutation(fp, n): i64 {
+    if (n < 10 || memeq(fp, "nutation::", 10) == 0) { return 0; }
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    var z: f64 = _par_f(2);
+    if (_par_series(fp, n, x) == 1) { return 1; }
+    return _par_precessions(fp, n, x, y, z);
+}

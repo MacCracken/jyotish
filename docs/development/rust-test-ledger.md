@@ -5,12 +5,12 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**55 of 404 tests, 0 of 114 documentation examples, 9 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**80 of 404 tests, 0 of 114 documentation examples, 12 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
-| M2 | 38 of 68 |  | 6 of 10 |
+| M2 | 63 of 68 |  | 9 of 10 |
 | M3 | 0 of 22 |  | 0 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
@@ -163,31 +163,31 @@
 | `src/num.rs` | `kahan_sum_basic` | M1 | `tests/num.tcyr:44` |
 | `src/num.rs` | `kahan_vs_naive_precision` | M1 | `tests/num.tcyr:56` |
 | `src/num.rs` | `find_root_converges_fast_and_stays_bracketed` | M1 | `tests/num.tcyr:74` |
-| `src/nutation.rs` | `nutation_meeus_22a` | M2 | — |
-| `src/nutation.rs` | `nutation_longitude_degrees` | M2 | — |
-| `src/nutation.rs` | `true_obliquity_reasonable` | M2 | — |
-| `src/nutation.rs` | `true_obliquity_j2000` | M2 | — |
-| `src/nutation.rs` | `precession_one_century` | M2 | — |
-| `src/nutation.rs` | `precession_zero_at_j2000` | M2 | — |
-| `src/nutation.rs` | `precession_equatorial_params` | M2 | — |
-| `src/nutation.rs` | `precess_deprecess_roundtrip` | M2 | — |
-| `src/nutation.rs` | `annual_precession_rate_value` | M2 | — |
-| `src/nutation.rs` | `precession_ecliptic_one_century` | M2 | — |
-| `src/nutation.rs` | `frame_bias_values` | M2 | — |
-| `src/nutation.rs` | `zeta_z_theta_match_four_rotation_precession` | M2 | — |
-| `src/nutation.rs` | `rigorous_ecliptic_precession_matches_equatorial_route` | M2 | — |
-| `src/nutation.rs` | `nutation_range_over_year` | M2 | — |
-| `src/nutation.rs` | `iau2000b_term_count` | M2 | — |
-| `src/nutation.rs` | `nutation_j2000_epoch` | M2 | — |
-| `src/nutation.rs` | `nutation_symmetry_half_nutation_period` | M2 | — |
-| `src/nutation.rs` | `nutation_2005_epoch` | M2 | — |
-| `src/nutation/iau2000a.rs` | `table_sizes` | M2 | — |
-| `src/nutation/iau2000a.rs` | `fundamental_arguments_match_erfa` | M2 | — |
-| `src/nutation/iau2000a.rs` | `nut00a_matches_erfa` | M2 | — |
-| `src/nutation/iau2000a.rs` | `nut06a_matches_erfa` | M2 | — |
-| `src/nutation/iau2000a.rs` | `nut06a_matches_iers_2010_tables` | M2 | — |
-| `src/nutation/iau2000a.rs` | `iau2000b_pole_within_1_mas_of_2000a_1995_2050` | M2 | — |
-| `src/nutation/iau2000a.rs` | `iau2006_adjustment_size` | M2 | — |
+| `src/nutation.rs` | `nutation_meeus_22a` | M2 | `tests/nutation.tcyr:28` |
+| `src/nutation.rs` | `nutation_longitude_degrees` | M2 | `tests/nutation.tcyr:28` |
+| `src/nutation.rs` | `true_obliquity_reasonable` | M2 | `tests/nutation.tcyr:60` |
+| `src/nutation.rs` | `true_obliquity_j2000` | M2 | `tests/nutation.tcyr:60` |
+| `src/nutation.rs` | `precession_one_century` | M2 | `tests/nutation.tcyr:69` |
+| `src/nutation.rs` | `precession_zero_at_j2000` | M2 | `tests/nutation.tcyr:69` |
+| `src/nutation.rs` | `precession_equatorial_params` | M2 | `tests/nutation.tcyr:69` |
+| `src/nutation.rs` | `precess_deprecess_roundtrip` | M2 | `tests/nutation.tcyr:70` |
+| `src/nutation.rs` | `annual_precession_rate_value` | M2 | `tests/nutation.tcyr:70` |
+| `src/nutation.rs` | `precession_ecliptic_one_century` | M2 | `tests/nutation.tcyr:70` |
+| `src/nutation.rs` | `frame_bias_values` | M2 | `tests/nutation.tcyr:71` |
+| `src/nutation.rs` | `zeta_z_theta_match_four_rotation_precession` | M2 | `tests/nutation.tcyr:146` |
+| `src/nutation.rs` | `rigorous_ecliptic_precession_matches_equatorial_route` | M2 | `tests/nutation.tcyr:194` |
+| `src/nutation.rs` | `nutation_range_over_year` | M2 | `tests/nutation.tcyr:43` |
+| `src/nutation.rs` | `iau2000b_term_count` | M2 | `tests/nutation.tcyr:43` |
+| `src/nutation.rs` | `nutation_j2000_epoch` | M2 | `tests/nutation.tcyr:28` |
+| `src/nutation.rs` | `nutation_symmetry_half_nutation_period` | M2 | `tests/nutation.tcyr:43` |
+| `src/nutation.rs` | `nutation_2005_epoch` | M2 | `tests/nutation.tcyr:28` |
+| `src/nutation/iau2000a.rs` | `table_sizes` | M2 | `tests/nutation.tcyr:208` |
+| `src/nutation/iau2000a.rs` | `fundamental_arguments_match_erfa` | M2 | `tests/nutation.tcyr:219` |
+| `src/nutation/iau2000a.rs` | `nut00a_matches_erfa` | M2 | `tests/nutation.tcyr:239` |
+| `src/nutation/iau2000a.rs` | `nut06a_matches_erfa` | M2 | `tests/nutation.tcyr:239` |
+| `src/nutation/iau2000a.rs` | `nut06a_matches_iers_2010_tables` | M2 | `tests/nutation.tcyr:259` |
+| `src/nutation/iau2000a.rs` | `iau2000b_pole_within_1_mas_of_2000a_1995_2050` | M2 | `tests/nutation.tcyr:270` |
+| `src/nutation/iau2000a.rs` | `iau2006_adjustment_size` | M2 | `tests/nutation.tcyr:297` |
 | `src/orbital.rs` | `kepler_solver_elliptic` | held | not carried: ADR 002 row 12 |
 | `src/orbital.rs` | `kepler_solver_circular` | held | not carried: ADR 002 row 12 |
 | `src/orbital.rs` | `kepler_solver_high_eccentricity` | held | not carried: ADR 002 row 12 |
@@ -555,9 +555,9 @@
 | `benches/benchmarks.rs` | `elp2000_coordinates` | M3 | — |
 | `benches/benchmarks.rs` | `mars_position` | M4 | — |
 | `benches/benchmarks.rs` | `all_planet_positions` | M4 | — |
-| `benches/benchmarks.rs` | `nutation_components` | M2 | — |
-| `benches/benchmarks.rs` | `true_obliquity` | M2 | — |
-| `benches/benchmarks.rs` | `nutation_components_2006a` | M2 | — |
+| `benches/benchmarks.rs` | `nutation_components` | M2 | `tests/nutation.bcyr:2` |
+| `benches/benchmarks.rs` | `true_obliquity` | M2 | `tests/nutation.bcyr:2` |
+| `benches/benchmarks.rs` | `nutation_components_2006a` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `vsop87_earth` | M3 | — |
 | `benches/benchmarks.rs` | `top2013_saturn` | M3 | — |
 | `benches/benchmarks.rs` | `vsop87_jupiter` | M3 | — |

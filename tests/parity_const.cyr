@@ -10,6 +10,10 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_PI;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "std::f64::TAU") == 1) {
+        x = _JYOTISH_TAU;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "std::f64::RADS_PER_DEG") == 1) {
         x = _JYOTISH_RADS_PER_DEG;
         return (1, load64(&x));
@@ -60,6 +64,70 @@ fn _par_const(p, n): (i64, i64) {
     }
     if (_par_eq(p, n, "delta_t.rs::CORRECTION_ORIGIN") == 1) {
         x = _JYOTISH_DELTA_T_CORRECTION_ORIGIN;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::TURNAS") == 1) {
+        x = _JYOTISH_NUTATION_TURNAS;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::AS2R") == 1) {
+        x = _JYOTISH_NUTATION_AS2R;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::DPPLAN_MAS") == 1) {
+        x = _JYOTISH_NUTATION_DPPLAN_MAS;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::DEPLAN_MAS") == 1) {
+        x = _JYOTISH_NUTATION_DEPLAN_MAS;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::U01MUAS_TO_AS") == 1) {
+        x = _JYOTISH_NUTATION_U01MUAS_TO_AS;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MAS_TO_AS") == 1) {
+        x = _JYOTISH_NUTATION_MAS_TO_AS;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_ZETA_1") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_ZETA_1;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_ZETA_2") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_ZETA_2;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_ZETA_3") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_ZETA_3;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_Z_1") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_Z_1;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_Z_2") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_Z_2;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_Z_3") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_Z_3;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_THETA_1") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_THETA_1;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_THETA_2") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_THETA_2;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation.rs::MEEUS_THETA_3") == 1) {
+        x = _JYOTISH_NUTATION_MEEUS_THETA_3;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "nutation/iau2000a.rs::U01MUAS_TO_AS") == 1) {
+        x = _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS;
         return (1, load64(&x));
     }
     return (0, 0);

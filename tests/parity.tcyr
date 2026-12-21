@@ -19,10 +19,13 @@ include "src/planet.cyr"
 include "src/calendar.cyr"
 include "src/delta_t_observed.cyr"
 include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_json.cyr"
 include "tests/parity_time.cyr"
+include "tests/parity_nutation.cyr"
 
 # Records an f64 output.
 fn _par_got_f(x: f64): i64 {
@@ -91,6 +94,7 @@ fn _par_floats(fp, n): i64 {
     if (_par_eq(fp, n, "f64::copysign") == 1) { return 1 + _par_got_f(_jyotish_copysign(x, y)); }
     if (_par_eq(fp, n, "f64::total_cmp") == 1) { return 1 + _par_got(105, _jyotish_total_cmp(x, y)); }
     if (_par_eq(fp, n, "f64::rem_euclid") == 1) { return 1 + _par_got_f(_jyotish_rem_euclid(x, y)); }
+    if (_par_eq(fp, n, "f64::%") == 1) { return 1 + _par_got_f(_jyotish_fmod(x, y)); }
     return 0;
 }
 
@@ -244,6 +248,7 @@ fn _par_dispatch(fp, n): i64 {
     if (_par_error(fp, n) == 1) { return 1; }
     if (_par_json(fp, n) == 1) { return 1; }
     if (_par_time(fp, n) == 1) { return 1; }
+    if (_par_nutation(fp, n) == 1) { return 1; }
     return _par_planet(fp, n);
 }
 

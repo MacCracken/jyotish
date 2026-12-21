@@ -40,9 +40,15 @@ release milestone.
 - **M2 part 1, dates and ΔT**: `src/calendar.cyr` and `src/delta_t.cyr`, with the USNO's observations as a generated table and each module's constants
   generated from their sources. GMST takes the IAU 1982 definition's numbers in full (ADR 002 A8), and ΔT before 1955 carries Espenak and Meeus's correction
   for ELP/MPP02's lunar acceleration (A4). 1.1.0's 38 tests of the two modules and its six benches of them are ported.
+- **M2 part 2, nutation and precession**: `src/nutation.cyr`, with IAU 2000B, 2000A and 2006A, the IAU 2006 precession, the frame bias and Meeus's forms,
+  and `src/nutation_tables.cyr`, ERFA 2.0.1's three series generated with ERFA's notice. The ecliptic place's latitude is taken by atan2 (ADR 002 A16), and
+  Meeus 21.3 keeps its arcseconds (A8). 2,715 golden rows replay bit for bit; 1.1.0's 25 tests of the two modules and its three benches are ported. IAU 2000B
+  takes 9.0 µs here (1.1.0's record: 2.6 µs) and 2006A 186 µs (118 µs).
 
 ### Changed
 
+- `scripts/gates.sh` runs the suites with `-v` and allows the compiler's `large static data` advisory once in each build it names, as ADR 006 says: for now
+  the golden replay, which is to read every table. Any other build that prints it fails the gate.
 - The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the module map describe the port. The last two moved to
   `docs/development/roadmap.md` and `docs/architecture/overview.md`.

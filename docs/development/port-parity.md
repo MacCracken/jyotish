@@ -263,6 +263,16 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M2 part 2 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `nutation` | 2,715 | IAU 2000B and its degrees and true obliquity at 213 dates: Meeus 22.a, J2000.0, ERFA's test date, the IERS 2010 tables' five, half the node's period either side, 150 over 1900–2100 and 50 over −3000 to 7000, NaN and the infinities; IAU 2000A, 2006A and its true obliquity at 70 of them; the precessions at 161 spans: ±0, NaN, the infinities and 150 within ±50 centuries; the frame bias; and the place on the ecliptic at 208, the poles among them |
+| `floats` | +1,029 | Rust's `%` of f64s, which IAU 2000A reduces each argument with: the same arguments as `rem_euclid`'s |
+
+**The series** are ERFA 2.0.1's, read from nut00b.c and nut00a.c, where P3 found every one of 1.1.0's terms. **ERFA's own test values**
+(`t_erfa_c.c`) for nut00a and nut06a hold to 1e-13 rad, and the IERS 2010 tables' Δψ and Δε to 1 µas, as 1.1.0's tests say.
+
 ## M2 part 1 (2026-12-20)
 
 | Module | Rows | What |

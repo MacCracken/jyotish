@@ -1,0 +1,338 @@
+# nutation.tcyr — nutation and precession: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+
+var J2000: f64 = 2451545.0;
+var JD_MEEUS_22A: f64 = 2446895.5;                      # 1987-04-10 0h TD
+var JD_ERFA: f64 = 2453736.5;                           # 2400000.5 + 53736, ERFA's test date
+var DAS2R: f64 = 0.000004848136811095359935899141;      # ERFA's arcseconds to radians
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/nutation.rs: nutation_meeus_22a, nutation_longitude_degrees, nutation_j2000_epoch, nutation_2005_epoch
+fn dates() {
+    test_group("IAU 2000B at known dates");
+    var dpsi, deps = jyotish_nutation_components(JD_MEEUS_22A);
+    assert_eq(close(dpsi, -3.788, 0.5), 1, "Δψ near −3.788″ on 1987-04-10 (Meeus 22.a)");
+    assert_eq(close(deps, 9.443, 0.5), 1, "Δε near 9.443″");
+    var lon: f64 = jyotish_nutation_longitude(JD_MEEUS_22A);
+    assert(f64_abs(lon) < 0.01, "Δψ in degrees is under 0.01°");
+    var p0, e0 = jyotish_nutation_components(J2000);
+    assert(f64_abs(p0) < 20.0 && f64_abs(e0) < 15.0, "within 20″ and 15″ at J2000.0");
+    var p5, e5 = jyotish_nutation_components(JD_ERFA);
+    assert(f64_abs(p5) < 20.0 && f64_abs(e5) < 15.0, "and in 2006");
+    assert(p5 < 0.0, "where Δψ is negative");
+}
+
+# rust src/nutation.rs: nutation_range_over_year, nutation_symmetry_half_nutation_period, iau2000b_term_count
+fn range() {
+    test_group("IAU 2000B's range");
+    var wild = 0;
+    for (var day = 0; day < 365; day += 1) {
+        var jd: f64 = J2000 + f64_from(day);
+        var dpsi, deps = jyotish_nutation_components(jd);
+        if (f64_abs(dpsi) >= 20.0 || f64_abs(deps) >= 15.0) { wild += 1; }
+    }
+    assert_eq(wild, 0, "Δψ within 20″ and Δε within 15″ each day of 2000");
+    var half: f64 = 6798.0 / 2.0;
+    var plus, ep = jyotish_nutation_components(J2000 + half);
+    var minus, em = jyotish_nutation_components(J2000 - half);
+    assert(f64_abs(plus) < 20.0 && f64_abs(minus) < 20.0, "and half the node's period either side of J2000.0");
+    assert_eq(_JYOTISH_NUT2000B_TERMS, 77, "77 terms");
+}
+
+# rust src/nutation.rs: true_obliquity_reasonable, true_obliquity_j2000
+fn obliquity() {
+    test_group("the true obliquity");
+    var eps: f64 = jyotish_true_obliquity(JD_MEEUS_22A);
+    assert_eq(close(eps, 23.44, 0.05), 1, "about 23.44° in 1987");
+    var eps0: f64 = jyotish_true_obliquity(J2000);
+    assert_eq(close(eps0, 23.439, 0.01), 1, "about 23.439° at J2000.0");
+}
+
+# rust src/nutation.rs: precession_one_century, precession_zero_at_j2000, precession_equatorial_params
+# rust src/nutation.rs: precess_deprecess_roundtrip, annual_precession_rate_value, precession_ecliptic_one_century
+# rust src/nutation.rs: frame_bias_values
+fn precession() {
+    test_group("the IAU 2006 precession");
+    var one: f64 = jyotish_precession_longitude(1.0);
+    assert_eq(close(one, 1.397195, 0.000001), 1, "p_A is 1.397195° a century");
+    var none: f64 = jyotish_precession_longitude(0.0);
+    assert(f64_abs(none) < 0.0000000001, "and 0 at J2000.0");
+    var zeta, z, theta = jyotish_precession_equatorial(1.0);
+    var inside = zeta > 0.0 && zeta < 1.0 && z > 0.0 && z < 1.0 && theta > 0.0 && theta < 1.0;
+    assert(inside, "ζ, z and θ in (0°, 1°) a century on");
+    var precessed: f64 = jyotish_precess_longitude(45.0, 2460000.0);
+    var restored: f64 = jyotish_deprecess_longitude(precessed, 2460000.0);
+    assert_eq(close(restored, 45.0, 0.0000000001), 1, "precessing and deprecessing gives the longitude back");
+    var rate: f64 = jyotish_annual_precession_rate(J2000);
+    assert_eq(close(rate * 3600.0, 50.28796, 0.0001), 1, "50.28796″ a year at J2000.0");
+    var pi_a, big_pi_a = jyotish_precession_ecliptic(1.0);
+    assert_eq(close(pi_a * 3600.0, 46.96548, 0.001), 1, "π_A is 46.96548″ a century on");
+    assert_eq(close(big_pi_a, 174.6330537, 0.0000001), 1, "and Π_A 174.6330537°");
+    var da, xi, eta = jyotish_frame_bias();
+    assert_eq(close(da, -0.0146, 0.000001) + close(xi, -0.016617, 0.000000001) + close(eta, -0.0068192, 0.000000001), 3,
+      "the frame bias is IERS 2010's");
+}
+
+# The 3×3 product `a` · `b` into `r`.
+fn mul(r: *f64, a: *f64, b: *f64) {
+    for (var i = 0; i < 3; i += 1) {
+        for (var j = 0; j < 3; j += 1) {
+            var s: f64 = 0.0;
+            for (var k = 0; k < 3; k += 1) {
+                s = s + a[3 * i + k] * b[3 * k + j];
+            }
+            r[3 * i + j] = s;
+        }
+    }
+}
+
+# The rotation by `a` radians about axis `axis` (1, 2 or 3), as the frames' R1, R2 and R3, into `r`.
+fn rot(r: *f64, axis, a: f64) {
+    var s, c = _jyotish_sin_cos(a);
+    for (var k = 0; k < 9; k += 1) { r[k] = 0.0; }
+    if (axis == 1) {
+        r[0] = 1.0;
+        r[4] = c;
+        r[5] = s;
+        r[7] = -s;
+        r[8] = c;
+    } elif (axis == 2) {
+        r[0] = c;
+        r[2] = -s;
+        r[4] = 1.0;
+        r[6] = s;
+        r[8] = c;
+    } else {
+        r[0] = c;
+        r[1] = s;
+        r[3] = -s;
+        r[4] = c;
+        r[8] = 1.0;
+    }
+}
+
+# c0 + c1 t + … + c5 t⁵ arcseconds in radians, by Horner's rule.
+fn as_poly(c: *f64, t: f64): f64 {
+    var acc: f64 = 0.0;
+    for (var k = 5; k >= 0; k -= 1) { acc = acc * t + c[k]; }
+    var deg: f64 = acc / 3600.0;
+    return _jyotish_to_radians(deg);
+}
+
+# The four-rotation precession's ψ_A, ω_A and χ_A (IERS Conventions 2010, eqs. 5.39), in arcseconds.
+var PSI: f64[6] = {0.0, 5038.481507, -1.0790069, -0.00114045, 0.000132851, -0.0000000951};
+var OMEGA: f64[6] = {84381.406, -0.025754, 0.0512623, -0.00772503, -0.000000467, 0.0000003337};
+var CHI: f64[6] = {0.0, 10.556403, -2.3814292, -0.00121197, 0.000170663, -0.0000000560};
+var SPANS: f64[5] = {-2.0, -1.0, 0.25, 1.0, 3.0};
+
+# rust src/nutation.rs: zeta_z_theta_match_four_rotation_precession
+fn four_rotations() {
+    test_group("ζ, z and θ against the four-rotation precession");
+    var m: f64[9];
+    var n: f64[9];
+    var p: f64[9];
+    var q: f64[9];
+    var reference: f64[9];
+    var ours: f64[9];
+    var worst: f64 = 0.0;
+    for (var s = 0; s < 5; s += 1) {
+        var t: f64 = SPANS[s];
+        var eps0: f64 = _jyotish_to_radians(84381.406 / 3600.0);
+        var psi: f64 = as_poly(&PSI, t);
+        var om: f64 = as_poly(&OMEGA, t);
+        var chi: f64 = as_poly(&CHI, t);
+        rot(&m, 3, chi);
+        rot(&n, 1, -om);
+        mul(&p, &m, &n);
+        rot(&n, 3, -psi);
+        mul(&q, &p, &n);
+        rot(&n, 1, eps0);
+        mul(&reference, &q, &n);
+        var zeta_deg, z_deg, theta_deg = jyotish_precession_equatorial(t);
+        var zeta: f64 = _jyotish_to_radians(zeta_deg);
+        var z: f64 = _jyotish_to_radians(z_deg);
+        var theta: f64 = _jyotish_to_radians(theta_deg);
+        rot(&m, 3, -z);
+        rot(&n, 2, theta);
+        mul(&p, &m, &n);
+        rot(&n, 3, -zeta);
+        mul(&ours, &p, &n);
+        for (var k = 0; k < 9; k += 1) {
+            var d: f64 = f64_abs(ours[k] - reference[k]) * 206264.806;
+            if (d > worst) { worst = d; }
+        }
+    }
+    assert(worst < 0.001, "within 1 mas, from 2 centuries before J2000.0 to 3 after");
+}
+
+# The cases of the rigorous ecliptic precession: λ₀, β₀, T, then λ, β and the tolerance.
+var ROUTE: f64[24] = {
+    10.0, 40.0, -5.0, 3.07656037, 39.98421297, 0.000001,
+    250.0, -60.0, 3.0, 254.17685591, -60.0378938, 0.000001,
+    300.0, 0.5, 1.0, 301.39712972, 0.48936154, 0.000001,
+    149.48194, 6.68736, -22.13471595, 118.6816956, 6.5373999, 0.00005
+};
+
+# rust src/nutation.rs: rigorous_ecliptic_precession_matches_equatorial_route
+fn ecliptic_route() {
+    test_group("the rigorous ecliptic precession");
+    var ok = 0;
+    for (var k = 0; k < 4; k += 1) {
+        var c: *f64 = &ROUTE + 48 * k;
+        var lon, lat = _jyotish_precess_ecliptic_from_j2000(c[0], c[1], c[2]);
+        ok += close(lon, c[3], c[5]) + close(lat, c[4], c[5]);
+    }
+    assert_eq(ok, 8, "the equatorial route's places, to 1e-6° (5e-5° at −2213)");
+    var lon0, lat0 = _jyotish_precess_ecliptic_from_j2000(10.0, 0.0, 0.0);
+    assert(close(lon0, 10.0, 0.000000000001) == 1 && f64_abs(lat0) < 0.000000000001, "and the place itself at J2000.0");
+}
+
+# rust src/nutation/iau2000a.rs: table_sizes
+fn tables() {
+    test_group("the IAU 2000A series");
+    assert_eq(_JYOTISH_NUT2000A_LS_TERMS, 678, "678 luni-solar terms");
+    assert_eq(_JYOTISH_NUT2000A_PL_TERMS, 687, "687 planetary terms");
+}
+
+# ERFA's fame03 … faur03 at t = 0.8.
+var PLANETS: f64[7] = {5.417338184297289661, 3.424900460533758000, 1.744713738913081846, 3.275506840277781492,
+    5.275711665202481138, 5.371574539440827046, 5.180636450180413523};
+
+# rust src/nutation/iau2000a.rs: fundamental_arguments_match_erfa
+fn arguments() {
+    test_group("the fundamental arguments");
+    var t: f64 = 0.8;
+    var ok = close(_jyotish_fal03(t), 5.132369751108684150, 0.000000000001);
+    ok += close(_jyotish_faf03(t), 0.2597711366745499518, 0.000000000001);
+    ok += close(_jyotish_faom03(t), -5.973618440951302183, 0.000000000001);
+    ok += close(_jyotish_fapa03(t), 0.01950884762240000000, 0.000000000001);
+    assert_eq(ok, 4, "l, F, Ω and p_A are ERFA's fal03, faf03, faom03 and fapa03 to 1e-12");
+    var pl: f64[7];
+    _jyotish_nutation_planetary_longitudes(&pl, t);
+    var same = 0;
+    for (var k = 0; k < 7; k += 1) { same += close(pl[k], PLANETS[k], 0.000000000001); }
+    assert_eq(same, 7, "Mercury to Uranus are fame03 … faur03");
+    var lp: f64 = _jyotish_falp_mhb2000(t) - 0.000002 * DAS2R;
+    assert_eq(close(lp, 6.226797973505507345, 0.000000000001), 1, "l′ is MHB2000's, 2 µas from ERFA's falp03");
+    var d: f64 = _jyotish_fad_mhb2000(t) + 0.000002 * DAS2R;
+    assert_eq(close(d, 1.946709205396925672, 0.000000000001), 1, "and D, 2 µas from fad03");
+}
+
+# rust src/nutation/iau2000a.rs: nut00a_matches_erfa, nut06a_matches_erfa
+fn erfa() {
+    test_group("IAU 2000A and 2006A against ERFA");
+    var dpsi, deps = jyotish_nutation_components_2000a(JD_ERFA);
+    assert_eq(close(dpsi * DAS2R, -0.000009630909107115518431, 0.0000000000001), 1, "nut00a's Δψ to 1e-13 rad");
+    assert_eq(close(deps * DAS2R, 0.00004063239174001678710, 0.0000000000001), 1, "and its Δε");
+    var dpsi6, deps6 = jyotish_nutation_components_2006a(JD_ERFA);
+    assert_eq(close(dpsi6 * DAS2R, -0.000009630912025820308797, 0.0000000000001), 1, "nut06a's Δψ to 1e-13 rad");
+    assert_eq(close(deps6 * DAS2R, 0.00004063238496887249798, 0.0000000000001), 1, "and its Δε");
+}
+
+# The IERS 2010 tables' Δψ and Δε in arcseconds: JD, Δψ, Δε.
+var IERS: f64[15] = {
+    2415020.0, 17.346417342132, -2.292910551086,
+    2444239.5, -7.853430005352, -8.789474529656,
+    2451545.0, -13.932002852602, -5.769398046872,
+    2460676.5, 0.197385856196, 8.503858531251,
+    2488070.0, 3.271326296891, 8.585391470493
+};
+
+# rust src/nutation/iau2000a.rs: nut06a_matches_iers_2010_tables
+fn iers() {
+    test_group("IAU 2006A against the IERS 2010 tables");
+    var ok = 0;
+    for (var k = 0; k < 5; k += 1) {
+        var dpsi, deps = jyotish_nutation_components_2006a(IERS[3 * k]);
+        ok += close(dpsi, IERS[3 * k + 1], 0.000001) + close(deps, IERS[3 * k + 2], 0.000001);
+    }
+    assert_eq(ok, 10, "1900, 1980, 2000, 2025 and 2100 to 1 µas");
+}
+
+# rust src/nutation/iau2000a.rs: iau2000b_pole_within_1_mas_of_2000a_1995_2050
+fn pole() {
+    test_group("IAU 2000B against 2000A, 1995–2050");
+    var deg: f64 = 84381.406 / 3600.0;
+    var sin_eps: f64 = _jyotish_sin(_jyotish_to_radians(deg));
+    var jd: f64 = 2449718.5;
+    var worst_pole: f64 = 0.0;
+    var worst_psi: f64 = 0.0;
+    var worst_eps: f64 = 0.0;
+    while (jd <= 2469807.5) {
+        var a_psi, a_eps = jyotish_nutation_components_2000a(jd);
+        var b_psi, b_eps = jyotish_nutation_components(jd);
+        var d_psi: f64 = (a_psi - b_psi) * 1000.0;
+        var d_eps: f64 = (a_eps - b_eps) * 1000.0;
+        var off: f64 = _jyotish_hypot(d_psi * sin_eps, d_eps);
+        if (off > worst_pole) { worst_pole = off; }
+        if (f64_abs(d_psi) > worst_psi) { worst_psi = f64_abs(d_psi); }
+        if (f64_abs(d_eps) > worst_eps) { worst_eps = f64_abs(d_eps); }
+        jd = jd + 11.1;
+    }
+    assert(worst_pole < 1.01, "the pole within 1.01 mas");
+    assert(worst_psi < 2.6 && worst_eps < 1.0, "Δψ within 2.6 mas and Δε within 1 mas");
+}
+
+# The JDs at which the IAU 2006 adjustment is checked.
+var ADJUSTED: f64[3] = {2415020.0, 2451545.0, 2488070.0};
+
+# rust src/nutation/iau2000a.rs: iau2006_adjustment_size
+fn adjustment() {
+    test_group("the IAU 2006 adjustment");
+    var ok = 0;
+    for (var k = 0; k < 3; k += 1) {
+        var jd: f64 = ADJUSTED[k];
+        var t: f64 = jyotish_julian_centuries(jd);
+        var p0, e0 = jyotish_nutation_components_2000a(jd);
+        var p6, e6 = jyotish_nutation_components_2006a(jd);
+        var dp: f64 = p6 - p0;
+        var de: f64 = e6 - e0;
+        var kp: f64 = 0.0000004697 - 0.0000027774 * t;
+        var ke: f64 = -0.0000027774 * t;
+        var rp: f64 = dp - p0 * kp;
+        var re: f64 = de - e0 * ke;
+        if (f64_abs(rp) < 0.000000000000001 && f64_abs(re) < 0.000000000000001) { ok += 1; }
+        if (f64_abs(dp) < 0.0001 && f64_abs(de) < 0.0001) { ok += 1; }
+    }
+    assert_eq(ok, 6, "Δψ gains Δψ (0.4697e-6 − 2.7774e-6 t) and Δε gains Δε (−2.7774e-6 t), under 0.1 mas, 1900–2100");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    dates();
+    range();
+    obliquity();
+    precession();
+    four_rotations();
+    ecliptic_route();
+    tables();
+    arguments();
+    erfa();
+    iers();
+    pole();
+    adjustment();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

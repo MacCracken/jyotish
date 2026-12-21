@@ -25,9 +25,9 @@ gated.
 | `elp2000_coordinates` | 29.73 µs | — |
 | `mars_position` | 29.18 µs | — |
 | `all_planet_positions` | 206.84 µs | — |
-| `nutation_components` | 2.62 µs | — |
-| `true_obliquity` | 2.64 µs | — |
-| `nutation_components_2006a` | 118.46 µs | — |
+| `nutation_components` | 2.62 µs | 9.0 µs |
+| `true_obliquity` | 2.64 µs | 9.0 µs |
+| `nutation_components_2006a` | 118.46 µs | 186 µs |
 | `vsop87_earth` | 12.04 µs | — |
 | `top2013_saturn` | 43.74 µs | — |
 | `vsop87_jupiter` | 27.82 µs | — |
@@ -66,3 +66,7 @@ gated.
   Its read is 3.9 times 1.1.0's: it parses the document into bayan's tree and then looks the variant up, where serde_derive's visitor reads it in one pass.
 - **M2 part 1, 2026-12-20** (`tests/calendar.bcyr`; load average 1.9 before and after): the dates, `gmst_degrees`, `unix_to_jd` and `delta_t`. Each figure has a
   call through a function pointer and its arguments' loads from globals in it, a few nanoseconds that criterion's `black_box` does not cost.
+- **M2 part 2, 2026-12-20** (`tests/nutation.bcyr`; load average 1.0 before and after, two runs within 1 %): `nutation_components`, `true_obliquity` and
+  `nutation_components_2006a`. P6 put their floors at 7.4 µs and 130.6 µs: 77 and 1,365 correctly rounded sin_cos and twice as many Kahan additions. IAU
+  2000B took 13.2 µs with a sine and a cosine apiece, as 1.1.0 writes them; one sin_cos gives the same bits. Above the floor of 2006A are the term's argument
+  and its reduction by Rust's `%`, which 1.1.0 makes too.
