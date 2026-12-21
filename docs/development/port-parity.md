@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M3 part 2 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `top2013` | 1,093 | the elliptic variables and the three places of Jupiter to Pluto at 29 dates each: J2000.0, the authors' own, 1500 and 2500, four thousand years either side, ±1e300, and 20 more over −2000 to 6000; each on another date's equinox; the table of e^{ikθ} at 200 multiples; the rectangular coordinates of 124 orbits, one no ellipse among them; the five bodies and the dates that are refused, with 1.1.0's messages |
+
+**The authors' check values** (TOP2013.ctl, as 1.1.0's tests have them) hold: the coordinates of the printed variables to their last digit, and the truncated series
+within its budget, 0.05″, 0.1″ for Uranus and 0.5″ for Pluto. **What a program carries**: 658,744 bytes with `jyotish_top2013_planet_heliocentric` on x86_64 ELF.
+
 ## M3 part 1 (2026-12-20)
 
 | Module | Rows | What |

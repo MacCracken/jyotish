@@ -49,7 +49,8 @@ fail() { # fail <what> [its log]
 }
 skip() { SKIPPED+=("$1"); echo "=== SKIP: $1"; }
 took() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
-BIG_TABLES="tests/parity.tcyr tests/vsop87.tcyr tests/vsop87.bcyr" # the builds that read the big tables
+# The builds that read the big tables.
+BIG_TABLES="tests/parity.tcyr tests/vsop87.tcyr tests/vsop87.bcyr tests/top2013.tcyr tests/top2013.bcyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }

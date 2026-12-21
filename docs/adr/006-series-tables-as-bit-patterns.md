@@ -49,3 +49,9 @@ Every term is its publisher's, and the ones kept are the largest. **VSOP87D's tr
 generator sampled 401 dates. Row A10 of [ADR 002](002-port-api-divergences.md), accepted the same day, adds terms until the
 bound holds. 1.1.0's terms stay among them, so the comparison
 term by term still holds.
+
+## Update (M3, 2026-12-20)
+
+The generator writes the tables of `src/` now, VSOP87D's and TOP2013's among them, and the gate regenerates and compares each. **TOP2013 has a file for each
+planet**: `cyrius distlib` 6.7.24 reads at most 1,024 KB of a module, and the five planets' terms come to 1.4 MB of text. The one bundle holds: with both
+theories in it, it is 2.0 MB.

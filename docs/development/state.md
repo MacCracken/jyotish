@@ -26,12 +26,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M2 part 1: `calendar` and `delta_t` | done 2026-12-20 (6cc1e13) |
 | M2 part 2: `nutation` with IAU 2000A | done 2026-12-20 (c8fd4a9) |
 | M2 part 3: `frames` | done 2026-12-20 (ee0c273) |
-| M3 part 1: `vsop87` | done 2026-12-20, not yet committed |
-| M3 part 2: `top2013` | — |
+| M3 part 1: `vsop87` | done 2026-12-20 (f0147d0) |
+| M3 part 2: `top2013` | done 2026-12-20, not yet committed |
 | M3 part 3: `elp2000` | — |
 | M4–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M3 part 2, 2026-12-20
+
+- **`src/top2013.cyr`**: Jupiter to Pluto: the six elliptic variables, and the heliocentric place on the ICRS, on the mean ecliptic of J2000.0 and on that of date.
+  The sums are 1.1.0's, a Kahan sum for each of 78 slots and e^{ikθ} as a product of three table entries. The place on another date's equinox is in as a private
+  function, which A12 needs in M4. The rotation to the J2000.0 ecliptic is computed at each call, where 1.1.0 keeps it: under 1 µs of 71.
+- **Generated**: 29,282 terms from the IMCCE's TOP2013.dat, 1.1.0's to the bit, a file for each planet. `cyrius distlib` reads at most 1,024 KB of a module, and one
+  file for the five came to 1.4 MB. The bundle is 2.0 MB now, and a program that reads TOP2013 659 KB on x86_64.
+- **The bits gate**: 30,952 rows, 1,093 of them `top2013`'s. **Tests**: 1.1.0's 10, with the authors' own check values and DE441's vectors from Horizons.
+  **Bench**: Saturn 71.4 µs (1.1.0's record 43.7 µs), 4 % over P6's floor.
+- **The surface check** leaves the tables' rows out of what it searches: with them it took 7 s where it takes half a second, for the same report.
 
 ### M3 part 1, 2026-12-20
 
@@ -211,13 +222,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 18 files in `[lib]`, through M3 part 1: 2,463 lines by hand, and 9,740 generated (the constants, ΔT's observations, the nutation series and
-  VSOP87D). `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 24 files in `[lib]`, through M3 part 2: 2,753 lines by hand, and 26,104 generated (the constants, ΔT's observations, the nutation series,
+  VSOP87D and TOP2013). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-12 suites, 382 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 91 are ported, and 15
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 29,855 rows, bit for bit.
+13 suites, 400 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 101 are ported, and 16
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 30,952 rows, bit for bit.
 
 ## Dependencies
 
@@ -231,8 +242,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M3 part 2**: `top2013`, Jupiter to Pluto: its 29,282 terms as a generated table of bit patterns (ADR 006), with its tests and its bench. Then part 3,
-`elp2000`, which ends M3. TOP2013's table is the largest of all: its test and bench are named in `gates.sh`'s `BIG_TABLES` too.
+**M3 part 3**: `elp2000`, the Moon by ELP/MPP02, its amplitudes and arguments computed exactly and rounded once (A9), with its tests and its bench. That ends M3;
+M4 is the positions, and opens the sky gate.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -245,6 +256,7 @@ Each part ends with the full gate run, a summary and a request to commit.
   names the first three coefficients of `vsop87d_to_iau2006`'s cubic too: they are among the five generated constants of A6.
 - A build that reads more than 128 KB of tables prints `large static data`. Only the builds in `gates.sh`'s `BIG_TABLES` may; add one there by name when its
   tables need it, never by loosening the count.
+- `cyrius distlib` refuses a module past 1,024 KB. A larger table goes in more than one file.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.

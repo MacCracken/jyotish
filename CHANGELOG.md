@@ -50,6 +50,9 @@ release milestone.
 - **M3 part 1, VSOP87D**: `src/vsop87.cyr` and its generated `src/vsop87_tables.cyr`, 5,880 terms from the IMCCE's files: 1.1.0's, and the 546 that hold the 0.1″
   it documents (ADR 002 A10). 486 golden rows replay bit for bit; 1.1.0's 6 tests of the module and its two benches are ported. The Earth takes 26.0 µs (1.1.0's
   record: 12.0 µs) and Jupiter 62.7 µs (27.8 µs). A program that reads the Earth's place alone carries no other planet's terms.
+- **M3 part 2, TOP2013**: `src/top2013.cyr`, Jupiter to Pluto, with its 29,282 terms generated from the IMCCE's file, one table file for each planet. 1,093 golden
+  rows replay bit for bit; 1.1.0's 10 tests of the module, the authors' check values and DE441's vectors among them, and its bench are ported. Saturn takes
+  71.4 µs (1.1.0's record: 43.7 µs).
 
 ### Changed
 

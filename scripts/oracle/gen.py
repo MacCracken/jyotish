@@ -24,6 +24,7 @@ The golden modules, one tests/golden/<name>.tsv each. tests/parity.tcyr replays 
 - `planet`: Planet's Display text, from the spec's own match;
 - `logging`: the level each JYOTISH_LOG value gives (emit/logging.py). tests/logging.tcyr replays it, since each row needs a first call.
 """
+import functools
 import hashlib
 import math
 import random
@@ -48,6 +49,7 @@ from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
 from emit import frames as EF  # noqa: E402
 from emit import nutation as EN  # noqa: E402
+from emit import top2013 as ET  # noqa: E402
 from emit import vsop87 as EV  # noqa: E402
 from model import coords as CO  # noqa: E402
 from model import num as N  # noqa: E402
@@ -438,11 +440,42 @@ def vsop87_tables_file():
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def top2013_file(planet):
+    """src/top2013_<planet>.cyr: the terms of TOP2013 the port keeps (theories.port_top), by argument, each number as its binary64's bits. A
+    planet has a file of its own, as in 1.1.0: cyrius distlib reads at most 1,024 KB of a module, and the five come to more."""
+    name = T.TOP[planet]
+    freq, args = T.port_top(planet)
+    ks, terms = [k for k, _ in args], [t for _, rows in args for t in rows]
+    if ks != sorted(set(ks)) or not 0 <= ks[0] <= ks[-1] < 1 << 19 or not all(0 <= slot < 78 for slot, _, _ in terms) \
+            or not all(0 < len(rows) < 1 << 16 for _, rows in args):
+        raise ValueError(f"TOP2013, {name}: not 1.1.0's Theory::is_consistent")
+    about = (f"TOP2013 (Simon, Francou, Fienga & Manche 2013), {name.capitalize()}: {len(terms):,} terms of the IMCCE's TOP2013.dat, read by "
+             f"scripts/oracle/theories.py from the copy published.py pins: 1.1.0's, the largest, which stay within {T.TARGET[planet]}″ of the full theory over "
+             "1500–2500. A term is C cos(k μ T) + S sin(k μ T), T in thousands of Julian years of TDB from J2000.0, and its two numbers are here as the bits "
+             "of their binary64s (ADR 006).")
+    layout = ("The terms are grouped by their multiplier k, ascending. Here are the mean motion, in radians per thousand years; the multipliers; how many "
+              "terms each has; and for each term the slot it adds to, 13 v + α for the variable v (0 to 5: a, λ, k, h, q, p) and the power α of T; and C and S.")
+    wrap = lambda t: [f"# {x}" for x in textwrap.wrap(t, 116, break_on_hyphens=False)]  # noqa: E731
+    lines = [MARK, "#", *wrap(about), "#", *wrap(layout), ""]
+
+    def table(name, kind, cells, per):
+        rows = [", ".join(cells[i:i + per]) for i in range(0, len(cells), per)]
+        return [f"var {name}: {kind}[{len(cells)}] = {{", *(f"    {r}," for r in rows[:-1]), f"    {rows[-1]}", "};"]
+    up = f"_JYOTISH_TOP2013_{name.upper()}"
+    lines += [f"const {up}_FREQ = {positional(repr(freq))};", f"const {up}_ARGS = {len(ks)};"]
+    lines += table(f"_jyotish_top2013_{name}_k", "u32", list(map(str, ks)), 14)
+    lines += table(f"_jyotish_top2013_{name}_n", "u16", [str(len(rows)) for _, rows in args], 24)
+    lines += table(f"_jyotish_top2013_{name}_slot", "u8", [str(slot) for slot, _, _ in terms], 28)
+    lines += table(f"_jyotish_top2013_{name}", "i64", [f"0x{M.bits(x):016X}" for _, c, s in terms for x in (c, s)], 4)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
-             "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit)
-REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87")   # tests/golden/modules.txt
+             "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file,
+             **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013")   # tests/golden/modules.txt
 
 
 def committed():

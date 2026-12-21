@@ -29,7 +29,7 @@ gated.
 | `true_obliquity` | 2.64 µs | 9.0 µs |
 | `nutation_components_2006a` | 118.46 µs | 186 µs |
 | `vsop87_earth` | 12.04 µs | 26.0 µs |
-| `top2013_saturn` | 43.74 µs | — |
+| `top2013_saturn` | 43.74 µs | 71.4 µs |
 | `vsop87_jupiter` | 27.82 µs | 62.7 µs |
 | `apparent_mars` | 64.05 µs | — |
 | `apparent_sun` | 14.38 µs | — |
@@ -75,3 +75,5 @@ gated.
   Written as loops they brought it to 1.19 µs.
 - **M3 part 1, 2026-12-20** (`tests/vsop87.bcyr`; load average 1.2): `vsop87_earth` and `vsop87_jupiter`, within 2 % of P6's floors, 25.7 µs and 61.7 µs: a correctly
   rounded cosine and a Kahan addition a term, 360 and 866 of them. The tables have 27 % and 20 % more terms than 1.1.0's for these two (A10).
+- **M3 part 2, 2026-12-20** (`tests/top2013.bcyr`; two runs, load average 1 to 3): `top2013_saturn`. P6's floor is 68.9 µs: 7,163 Kahan additions, which are most of it,
+  3,151 complex products, 13 sin_cos and 5 atan2. It took 75.4 µs with the terms read by index, and takes 71.4 µs with them walked by a pointer.

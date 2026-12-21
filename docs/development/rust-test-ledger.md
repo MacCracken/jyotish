@@ -5,13 +5,13 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**91 of 404 tests, 0 of 114 documentation examples, 15 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**101 of 404 tests, 0 of 114 documentation examples, 16 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
-| M3 | 6 of 22 |  | 2 of 4 |
+| M3 | 16 of 22 |  | 3 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
@@ -334,16 +334,16 @@
 | `src/sun.rs` | `solar_position_struct` | M4 | — |
 | `src/sun.rs` | `solar_longitude_range` | M4 | — |
 | `src/sun.rs` | `equation_of_time_range` | M4 | — |
-| `src/top2013/mod.rs` | `ellxyz_reproduces_reference` | M3 | — |
-| `src/top2013/mod.rs` | `icrs_rotation_reproduces_reference` | M3 | — |
-| `src/top2013/mod.rs` | `truncated_series_match_reference` | M3 | — |
-| `src/top2013/mod.rs` | `exp_table_matches_sin_cos` | M3 | — |
-| `src/top2013/mod.rs` | `matches_de441_heliocentric` | M3 | — |
-| `src/top2013/mod.rs` | `frames_agree_at_j2000` | M3 | — |
-| `src/top2013/mod.rs` | `of_date_matches_frames_module` | M3 | — |
-| `src/top2013/mod.rs` | `of_date_frame_precesses` | M3 | — |
-| `src/top2013/mod.rs` | `other_bodies_and_bad_dates_rejected` | M3 | — |
-| `src/top2013/mod.rs` | `longitudes_normalized` | M3 | — |
+| `src/top2013/mod.rs` | `ellxyz_reproduces_reference` | M3 | `tests/top2013.tcyr:112` |
+| `src/top2013/mod.rs` | `icrs_rotation_reproduces_reference` | M3 | `tests/top2013.tcyr:112` |
+| `src/top2013/mod.rs` | `truncated_series_match_reference` | M3 | `tests/top2013.tcyr:143` |
+| `src/top2013/mod.rs` | `exp_table_matches_sin_cos` | M3 | `tests/top2013.tcyr:176` |
+| `src/top2013/mod.rs` | `matches_de441_heliocentric` | M3 | `tests/top2013.tcyr:206` |
+| `src/top2013/mod.rs` | `frames_agree_at_j2000` | M3 | `tests/top2013.tcyr:227` |
+| `src/top2013/mod.rs` | `of_date_matches_frames_module` | M3 | `tests/top2013.tcyr:255` |
+| `src/top2013/mod.rs` | `of_date_frame_precesses` | M3 | `tests/top2013.tcyr:255` |
+| `src/top2013/mod.rs` | `other_bodies_and_bad_dates_rejected` | M3 | `tests/top2013.tcyr:332` |
+| `src/top2013/mod.rs` | `longitudes_normalized` | M3 | `tests/top2013.tcyr:282` |
 | `src/transit.rs` | `sun_daily_motion` | M6 | — |
 | `src/transit.rs` | `moon_daily_motion` | M6 | — |
 | `src/transit.rs` | `sun_always_direct` | M6 | — |
@@ -559,7 +559,7 @@
 | `benches/benchmarks.rs` | `true_obliquity` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `nutation_components_2006a` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `vsop87_earth` | M3 | `tests/vsop87.bcyr:2` |
-| `benches/benchmarks.rs` | `top2013_saturn` | M3 | — |
+| `benches/benchmarks.rs` | `top2013_saturn` | M3 | `tests/top2013.bcyr:2` |
 | `benches/benchmarks.rs` | `vsop87_jupiter` | M3 | `tests/vsop87.bcyr:2` |
 | `benches/benchmarks.rs` | `apparent_mars` | M4 | — |
 | `benches/benchmarks.rs` | `apparent_sun` | M4 | — |

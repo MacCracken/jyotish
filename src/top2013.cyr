@@ -1,0 +1,290 @@
+# top2013.cyr — the outer planets' heliocentric places, Jupiter to Pluto, from TOP2013.
+# spec: top2013/mod.rs
+#
+# TOP2013 (Simon, Francou, Fienga and Manche 2013, A&A 557, A49) is the IMCCE's analytical theory of the outer planets,
+# fitted to INPOP10a over 1890–2000. It gives six elliptic variables, a in au, λ in radians, k = e cos ϖ, h = e sin ϖ, q
+# = sin(i/2) cos Ω and p = sin(i/2) sin Ω, each as Σ T^α Σ [C cos(k μ T) + S sin(k μ T)], α from 0 to 12, with T in
+# thousands of Julian years of TDB from J2000.0 (TT serves: the two are within 2 ms) and μ = (n_Jupiter − n_Saturn) /
+# 880. λ has its mean motion n T besides. The terms are in src/top2013_jupiter.cyr to src/top2013_pluto.cyr, which say
+# how near they keep to the full theory. The variables become rectangular coordinates as the authors' TOP2013.f has it.
+#
+# The theory's frame is the dynamical ecliptic and equinox of J2000.0 of INPOP10a. A fixed rotation ties it to the ICRS;
+# from there the frame bias and ε₀ = 84381.406″ give the IAU 2006 mean ecliptic and equinox of J2000.0, and the ecliptic
+# precession that of date, the frame of jyotish_icrs_to_ecliptic_of_date. VSOP87D's equinox of date runs ahead of this
+# one by 0.30″ a century: jyotish_vsop87d_to_iau2006 takes that off.
+#
+# Against DE441 over 1960–2030 the full theory is within about 0.01″ for Jupiter and Saturn, 0.1″ rms for Uranus and
+# Neptune, and 0.4″ rms for Pluto: the difference of INPOP10a's orbits from DE441's, which grows away from the present.
+
+# How many sums `_jyotish_top2013_evaluate` keeps: six variables, each at thirteen powers of T.
+const _JYOTISH_TOP2013_SLOTS = 78;
+
+# ── the powers of e^{iθ} ────────────────────────────────────────────────────────────────────────────────────────────
+# (cos kθ, sin kθ) for any whole k under 2¹⁹ as the product of three table entries, one for each of k's digits in base
+# 256: k = 65536 k₂ + 256 k₁ + k₀, with k₂ under 8. A table is 1,040 f64s, a cosine and a sine for each entry: 256 of
+# k₀, 256 of k₁ and 8 of k₂. TOP2013's largest k is 508,025.
+
+# Puts at `out` the first `n` powers of e^{iφ}, for n of 8 or 256: the first sixteen by e^{iφ}, the rest by e^{16iφ}.
+fn _jyotish_top2013_powers(out: *f64, phi: f64, n): i64 {
+    out[0] = 1.0;
+    out[1] = 0.0;
+    var s, c = _jyotish_sin_cos(phi);
+    var j = 1;
+    while (j < 16 && j < n) {
+        var a: f64 = out[2 * j - 2];
+        var b: f64 = out[2 * j - 1];
+        out[2 * j] = a * c - b * s;
+        out[2 * j + 1] = a * s + b * c;
+        j += 1;
+    }
+    if (j == n) { return 0; }
+    var s16, c16 = _jyotish_sin_cos(16.0 * phi);
+    while (j < n) {
+        var d: f64 = out[2 * j - 32];
+        var e: f64 = out[2 * j - 31];
+        out[2 * j] = d * c16 - e * s16;
+        out[2 * j + 1] = d * s16 + e * c16;
+        j += 1;
+    }
+    return 0;
+}
+
+# Puts the table of the angle `theta` at `out`, 1,040 f64s.
+fn _jyotish_top2013_exp_table_new(out: *f64, theta: f64): i64 {
+    _jyotish_top2013_powers(out, theta, 256);
+    _jyotish_top2013_powers(out + 512, 256.0 * theta, 256);
+    return _jyotish_top2013_powers(out + 1024, 65536.0 * theta, 8);
+}
+
+# (cos kθ, sin kθ) from the table at `t`.
+#must_use
+fn _jyotish_top2013_exp_table_get(t: *f64, k): (f64, f64) {
+    var x: *f64 = t + 2 * (k & 255);
+    var y: *f64 = t + 512 + 2 * ((k >> 8) & 255);
+    var z: *f64 = t + 1024 + 2 * ((k >> 16) & 7);
+    var re: f64 = x[0] * y[0] - x[1] * y[1];
+    var im: f64 = x[0] * y[1] + x[1] * y[0];
+    return (re * z[0] - im * z[1], re * z[1] + im * z[0]);
+}
+
+# ── the series ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `el` the six elliptic variables a, λ, k, h, q and p of a planet at `t` thousands of years from J2000.0, λ in
+# [0, 2π). The planet's tables are its mean motion `freq`; its `args` multipliers at `k`, with how many terms each has
+# at `n`; and each term's slot at `slot` and its C and S at `cs`. The terms of a multiplier come together, so each
+# e^{ikμT} is formed once. Every slot has a Kahan sum of its own, written out here as its two halves.
+fn _jyotish_top2013_evaluate(el: *f64, freq: f64, k: *u32, n: *u16, args, slot: *u8, cs: *f64, t: f64): i64 {
+    var table: f64[1040];
+    _jyotish_top2013_exp_table_new(&table, _JYOTISH_TOP2013_MU * t);
+    var total: f64[78];
+    var comp: f64[78];
+    for (var i = 0; i < _JYOTISH_TOP2013_SLOTS; i += 1) {
+        total[i] = 0.0;
+        comp[i] = 0.0;
+    }
+    var at = 0;
+    var term: *f64 = cs;
+    for (var j = 0; j < args; j += 1) {
+        var c, s = _jyotish_top2013_exp_table_get(&table, k[j]);
+        var end = at + n[j];
+        while (at < end) {
+            var v = slot[at];
+            var y: f64 = (term[0] * c + term[1] * s) - comp[v];
+            var x: f64 = total[v];
+            var u: f64 = x + y;
+            comp[v] = (u - x) - y;
+            total[v] = u;
+            at += 1;
+            term = term + 2;
+        }
+    }
+    var powers = _JYOTISH_TOP2013_MAX_POWER + 1;
+    var sum: JyotishKahanSum;
+    for (var w = 0; w < 6; w += 1) {
+        jyotish_kahan_sum_new(&sum);
+        var t_pow: f64 = 1.0;
+        for (var a = 0; a < powers; a += 1) {
+            jyotish_kahan_sum_add(&sum, total[powers * w + a] * t_pow);
+            t_pow = t_pow * t;
+        }
+        el[w] = jyotish_kahan_sum_sum(&sum);
+    }
+    el[1] = _jyotish_rem_euclid(el[1] + freq * t, _JYOTISH_TAU);
+    return 0;
+}
+
+# Puts at `out` the heliocentric rectangular coordinates in au of the elliptic variables at `el`, in their frame: ELLXYZ
+# of TOP2013.f. Kepler's equation is solved for F = E + ϖ by Newton's method; as in the reference, what follows it uses
+# the values of the last pass, from before its update. The cap of twenty passes is for values that are not finite.
+fn _jyotish_top2013_ellxyz(out: *f64, el: *f64): i64 {
+    var a: f64 = el[0];
+    var l: f64 = el[1];
+    var k: f64 = el[2];
+    var h: f64 = el[3];
+    var q: f64 = el[4];
+    var p: f64 = el[5];
+    var fi: f64 = f64_sqrt(1.0 - k * k - h * h);
+    var ki: f64 = f64_sqrt(1.0 - q * q - p * p);
+    var u: f64 = 1.0 / (1.0 + fi);
+    var ex: f64 = _jyotish_hypot(k, h);
+    var ex2: f64 = ex * ex;
+    var ex3: f64 = ex * ex * ex;
+
+    var gl: f64 = _jyotish_fmod(l, _JYOTISH_TAU);
+    var gm: f64 = gl - _jyotish_atan2(h, k);
+    var s1: f64 = _jyotish_sin(gm);
+    var s2: f64 = _jyotish_sin(2.0 * gm);
+    var s3: f64 = _jyotish_sin(3.0 * gm);
+    var e: f64 = gl + (ex - 0.125 * ex3) * s1 + 0.5 * ex2 * s2 + 0.375 * ex3 * s3;
+
+    var cos_e: f64 = 0.0;           # lit: a start, which the first pass sets
+    var sin_e: f64 = 0.0;           # lit: likewise
+    var z3_im: f64 = 0.0;           # lit: likewise
+    var rsa: f64 = 0.0;             # lit: likewise
+    for (var pass = 0; pass < 20; pass += 1) {
+        var s, c = _jyotish_sin_cos(e);
+        sin_e = s;
+        cos_e = c;
+        var z3_re: f64 = k * cos_e + h * sin_e;
+        z3_im = k * sin_e - h * cos_e;
+        var dl: f64 = gl - e + z3_im;
+        rsa = 1.0 - z3_re;
+        e = e + dl / rsa;
+        if (f64_abs(dl) < 0.000000000000001) { break; }
+    }
+
+    var xcw: f64 = (-k + cos_e + u * h * z3_im) / rsa;
+    var xsw: f64 = (-h + sin_e - u * k * z3_im) / rsa;
+    var xm: f64 = p * xcw - q * xsw;
+    var xr: f64 = a * rsa;
+    out[0] = xr * (xcw - 2.0 * p * xm);
+    out[1] = xr * (xsw + 2.0 * q * xm);
+    out[2] = -2.0 * xr * ki * xm;
+    return 0;
+}
+
+# ── the frames ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the rotation from TOP2013's frame to the ICRS, R3(−φ) · R1(−ε) with ε = 23° 26′ 21.41136″ and
+# φ = −0.05188″, as TOP2013's README gives it.
+fn _jyotish_top2013_to_icrs_matrix(out: *JyotishMatrix3): i64 {
+    var eps_deg: f64 = 23.0 + 26.0 / 60.0 + 21.41136 / 3600.0;
+    var phi_deg: f64 = -0.05188 / 3600.0;
+    var se, ce = _jyotish_sin_cos(_jyotish_to_radians(eps_deg));
+    var sp, cp = _jyotish_sin_cos(_jyotish_to_radians(phi_deg));
+    return _jyotish_frames_rows(out, cp, -sp * ce, sp * se, sp, cp * ce, -cp * se, 0.0, se, ce);
+}
+
+# Puts at `out` the rotation from TOP2013's frame to the IAU 2006 mean ecliptic and equinox of J2000.0, by the ICRS and
+# the frame bias: a few hundredths of an arcsecond in all.
+fn _jyotish_top2013_to_j2000_ecliptic(out: *JyotishMatrix3): i64 {
+    var a: JyotishMatrix3;
+    var b: JyotishMatrix3;
+    jyotish_equator_to_ecliptic_matrix(&a, jyotish_mean_obliquity(0.0));
+    jyotish_frame_bias_matrix(&b);
+    jyotish_mat_mul(&a, &a, &b);
+    _jyotish_top2013_to_icrs_matrix(&b);
+    return jyotish_mat_mul(out, &a, &b);
+}
+
+# ── the places ──────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each of these puts its result at `out` and returns JYOTISH_ERR_NONE. A JD that is not finite, a body TOP2013 has not,
+# which is any before Jupiter, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`,
+# which may be 0, and `out` as it was. `jd` is a JD of TDB; TT serves.
+
+# Puts at `out`, six f64s, the elliptic variables of `planet` at the JD `jd`, on TOP2013's own frame: a in au, λ in
+# radians in [0, 2π), k = e cos ϖ, h = e sin ϖ, q = sin(i/2) cos Ω and p = sin(i/2) sin Ω.
+fn jyotish_top2013_elliptic_elements(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    if (_jyotish_is_finite(jd) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "TOP2013: Julian date must be finite, got {}",
+          load64(&jd), 0);
+    }
+    var t: f64 = (jd - JYOTISH_J2000_0) / _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM;
+    match planet {
+        JYOTISH_PLANET_JUPITER => {
+            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_JUPITER_FREQ, &_jyotish_top2013_jupiter_k,
+              &_jyotish_top2013_jupiter_n, _JYOTISH_TOP2013_JUPITER_ARGS, &_jyotish_top2013_jupiter_slot,
+              &_jyotish_top2013_jupiter, t);
+        }
+        JYOTISH_PLANET_SATURN => {
+            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_SATURN_FREQ, &_jyotish_top2013_saturn_k,
+              &_jyotish_top2013_saturn_n, _JYOTISH_TOP2013_SATURN_ARGS, &_jyotish_top2013_saturn_slot,
+              &_jyotish_top2013_saturn, t);
+        }
+        JYOTISH_PLANET_URANUS => {
+            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_URANUS_FREQ, &_jyotish_top2013_uranus_k,
+              &_jyotish_top2013_uranus_n, _JYOTISH_TOP2013_URANUS_ARGS, &_jyotish_top2013_uranus_slot,
+              &_jyotish_top2013_uranus, t);
+        }
+        JYOTISH_PLANET_NEPTUNE => {
+            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_NEPTUNE_FREQ, &_jyotish_top2013_neptune_k,
+              &_jyotish_top2013_neptune_n, _JYOTISH_TOP2013_NEPTUNE_ARGS, &_jyotish_top2013_neptune_slot,
+              &_jyotish_top2013_neptune, t);
+        }
+        JYOTISH_PLANET_PLUTO => {
+            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_PLUTO_FREQ, &_jyotish_top2013_pluto_k,
+              &_jyotish_top2013_pluto_n, _JYOTISH_TOP2013_PLUTO_ARGS, &_jyotish_top2013_pluto_slot,
+              &_jyotish_top2013_pluto, t);
+        }
+        _ => {
+            var e = _jyotish_planet_check(planet, err);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+              "{s} is not covered by TOP2013 (Jupiter–Pluto only)", _jyotish_planet_name(planet), 0);
+        }
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out`, three f64s, the heliocentric rectangular coordinates in au of `planet` on TOP2013's own frame.
+fn _jyotish_rectangular_top2013(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var el: f64[6];
+    var e = jyotish_top2013_elliptic_elements(&el, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    _jyotish_top2013_ellxyz(out, &el);
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out`, three f64s, the heliocentric place of `planet` on the IAU 2006 mean ecliptic and equinox of J2000.0:
+# its longitude in degrees in [0, 360), its latitude in degrees and its distance in au.
+fn jyotish_top2013_planet_heliocentric_j2000(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var v: f64[3];
+    var e = _jyotish_rectangular_top2013(&v, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var m: JyotishMatrix3;
+    _jyotish_top2013_to_j2000_ecliptic(&m);
+    jyotish_mat_vec(&v, &m, &v);
+    var lon, lat, r = jyotish_to_spherical(&v);
+    out[0] = lon;
+    out[1] = lat;
+    out[2] = r;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out`, three f64s, the heliocentric rectangular coordinates in au of `planet` on the ICRS.
+fn jyotish_top2013_planet_heliocentric_icrs(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var v: f64[3];
+    var e = _jyotish_rectangular_top2013(&v, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var m: JyotishMatrix3;
+    _jyotish_top2013_to_icrs_matrix(&m);
+    return jyotish_mat_vec(out, &m, &v);
+}
+
+# Puts at `out`, three f64s, the heliocentric place of `planet` at the JD `jd` on the mean ecliptic and equinox of
+# another, `jd_equinox`: a planet's apparent place is where it was when its light left it, on the equinox of now (ADR
+# 002 A12). The three are jyotish_top2013_planet_heliocentric's.
+fn _jyotish_top2013_planet_heliocentric_on(out: *f64, planet, jd: f64, jd_equinox: f64, err: *JyotishError): i64 {
+    var e = jyotish_top2013_planet_heliocentric_j2000(out, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var lon, lat = _jyotish_precess_ecliptic_from_j2000(out[0], out[1], jyotish_julian_centuries(jd_equinox));
+    out[0] = lon;
+    out[1] = lat;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out`, three f64s, the heliocentric place of `planet` on the IAU 2006 mean ecliptic and equinox of date: its
+# longitude in degrees in [0, 360), its latitude in degrees and its distance in au.
+fn jyotish_top2013_planet_heliocentric(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    return _jyotish_top2013_planet_heliocentric_on(out, planet, jd, jd, err);
+}

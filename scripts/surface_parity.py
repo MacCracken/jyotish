@@ -207,6 +207,7 @@ def main(argv):
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((Path(argv[1]) / "src").rglob("*.cyr")))
+    src = re.sub(r"(?m)^ +-?\d.*\n", "", src)       # the tables' rows, most of src/: numbers, which name nothing
     problems, tally = check(src, lambda f: f in MS.LANDED, complete=argv[2:] == ["--complete"])
     for p in problems:
         print("  " + p)

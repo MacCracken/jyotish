@@ -140,3 +140,17 @@ const _JYOTISH_NUTATION_MEEUS_THETA_3 = -0.041833;
 
 # 1.1.0's U01MUAS_TO_AS: units.
 const _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS = 0.0000001;
+
+# ── top2013/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's MAX_POWER: TOP2013's README.
+const _JYOTISH_TOP2013_MAX_POWER = 12;
+
+# 1.1.0's MAX_ARG: the table's reach.
+const _JYOTISH_TOP2013_MAX_ARG = 524288;
+
+# 1.1.0's MU: theories.py.
+const _JYOTISH_TOP2013_MU = 0.35953622850493094;
+
+# 1.1.0's DAYS_PER_MILLENNIUM: by definition.
+const _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM = 365250.0;

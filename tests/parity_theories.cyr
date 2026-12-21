@@ -1,24 +1,71 @@
-# parity_theories.cyr — the dispatcher of the golden module `vsop87` for tests/parity.tcyr. A refusal is its variant and
-# its Display text, 1.1.0's message byte for byte. Each row leaves no block behind.
+# parity_theories.cyr — the dispatchers of the golden modules `vsop87` and `top2013` for tests/parity.tcyr. A refusal is
+# its variant and its Display text, 1.1.0's message byte for byte. Each row leaves no block behind.
 
-# vsop87.
-fn _par_theories(fp, n): i64 {
+# What cannot refuse: 1, or 0 for another function.
+fn _par_theory_parts(fp, n): i64 {
     if (_par_eq(fp, n, "vsop87::earth_heliocentric") == 1) {
         var lon, lat, r = jyotish_vsop87_earth_heliocentric(_par_f(0));
         return 1 + _par_got_f3(lon, lat, r);
     }
-    if (_par_eq(fp, n, "vsop87::planet_heliocentric") == 0) { return 0; }
+    if (_par_eq(fp, n, "top2013::ExpTable::get") == 1) {
+        var table: f64[1040];
+        _jyotish_top2013_exp_table_new(&table, _par_f(0));
+        var c, s = _jyotish_top2013_exp_table_get(&table, _par_i(1));
+        return 1 + _par_got_f2(c, s);
+    }
+    if (_par_eq(fp, n, "top2013::ellxyz") == 1) {
+        var el: f64[6];
+        var v: f64[3];
+        for (var k = 0; k < 6; k += 1) { el[k] = _par_f(k); }
+        _jyotish_top2013_ellxyz(&v, &el);
+        return 1 + _par_got_vector(&v);
+    }
+    return 0;
+}
+
+# A body's place, or its six elliptic variables, at `out`: how many f64s it is, or 0 for another function. The code goes
+# to `e`.
+fn _par_theory_place(fp, n, out: *f64, e: *i64, err: *JyotishError): i64 {
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var jd: f64 = _par_f(1);
+    if (_par_eq(fp, n, "vsop87::planet_heliocentric") == 1) {
+        e[0] = jyotish_vsop87_planet_heliocentric(out, planet, jd, err);
+    } elif (_par_eq(fp, n, "top2013::planet_heliocentric") == 1) {
+        e[0] = jyotish_top2013_planet_heliocentric(out, planet, jd, err);
+    } elif (_par_eq(fp, n, "top2013::planet_heliocentric_j2000") == 1) {
+        e[0] = jyotish_top2013_planet_heliocentric_j2000(out, planet, jd, err);
+    } elif (_par_eq(fp, n, "top2013::planet_heliocentric_icrs") == 1) {
+        e[0] = jyotish_top2013_planet_heliocentric_icrs(out, planet, jd, err);
+    } elif (_par_eq(fp, n, "top2013::planet_heliocentric_on") == 1) {
+        e[0] = _jyotish_top2013_planet_heliocentric_on(out, planet, jd, _par_f(2), err);
+    } elif (_par_eq(fp, n, "top2013::elliptic_elements") == 1) {
+        e[0] = jyotish_top2013_elliptic_elements(out, planet, jd, err);
+        return 6;
+    } else {
+        return 0;
+    }
+    return 3;
+}
+
+# vsop87 and top2013.
+fn _par_theories(fp, n): i64 {
+    if (n < 9 || (memeq(fp, "vsop87::", 8) == 0 && memeq(fp, "top2013::", 9) == 0)) { return 0; }
+    if (_par_theory_parts(fp, n) == 1) { return 1; }
     var live = fl_live_count();
     var err: JyotishError;
     var text: JyotishBuf;
     jyotish_error_init(&err, 0);
     jyotish_buf_init(&text, 0);
-    var place: f64[3];
-    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
-    var e = jyotish_vsop87_planet_heliocentric(&place, planet, _par_f(1), &err);
-    if (e == JYOTISH_ERR_NONE) { _par_got_vector(&place); } else { _par_got_error(e, &err, &text); }
+    var got: f64[6];
+    var e = 0;
+    var count = _par_theory_place(fp, n, &got, &e, &err);
+    if (count > 0 && e == JYOTISH_ERR_NONE) {
+        for (var k = 0; k < count; k += 1) { _par_got_f(got[k]); }
+    } elif (count > 0) {
+        _par_got_error(e, &err, &text);
+    }
     jyotish_error_drop(&err);
     jyotish_buf_drop(&text);
     if (fl_live_count() != live) { _par_got(105, 0); }
-    return 1;
+    return count > 0;
 }

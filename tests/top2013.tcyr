@@ -1,0 +1,372 @@
+# top2013.tcyr — the outer planets by TOP2013: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+
+var J2000: f64 = 2451545.0;
+var ARCSEC: f64 = 0.00000484813681109536;       # π / 648000
+
+# The authors' check values, TOP2013.ctl: three dates for each of Jupiter to Pluto. A row is the JD; the elliptic
+# variables a, λ, k, h, q and p; the ecliptic coordinates; and the equatorial ones, in au.
+var CTL: f64[195] = {
+    2411545.0, 5.2027787031, 5.4273729855, 0.0474307490, 0.0119309212, -0.0020314597, 0.0112167899,
+    2.9837893556, -4.1334108959, -0.0501531375, 2.9837884067, -3.7723816305, -1.6901903644,
+    2431545.0, 5.2019289797, 3.0133520907, 0.0474068316, 0.0123323898, -0.0020533429, 0.0112022424,
+    -5.4147719854, 0.5088417215, 0.1192487254, -5.4147718799, 0.4194201504, 0.3118141048,
+    2451545.0, 5.2042666342, 0.5999763758, 0.0469878194, 0.0130818025, -0.0020729727, 0.0111944467,
+    4.0011765090, 2.9385770057, -0.1017848836, 4.0011771973, 2.7365785769, 1.0755125128,
+    2411545.0, 9.5223420529, 2.6372559029, -0.0013261900, 0.0534078747, -0.0088168967, 0.0198122553,
+    -8.5151107485, 3.6958969544, 0.2724266185, -8.5151099229, 3.2825565207, 1.7200893318,
+    2431545.0, 9.5707010612, 1.7571326444, -0.0040492809, 0.0564567129, -0.0087484516, 0.0198337303,
+    -1.7986459363, 8.8517041566, -0.0835886246, -1.7986438853, 8.1545304920, 3.4443131923,
+    2451545.0, 9.5820171839, 0.8727423138, 0.0003339761, 0.0557223942, -0.0086968652, 0.0198659601,
+    6.4064072829, 6.5699911672, -0.3690759288, 6.4064088360, 6.1746578099, 2.2747707599,
+    2411545.0, 19.2176223324, 3.5628257867, -0.0473181191, 0.0060839306, 0.0018734884, 0.0065084833,
+    -16.4159077782, -8.4156337131, 0.1821646731, -16.4159097384, -7.7936503543, -3.1804126394,
+    2431545.0, 19.2256858448, 1.3757063100, -0.0478598229, 0.0094931487, 0.0018638621, 0.0065047115,
+    5.5570769797, 18.4520761638, -0.0035103569, 5.5570812382, 16.9308451335, 7.3365906805,
+    2451545.0, 19.2294114806, 5.4713784600, -0.0438003575, 0.0073054805, 0.0018595557, 0.0064802671,
+    14.4318597368, -13.7343124952, -0.2381402866, 14.4318565912, -12.5062632225, -5.6816829826,
+    2411545.0, 30.0385848116, 1.1425611236, 0.0069759738, 0.0045558242, -0.0102865503, 0.0115258166,
+    12.1323737680, 27.2358156790, -0.8402970493, 12.1323801372, 25.3226220377, 10.0628233325,
+    2431545.0, 30.2554951937, 3.2313775463, 0.0000012399, 0.0063867378, -0.0102775062, 0.0115165836,
+    -30.1064743198, -3.0897959033, 0.7572289032, -30.1064751086, -3.1360331988, -0.5343057342,
+    2451545.0, 30.1036378413, 5.3268940349, 0.0089042943, 0.0068185107, -0.0102818988, 0.0115020495,
+    16.8120537734, -24.9917592769, 0.1272247541, 16.8120479934, -22.9801039107, -9.8244204151,
+    2411545.0, 39.4227219159, 1.3910260961, -0.1777508423, -0.1751661709, -0.0515906603, 0.1400924565,
+    17.6212944088, 43.6567983387, -9.7715435955, 17.6213054610, 43.9412232438, 8.4004533071,
+    2431545.0, 39.7847670022, 2.7848046342, -0.1845941835, -0.1699972663, -0.0515878839, 0.1395657405,
+    -24.0688686325, 28.5641960353, 3.9020468053, -24.0688624312, 24.6550011074, 14.9422382300,
+    2451545.0, 39.2648542648, 4.1726045776, -0.1758641167, -0.1701234143, -0.0517015914, 0.1398654514,
+    -9.8753625435, -27.9588613710, 5.8504463318, -9.8753695808, -27.9789262247, -5.7537118247
+};
+
+# JPL Horizons, DE441: heliocentric ecliptic coordinates of J2000.0 in au, at three dates for each. A row is the JD,
+# then x, y and z.
+var DE441: f64[60] = {
+    2436934.5, -1.327626130106676, -5.145140707878958, 0.05089698989133927,
+    2451581.5, 3.828084852570932, 3.168898842547075, -0.09886444904025286,
+    2462445.5, -4.289393457336133, -3.329108640007801, 0.1098073042888545,
+    2436934.5, 1.749180121779503, -9.908836199966293, 0.1038421117401825,
+    2451581.5, 6.248108625081941, 6.710287326381559, -0.3652243815121167,
+    2462445.5, 5.771152044861306, 7.072092873160154, -0.3528425662805779,
+    2436934.5, -13.90797913501049, 12.05275645286775, 0.2254758553420200,
+    2451581.5, 14.52924119746827, -13.63643139017712, -0.2390397659542125,
+    2462445.5, 4.747871813852699, 18.63546525627645, 0.007647957970718820,
+    2436934.5, -24.01031567161552, -18.51051789395110, 0.9342005036155749,
+    2451581.5, 16.90606330152033, -24.92673077820914, 0.1237214209928820,
+    2462445.5, 29.43734863562672, 4.924364073983319, -0.7798777900070956,
+    2436934.5, -30.00329382633299, 13.88361613592663, 7.190371757322962,
+    2451581.5, -9.764738064945867, -28.01473113446920, 5.824408941568097,
+    2462445.5, 22.91416997035168, -28.05480555062162, -3.626353476895912
+};
+
+# The planet of row `r` of either table.
+fn row_planet(r): i64 { return JYOTISH_PLANET_JUPITER + r / 3; }
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The distance between the points at `a` and `b`.
+fn dist(a: *f64, b: *f64): f64 {
+    var x: f64 = a[0] - b[0];
+    var y: f64 = a[1] - b[1];
+    var z: f64 = a[2] - b[2];
+    return f64_sqrt(x * x + y * y + z * z);
+}
+
+# The length of the vector at `a`.
+fn norm(a: *f64): f64 {
+    return f64_sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+}
+
+# |a − b| as an angle in degrees, whole turns left out.
+fn apart(a: f64, b: f64): f64 {
+    var d: f64 = _jyotish_fmod(a - b + 540.0, 360.0) - 180.0;
+    return f64_abs(d);
+}
+
+# rust src/top2013/mod.rs: ellxyz_reproduces_reference, icrs_rotation_reproduces_reference
+fn reference_parts() {
+    test_group("the authors' check values: the coordinates and the rotation");
+    var m: JyotishMatrix3;
+    _jyotish_top2013_to_icrs_matrix(&m);
+    var ctl: *f64 = &CTL;
+    var xyz = 0;
+    var turned = 0;
+    for (var r = 0; r < 15; r += 1) {
+        var row: *f64 = ctl + 13 * r;
+        var got: f64[3];
+        _jyotish_top2013_ellxyz(&got, row + 1);
+        var tol: f64 = 0.0000000002 * norm(row + 7);
+        if (dist(&got, row + 7) < tol) { xyz += 1; }
+        jyotish_mat_vec(&got, &m, row + 7);
+        for (var k = 0; k < 3; k += 1) { turned += close(got[k], row[10 + k], 0.00000000016); }
+    }
+    assert_eq(xyz, 15, "the printed variables give the printed coordinates, to their last digit");
+    assert_eq(turned, 45, "and the README's rotation the equatorial ones");
+}
+
+# The truncation's budget for a planet in arcseconds, over 1500–2500.
+fn budget_of(planet): f64 {
+    match planet {
+        JYOTISH_PLANET_URANUS => { return 0.1; }
+        JYOTISH_PLANET_PLUTO => { return 0.5; }
+        _ => { return 0.05; }
+    }
+    return 0.05;
+}
+
+# rust src/top2013/mod.rs: truncated_series_match_reference
+fn reference_series() {
+    test_group("the authors' check values: the series");
+    var ctl: *f64 = &CTL;
+    var variables = 0;
+    var ecliptic = 0;
+    var icrs = 0;
+    for (var r = 0; r < 15; r += 1) {
+        var row: *f64 = ctl + 13 * r;
+        var planet = row_planet(r);
+        var budget: f64 = budget_of(planet);
+        var el: f64[6];
+        var e = jyotish_top2013_elliptic_elements(&el, planet, row[0], 0);
+        for (var k = 0; k < 6; k += 1) {
+            var scale: f64 = 1.0;
+            if (k == 0) { scale = row[1]; }
+            if (e == JYOTISH_ERR_NONE) { variables += close(el[k], row[1 + k], 2.0 * budget * ARCSEC * scale); }
+        }
+        var rr: f64 = norm(row + 7);
+        var v: f64[3];
+        e = _jyotish_rectangular_top2013(&v, planet, row[0], 0);
+        if (e == JYOTISH_ERR_NONE && dist(&v, row + 7) / rr / ARCSEC < budget) { ecliptic += 1; }
+        e = jyotish_top2013_planet_heliocentric_icrs(&v, planet, row[0], 0);
+        if (e == JYOTISH_ERR_NONE && dist(&v, row + 10) / rr / ARCSEC < budget) { icrs += 1; }
+    }
+    assert_eq(variables, 90, "each variable within twice the truncation's budget");
+    assert_eq(ecliptic, 15, "each place within the budget: 0.05″, 0.1″ for Uranus, 0.5″ for Pluto");
+    assert_eq(icrs, 15, "and on the ICRS");
+}
+
+var SPANS: f64[6] = { -4.0, -0.37, 0.0, 0.123456, 0.5, 4.0 };
+var MULTIPLES: i64[11] = { 0, 1, 2, 255, 256, 257, 40000, 65535, 65536, 435359, 524287 };
+
+# rust src/top2013/mod.rs: exp_table_matches_sin_cos
+fn exp_table() {
+    test_group("the table of e^{ikθ}");
+    var table: f64[1040];
+    var ok = 0;
+    for (var i = 0; i < 6; i += 1) {
+        var theta: f64 = _JYOTISH_TOP2013_MU * SPANS[i];
+        _jyotish_top2013_exp_table_new(&table, theta);
+        for (var j = 0; j < 11; j += 1) {
+            var k: f64 = f64_from(MULTIPLES[j]);
+            var c, s = _jyotish_top2013_exp_table_get(&table, MULTIPLES[j]);
+            var s0, c0 = _jyotish_sin_cos(k * theta);
+            var tol: f64 = 0.000000000001 + 0.0000000000000002 * k * f64_abs(theta);
+            if (close(c, c0, tol) == 1 && close(s, s0, tol) == 1) { ok += 1; }
+        }
+    }
+    assert_eq(ok, 66, "it is the cosine and sine of kθ up to k = 2¹⁹ − 1, to the rounding of θ");
+}
+
+# How far a planet may be from DE441 at the table's dates, in arcseconds: INPOP10a's orbit and the truncation.
+fn de441_bound(planet): f64 {
+    match planet {
+        JYOTISH_PLANET_URANUS => { return 0.5; }
+        JYOTISH_PLANET_NEPTUNE => { return 0.2; }
+        JYOTISH_PLANET_PLUTO => { return 2.6; }
+        _ => { return 0.06; }
+    }
+    return 0.06;
+}
+
+# rust src/top2013/mod.rs: matches_de441_heliocentric
+fn de441() {
+    test_group("against DE441");
+    var eps: f64 = 84381.448 / 3600.0;
+    var se, ce = _jyotish_sin_cos(_jyotish_to_radians(eps));
+    var want: *f64 = &DE441;
+    var ok = 0;
+    for (var r = 0; r < 15; r += 1) {
+        var row: *f64 = want + 4 * r;
+        var v: f64[3];
+        var e = jyotish_top2013_planet_heliocentric_icrs(&v, row_planet(r), row[0], 0);
+        var y: f64 = ce * v[1] + se * v[2];
+        var z: f64 = -se * v[1] + ce * v[2];
+        v[1] = y;
+        v[2] = z;
+        var d: f64 = dist(&v, row + 1) / norm(row + 1) / ARCSEC;
+        if (e == JYOTISH_ERR_NONE && d < de441_bound(row_planet(r))) { ok += 1; }
+    }
+    assert_eq(ok, 15, "in 1959, 2000 and 2029: 0.06″, 0.5″ for Uranus, 0.2″ for Neptune, 2.6″ for Pluto");
+}
+
+# rust src/top2013/mod.rs: frames_agree_at_j2000
+fn frames_at_j2000() {
+    test_group("the frames at J2000.0");
+    var a: f64[3];
+    var b: f64[3];
+    var v: f64[3];
+    var same = 0;
+    var by_icrs = 0;
+    var own = 0;
+    for (var p = JYOTISH_PLANET_JUPITER; p <= JYOTISH_PLANET_PLUTO; p += 1) {
+        var e = jyotish_top2013_planet_heliocentric(&a, p, J2000, 0);
+        e = e | jyotish_top2013_planet_heliocentric_j2000(&b, p, J2000, 0);
+        if (e == JYOTISH_ERR_NONE) { same += close(a[0], b[0], 0.000001 / 3600.0) + close(a[1], b[1],
+              0.000001 / 3600.0); }
+        e = jyotish_top2013_planet_heliocentric_icrs(&v, p, J2000, 0);
+        var lon, lat, r = jyotish_icrs_to_ecliptic_of_date(&v, J2000);
+        var near = apart(a[0], lon) * 3600.0 < 0.001 && close(a[1], lat, 0.001 / 3600.0) == 1;
+        if (e == JYOTISH_ERR_NONE && near && close(a[2], r, 0.000000000001) == 1) { by_icrs += 1; }
+        e = _jyotish_rectangular_top2013(&v, p, J2000, 0);
+        var lon1, lat1, r1 = jyotish_to_spherical(&v);
+        near = apart(a[0], lon1) * 3600.0 < 0.1 && close(a[1], lat1, 0.1 / 3600.0) == 1;
+        if (e == JYOTISH_ERR_NONE && near && close(a[2], r1, 0.000000000001) == 1) { own += 1; }
+    }
+    assert_eq(same, 10, "the ecliptic of date is J2000.0's");
+    assert_eq(by_icrs, 5, "the way by the ICRS agrees to 1 mas");
+    assert_eq(own, 5, "and TOP2013's own frame is within 0.1″");
+}
+
+# rust src/top2013/mod.rs: of_date_matches_frames_module, of_date_frame_precesses
+fn of_date() {
+    test_group("the ecliptic of date");
+    var jds: f64[3];
+    jds[0] = 2268923.5;
+    jds[1] = 2440000.5;
+    jds[2] = 2634166.5;
+    var a: f64[3];
+    var v: f64[3];
+    var ok = 0;
+    for (var i = 0; i < 3; i += 1) {
+        for (var p = JYOTISH_PLANET_JUPITER; p <= JYOTISH_PLANET_PLUTO; p += 4) {
+            var e = jyotish_top2013_planet_heliocentric(&a, p, jds[i], 0);
+            e = e | jyotish_top2013_planet_heliocentric_icrs(&v, p, jds[i], 0);
+            var lon, lat, r = jyotish_icrs_to_ecliptic_of_date(&v, jds[i]);
+            var near = apart(a[0], lon) * 3600.0 < 0.005 && close(a[1], lat, 0.005 / 3600.0) == 1;
+            if (e == JYOTISH_ERR_NONE && near) { ok += 1; }
+        }
+    }
+    assert_eq(ok, 6, "Jupiter and Pluto by precession and by the matrices, within 5 mas in 1500, 1968 and 2500");
+    var late: f64 = J2000 + 36525.0;
+    var e1 = jyotish_top2013_planet_heliocentric(&a, JYOTISH_PLANET_SATURN, late, 0);
+    e1 = e1 | jyotish_top2013_planet_heliocentric_j2000(&v, JYOTISH_PLANET_SATURN, late, 0);
+    var gain: f64 = _jyotish_fmod(a[0] - v[0] + 540.0, 360.0) - 180.0;
+    assert(e1 == JYOTISH_ERR_NONE && close(gain, 1.397, 0.01) == 1, "a century on, a longitude has gained 1.397°");
+}
+
+# rust src/top2013/mod.rs: longitudes_normalized
+fn ranges() {
+    test_group("the ranges");
+    var jds: f64[3];
+    jds[0] = 2268923.5;
+    jds[1] = J2000;
+    jds[2] = 2634166.5;
+    var ok = 0;
+    for (var p = JYOTISH_PLANET_JUPITER; p <= JYOTISH_PLANET_PLUTO; p += 1) {
+        for (var i = 0; i < 3; i += 1) {
+            var a: f64[3];
+            var el: f64[6];
+            var e = jyotish_top2013_planet_heliocentric(&a, p, jds[i], 0);
+            e = e | jyotish_top2013_elliptic_elements(&el, p, jds[i], 0);
+            var place = a[0] >= 0.0 && a[0] < 360.0 && f64_abs(a[1]) < 20.0 && a[2] > 4.0;
+            if (e == JYOTISH_ERR_NONE && place && el[1] >= 0.0 && el[1] < _JYOTISH_TAU) { ok += 1; }
+        }
+    }
+    assert_eq(ok, 15, "longitudes in [0°, 360°) and λ in [0, 2π), in 1500, 2000 and 2500");
+}
+
+# 1 when a planet and date are refused with the message `want`, with nothing written, by each of the functions.
+fn refused(planet, jd: f64, want: cstring): i64 {
+    var err: JyotishError;
+    var text: JyotishBuf;
+    var out: f64[6];
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var ok = 1;
+    for (var which = 0; which < 4; which += 1) {
+        for (var k = 0; k < 6; k += 1) { out[k] = 7.0; }
+        var e = 0;
+        match which {
+            0 => { e = jyotish_top2013_elliptic_elements(&out, planet, jd, &err); }
+            1 => { e = jyotish_top2013_planet_heliocentric(&out, planet, jd, &err); }
+            2 => { e = jyotish_top2013_planet_heliocentric_j2000(&out, planet, jd, &err); }
+            _ => { e = jyotish_top2013_planet_heliocentric_icrs(&out, planet, jd, &err); }
+        }
+        if (e != JYOTISH_ERR_INVALID_PARAMETER || err.code != e) { ok = 0; }
+        for (var i = 0; i < 6; i += 1) { if (out[i] != 7.0) { ok = 0; } }
+        text.len = 0;
+        if (jyotish_error_display(&err, &text) != JYOTISH_ERR_NONE) { ok = 0; }
+        if (text.len != strlen(want)) { ok = 0; } elif (memeq(text.ptr, want, text.len) == 0) { ok = 0; }
+    }
+    if (jyotish_top2013_planet_heliocentric(&out, planet, jd, 0) != JYOTISH_ERR_INVALID_PARAMETER) { ok = 0; }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    return ok;
+}
+
+# rust src/top2013/mod.rs: other_bodies_and_bad_dates_rejected
+fn refusals() {
+    test_group("the bodies TOP2013 has not, and dates that are none");
+    var others = refused(JYOTISH_PLANET_SUN, J2000,
+      "invalid parameter: Sun is not covered by TOP2013 (Jupiter–Pluto only)");
+    others += refused(JYOTISH_PLANET_MOON, J2000,
+      "invalid parameter: Moon is not covered by TOP2013 (Jupiter–Pluto only)");
+    others += refused(JYOTISH_PLANET_MERCURY, J2000,
+      "invalid parameter: Mercury is not covered by TOP2013 (Jupiter–Pluto only)");
+    others += refused(JYOTISH_PLANET_VENUS, J2000,
+      "invalid parameter: Venus is not covered by TOP2013 (Jupiter–Pluto only)");
+    others += refused(JYOTISH_PLANET_MARS, J2000,
+      "invalid parameter: Mars is not covered by TOP2013 (Jupiter–Pluto only)");
+    assert_eq(others, 5, "the Sun, the Moon and Mercury to Mars");
+    var nan: f64 = F64_NAN;
+    var inf: f64 = F64_INFINITY;
+    assert_eq(refused(JYOTISH_PLANET_JUPITER, nan, "invalid parameter: TOP2013: Julian date must be finite, got NaN"),
+      1, "a NaN");
+    assert_eq(refused(JYOTISH_PLANET_JUPITER, inf, "invalid parameter: TOP2013: Julian date must be finite, got inf"),
+      1, "an infinity");
+    assert_eq(refused(10, J2000, "invalid parameter: 10 is no body of JyotishPlanet"), 1,
+      "a number past Pluto (ADR 002 row 8)");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    reference_parts();
+    reference_series();
+    exp_table();
+    de441();
+    frames_at_j2000();
+    of_date();
+    ranges();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
