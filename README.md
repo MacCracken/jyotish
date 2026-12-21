@@ -9,19 +9,61 @@
 
 ## Status
 
-**jyotish is being ported from Rust to Cyrius, and the port has no library modules yet.** It ships as 2.0.0. Progress is in
-[`state.md`](docs/development/state.md), and the [port plan](docs/development/jyotish-port-plan.md) says what comes when.
+**2.0.0 is the port of the Rust crate 1.1.0 to Cyrius.** It has all of 1.1.0 but the bridge to falak, which comes back on its own later. Where
+1.1.0 was not accurate, 2.0.0 is: [ADR 002](docs/adr/002-port-api-divergences.md) lists every difference. Every transcendental function is
+correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
 
-Until then, use the Rust crate. 1.1.0 is the final Rust release; it stays on crates.io and receives no new features. Its examples are in
-[its README](rust-old/README.md).
+1.1.0 is the final Rust release. It stays on crates.io and receives no new features.
+
+## Use it
 
 ```toml
-[dependencies]
-jyotish = { version = "1.1", features = ["jpl"] }
+[deps.jyotish]
+git = "https://github.com/MacCracken/jyotish.git"
+tag = "2.0.0"
+modules = ["dist/jyotish.cyr"]
 ```
 
-The features, accuracy and modules below are 1.1.0's, which is the port's functional spec. Where 1.1.0 is not accurate, 2.0.0 is:
-[ADR 002](docs/adr/002-port-api-divergences.md) lists every difference.
+- [Getting started](docs/guides/getting-started.md), and two runnable [examples](docs/examples/)
+- [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
+
+Angles are in degrees, distances in au, and dates are Julian dates of TT. A function that can fail returns a code, `JYOTISH_ERR_NONE` (0) when it
+did not, and puts its result at its first argument.
+
+### Where Mars is
+
+```cyrius
+var jd: f64[1];
+if (jyotish_gregorian_to_jd(&jd, 2026, 3, 20, 12, 0, 0.0, 0) != JYOTISH_ERR_NONE) { return 1; }
+
+# The apparent place: light-time, the Sun's deflection of light, aberration and nutation.
+var mars: JyotishTypedPosition;
+if (jyotish_apparent_position(&mars, JYOTISH_PLANET_MARS, jd[0], 0) != JYOTISH_ERR_NONE) { return 1; }
+var p: JyotishPlanetaryPosition = mars.position;
+fmt_float(p.longitude_deg, 2);                  # 344.10
+println(" degrees");
+```
+
+### When the Moon is next eclipsed
+
+```cyrius
+var eclipse: JyotishEclipse;
+if (jyotish_next_lunar_eclipse(&eclipse, 2461120.0, 0) != JYOTISH_ERR_NONE) { return 1; }
+var at: JyotishDateTime;
+jyotish_jd_to_gregorian(&at, eclipse.jd_max);   # 2026 August 28, a partial one
+if (at.month != 8 || at.day != 28) { return 1; }
+if (eclipse.eclipse_type != JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL) { return 1; }
+```
+
+### When the Sun rises
+
+```cyrius
+var day: JyotishRiseSetTransit;
+var code = jyotish_rise_set_transit(&day, JYOTISH_PLANET_SUN, 2026, 6, 21, 51.5, -0.1, 0);
+if (code != JYOTISH_ERR_NONE || day.has_rise == 0) { return 1; }
+var up: JyotishDateTime;
+jyotish_jd_to_gregorian(&up, day.rise);         # over London at 3:43 UT
+```
 
 ## Overview
 
@@ -34,7 +76,7 @@ Jyotish is the astronomical computation layer of the AGNOS science stack. It com
 - **Solar position** -- longitude, distance, equation of time via VSOP87D (Meeus Ch. 25)
 - **Lunar position** -- longitude, latitude, distance via ELP/MPP02 (Chapront & Francou 2003, LLR constants; 2928 terms)
 - **Planetary positions** -- Mercury through Mars via VSOP87D, Jupiter through Pluto via TOP2013, all on one FK5-tied, IAU 2006 frame
-- **JPL ephemerides** (`jpl` feature) -- DE440/DE441 from NAIF SPK kernels, milliarcsecond apparent positions
+- **JPL ephemerides** -- DE440/DE441 from NAIF SPK kernels, milliarcsecond apparent positions
 - **Fixed stars** -- 58 navigational stars with proper motion, J2000.0 catalog
 - **Apparent positions** -- full pipeline: light-time, solar light deflection, aberration, nutation
 
@@ -58,10 +100,10 @@ Jyotish is the astronomical computation layer of the AGNOS science stack. It com
 
 - **Eclipses** -- solar and lunar eclipse prediction, classification, magnitude
 - **Lunar phases** -- New Moon, First Quarter, Full Moon, Last Quarter times and lunation numbers
-- **Equinoxes and solstices** -- iterative search for exact moments
+- **Equinoxes and solstices** -- the moments the Sun reaches them
 - **Conjunctions and oppositions** -- detection with angular separation
 - **Planetary phenomena** -- greatest elongation, opposition, conjunction, station detection
-- **Rise/set/transit** -- times via Meeus Ch. 15 with interpolation
+- **Rise/set/transit** -- times from apparent places, with refraction and parallax
 
 ### Physical Ephemerides
 
@@ -78,27 +120,29 @@ Jyotish is the astronomical computation layer of the AGNOS science stack. It com
 
 ## Accuracy
 
-Apparent geocentric positions against JPL Horizons (DE441), 40 dates 1968–2024
-(`tests/accuracy.rs`; rms / max of Δλ·cosβ and Δβ):
+Apparent geocentric places against JPL's DE440, rms and worst of Δλ·cosβ and Δβ in arcseconds, on 920 dates over 1950–2050 for each body, 3,638 for
+the Moon, and 322 over 1992–2026 for Pluto. The gate measures them again on every run ([`sky.py`](scripts/oracle/sky.py)).
 
-| Body | rms | max | Method | Reference |
-|------|-----|-----|--------|-----------|
-| Sun | 0.040" | 0.15" | VSOP87D (0.1" truncation) + FK5/IAU 2006 frame | Bretagnon & Francou 1988 |
-| Mercury–Mars | ≤0.071" | ≤0.44" | VSOP87D (0.1" truncation) + FK5/IAU 2006 frame | Bretagnon & Francou 1988 |
-| Jupiter–Saturn | ≤0.044" | ≤0.09" | TOP2013 (0.05" truncation) | Simon et al. 2013 |
-| Uranus–Neptune | ≤0.11" | ≤0.28" | TOP2013 (0.1" / 0.05") | Simon et al. 2013 |
-| Pluto | — | <1" (1992–2026) | TOP2013 (0.5") | Simon et al. 2013 |
-| Moon | 0.039" | 0.075" | ELP/MPP02, LLR constants (0.1") | Chapront & Francou 2003 |
-| Nutation | ~1 mas | | IAU 2000B (pipeline); IAU 2000A/2006A available | McCarthy & Luzum 2003; Mathews et al. 2002 |
-| Precession, obliquity | | | IAU 2006 (P03) | Capitaine et al. 2003; Hilton et al. 2006 |
+| Body | rms | worst | Method | Reference |
+|------|----:|----:|--------|-----------|
+| Sun | 0.036 | 0.120 | VSOP87D, to 0.1″ | Bretagnon & Francou 1988 |
+| Moon | 0.018 | 0.103 | ELP/MPP02 with lunar laser ranging's constants, to 0.1″ | Chapront & Francou 2003 |
+| Mercury | 0.037 | 0.133 | VSOP87D, to 0.1″ | Bretagnon & Francou 1988 |
+| Venus | 0.050 | 0.230 | the same | the same |
+| Mars | 0.045 | 0.266 | the same | the same |
+| Jupiter | 0.012 | 0.037 | TOP2013, to 0.05″ | Simon et al. 2013 |
+| Saturn | 0.008 | 0.041 | the same | the same |
+| Uranus | 0.192 | 0.664 | TOP2013, to 0.1″ | the same |
+| Neptune | 0.062 | 0.125 | TOP2013, to 0.05″ | the same |
+| Pluto | 0.297 | 1.012 | TOP2013, to 0.5″ | the same |
 
-About 0.04" of each residual is a frame convention: Horizons' ecliptic of date
-is the IAU 1976/80 one, a fixed ~50 mas rotation from the IAU 2006 frame used
-here. With the `jpl` feature and DE440 the Sun, Moon and inner planets agree
-with Horizons to < 2 mas once that rotation is removed.
+- **With a JPL kernel** the Sun, the Moon, Mercury, Venus and Mars are where JPL Horizons has them to 0.7 mas rms and 2 mas at worst.
+- **JPL Horizons' own longitudes** differ from these by some 0.04″ more. Its ecliptic of date is IAU 1976/80's, and jyotish's IAU 2006's.
+- **Nutation** is IAU 2000B's, within 1 mas; IAU 2000A and 2006A are there too. **Precession and obliquity** are IAU 2006's.
+- **The arithmetic** is held to exact values at 256 bits: every function to within 16 units in the last place,
+  beside what the rounding of its arguments already costs.
 
-All series tables are generated from the official files, each verified against its publisher's check values and truncated to a measured
-error bound.
+Every table is generated from its publisher's files.
 
 ## Architecture
 
@@ -108,9 +152,10 @@ Modules are organized by domain:
 
 | Module | Description |
 |--------|-------------|
-| `error` | `JyotishError` |
-| `num` | Kahan compensated summation, numerical utilities |
-| `planet` | `Planet` enum, `PlanetaryPosition` struct |
+| `error` | The error codes and `JyotishError`, the message of one |
+| `num` | Kahan compensated summation |
+| `logging` | Spans by way of the stdlib's sakshi, at the level `JYOTISH_LOG` asks for |
+| `planet` | `JyotishPlanet`, the ten bodies, and `JyotishPlanetaryPosition` |
 
 ### Time and Calendar
 
@@ -127,7 +172,7 @@ Modules are organized by domain:
 | `frames` | ICRS/FK5/J2000/of-date frame ties and rotation matrices |
 | `nutation` | IAU 2000B (pipeline) and 2000A/2006A nutation, IAU 2006 precession, true obliquity |
 | `aberration` | Annual aberration, light-time correction |
-| `parallax` | Topocentric parallax, Observer struct |
+| `parallax` | Topocentric parallax, from an observer on WGS-84 |
 | `refraction` | Atmospheric refraction (Bennett/Saemundsson) |
 
 ### Celestial Bodies
@@ -135,12 +180,12 @@ Modules are organized by domain:
 | Module | Description |
 |--------|-------------|
 | `sun` | Solar longitude, distance, equation of time |
-| `moon` | Lunar longitude, latitude, distance (ELP/MPP02; Meeus Ch. 47 with `meeus`) |
+| `moon` | Lunar longitude, latitude, distance (ELP/MPP02; Meeus Ch. 47) |
 | `elp2000` | ELP/MPP02 lunar theory; single-pass `(λ, β, Δ)` |
 | `planetary` | Mercury-Pluto geocentric positions (VSOP87D + TOP2013) |
 | `top2013` | TOP2013 heliocentric coordinates of Jupiter–Pluto |
 | `vsop87` | VSOP87D heliocentric ecliptic coordinates (raw theory, ecliptic of date) |
-| `jpl` | NAIF SPK reader for JPL DE kernels (`jpl` feature) |
+| `jpl` | NAIF SPK reader for JPL DE kernels |
 | `star` | 58 navigational stars with proper motion |
 | `apparent` | Apparent position pipeline (geometric through apparent) |
 | `physical` | Apparent diameter, phase angle, illumination, elongation |
@@ -154,7 +199,7 @@ Modules are organized by domain:
 | `phase` | Lunar phase times and lunation numbers |
 | `phenomena` | Greatest elongation, opposition, conjunction, stations |
 | `transit` | Daily motion, ingress, retrograde station detection |
-| `riseset` | Rise/set/transit times (Meeus Ch. 15) |
+| `riseset` | Rise/set/transit times |
 
 ### Astrological
 
@@ -164,28 +209,22 @@ Modules are organized by domain:
 | `house` | Placidus, Equal, Whole Sign, Porphyry |
 | `aspect` | Major aspects with configurable orbs |
 
-## Feature Flags
+All of it is in one bundle, and a program built with `dce = true` carries only what it calls: the series tables it does not read are left out.
+The spans are compiled in with `-D JYOTISH_LOGGING`.
 
-| 1.1.0 | 2.0.0 |
-|---------|-------------|
-| `meeus` — the Meeus-chapter algorithms, beside the default ones | in the one bundle |
-| `jpl` — JPL DE440/DE441 from NAIF SPK kernels | in the one bundle |
-| `logging` — `JYOTISH_LOG` | the build flag `-D JYOTISH_LOGGING` |
-| `orbital` — orbital mechanics via [falak](https://github.com/MacCracken/falak) | a reserved name; it returns as a bridge after 2.0.0 |
-
-A 2.0.0 program carries only what it calls: dead-code elimination leaves the other series tables out.
-
-## Building the port
+## Development
 
 ```sh
-cyrius deps                                # vendors the pinned stdlib into lib/
-cyrius build src/main.cyr build/jyotish    # compile
-cyrius test                                # run the suites
+cyrius deps                                            # vendors the pinned stdlib into lib/
+python3 -I -B scripts/oracle/published.py --fetch .    # the publishers' own files, once (73 MB)
+python3 -I -B scripts/oracle/gen.py --write .          # writes the golden corpus the tests replay
+cyrius test                                            # runs the suites
+bash scripts/gates.sh                                  # every gate, on three targets: what CI runs
 ```
 
 ## Consumers
 
-| Crate | Role |
+| Library | Role |
 |-------|------|
 | **hoosh** | Celestial context for environmental awareness |
 | **agnosai** | Astronomical reasoning and interpretation |
@@ -208,6 +247,7 @@ hisab (math foundation)
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md) — module map and data flow
+- [Benchmarks](docs/benchmarks-rust-v-cyrius.md), beside 1.1.0's
 - [Port plan](docs/development/jyotish-port-plan.md), [state](docs/development/state.md) and [roadmap](docs/development/roadmap.md)
 - [Decision records](docs/adr/README.md)
 

@@ -12,7 +12,7 @@ Decisions about jyotish: what we chose, the context, and the consequences we acc
 | [002](002-port-api-divergences.md) | The divergence register from Rust 1.1.0 | Accepted (rows appended as the port finds them) |
 | [003](003-three-gates-truth-bits-sky.md) | Three gates: the truth, the bits and the sky | Accepted; P7 and P4 done |
 | [004](004-correct-rounding-and-rust-float-semantics.md) | Correct rounding, and Rust's float semantics | Accepted; verified by P2 |
-| [005](005-json-byte-compatible-with-1x.md) | JSON byte-compatible with 1.x | Accepted (P5 pending) |
+| [005](005-json-byte-compatible-with-1x.md) | JSON byte-compatible with 1.x | Accepted; verified by P5 |
 | [006](006-series-tables-as-bit-patterns.md) | The series tables: the same terms, written as bit patterns | Accepted; P1 and P3 done |
 | [007](007-light-time-callbacks.md) | The shape of the light-time callbacks | Accepted; checked by P1 |
 

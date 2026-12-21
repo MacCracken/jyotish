@@ -43,10 +43,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M6 part 4: `riseset` | done 2026-12-20 (ace7190) |
 | M6 part 5: `eclipse` | done 2026-12-20 (0f36623) |
 | M7: `jpl` | done 2026-12-21 (ea6d9c4) |
-| M8 part 1: the integration tests, the documentation examples, the completeness checks | done 2026-12-21, not yet committed |
-| M8 part 2: the documents, the release workflow and its rehearsal; `VERSION` on the maintainer's word | — |
+| M8 part 1: the integration tests, the documentation examples, the completeness checks | done 2026-12-21 (d4845fb) |
+| M8 part 2: the documents, the release workflow and its rehearsal | done 2026-12-21, not yet committed |
+| `VERSION` 2.0.0 | on the maintainer's word |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M8 part 2, 2026-12-21
+
+- **The [migration guide](../guides/migration-2.0.md)** is written from ADR 002, and the [starting guide](../guides/getting-started.md) and the README are 2.0.0's. The README's
+  accuracy table is what the sky gate measures, in place of 1.1.0's 40 dates.
+- **Two [examples](../examples/)**, the two programs of 1.1.0's documentation: a day's sky, and a JPL kernel. Their `.expected` files come from the model (`emit/examples.py`),
+  and the gate builds and runs both on the three targets. `scripts/doc_code.py`, falak's, builds and runs the 10 pieces of Cyrius in the README and the guides.
+- **`release.yml`** is falak's now: the locked `lib/`, the bundle's check, a changelog section that must be there, and the source, the bundle and their checksums as assets.
+- **The release was rehearsed** in a scratch repository with the version at 2.0.0: each step of the workflow but the toolchain's install and the upload; three refusals, of
+  a tag that is not `VERSION`, a bundle that is not `src/`'s, and a tag without a changelog section; the zugot recipe's build, check and install from the tarball with no
+  network; and a program that takes the bundle through `cyrius deps` by the guide's manifest, on ELF and aarch64, and with the spans in.
+- No file of `src/` changed.
 
 ### M8 part 1, 2026-12-21
 
@@ -455,8 +468,11 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M8 part 2**, the release: the migration guide from ADR 002, the README and the other documents for 2.0.0, the release workflow and its rehearsal in a scratch
-repository. `VERSION` moves to 2.0.0 on the maintainer's word.
+**The version cut**, on the maintainer's word: `VERSION` to 2.0.0, `[Unreleased]` in the CHANGELOG to `[2.0.0]` with its date, `cyrius distlib`, which writes the version into
+the bundle, and the status lines here and in the plan. The maintainer commits and tags `2.0.0`, and the workflow releases it.
+
+**After the tag**: the release's checksums against this tree, then the zugot recipe, which still names 1.0.0, and the agnosticos page. Then the audit of 2.0.0 and its repairs,
+and after them the bridges and the consumers.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

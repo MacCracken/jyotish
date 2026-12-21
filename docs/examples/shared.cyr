@@ -1,0 +1,48 @@
+# shared.cyr — what the examples share: a line built up by the say functions, with Rust's number formats, and printed by
+# end_line.
+
+var _say_line: u8[512];
+var _say_len = 0;
+
+# Adds the `n` bytes at `p` to the line.
+fn say_bytes(p, n): i64 {
+    if (_say_len + n > 511) { return 0; }
+    memcpy(&_say_line + _say_len, p, n);
+    _say_len = _say_len + n;
+    return 0;
+}
+
+# Adds a C string.
+fn say(s: cstring): i64 {
+    return say_bytes(s, strlen(s));
+}
+
+# Adds x with `places` decimals: Rust's `{:.4}`.
+fn say_fixed(x: f64, places): i64 {
+    var text[400];
+    return say_bytes(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# Adds an integer.
+fn say_count(n): i64 {
+    var text[24];
+    return say_bytes(&text, fmt_int_buf(n, &text));
+}
+
+# Prints the line and starts another.
+fn end_line(): i64 {
+    store8(&_say_line + _say_len, 0);
+    println(&_say_line);
+    _say_len = 0;
+    return 0;
+}
+
+# Prints why something failed: the error's own text. Returns 1, for a program to end with.
+fn failed(err: *JyotishError): i64 {
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    if (jyotish_error_display(err, &text) == JYOTISH_ERR_NONE) { say_bytes(text.ptr, text.len); }
+    jyotish_buf_drop(&text);
+    end_line();
+    return 1;
+}

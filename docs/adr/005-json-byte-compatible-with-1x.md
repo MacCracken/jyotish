@@ -1,6 +1,6 @@
 # 005 — JSON byte-compatible with 1.x
 
-**Status**: Accepted (D11). P5 verifies the forms.
+**Status**: Accepted (D11). P5 verified the forms on 2026-12-20, and the gate repeats it
 **Date**: 2026-12-20
 
 ## Context

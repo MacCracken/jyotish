@@ -9,7 +9,8 @@
 Generated and committed:
 - src/constants.cyr: Rust's own constants that the library uses, then each landed module's (milestones.LANDED). A module's
   constants join with it, each its published source's value rounded once (constants.py, probe P3);
-- tests/parity_const.cyr, which reads each constant back for the replay.
+- tests/parity_const.cyr, which reads each constant back for the replay;
+- docs/examples/*.expected, what each example prints (emit/examples.py).
 No Rust is run.
 
 The golden modules, one tests/golden/<name>.tsv each. tests/parity.tcyr replays those that modules.txt lists:
@@ -51,6 +52,7 @@ from emit import calendar as EC  # noqa: E402
 from emit import chart as ECH  # noqa: E402
 from emit import elp2000 as EP  # noqa: E402
 from emit import error as EE  # noqa: E402
+from emit import examples as EX  # noqa: E402
 from emit import events as EEV  # noqa: E402
 from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
@@ -654,7 +656,7 @@ COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": pari
              "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file,
              "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file, "src/planetary_tables.cyr": planetary_tables_file,
              "src/star_tables.cyr": star_tables_file,
-             **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
+             **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}, **EX.FILES}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
            EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
            EO.emit_physical, ECH.emit_zodiac, ECH.emit_house, ECH.emit_aspect,

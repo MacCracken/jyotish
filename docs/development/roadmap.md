@@ -1,7 +1,7 @@
 # Jyotish Roadmap
 
-> **The port to Cyrius is under way** (M0 began 2026-12-20). 1.1.0 is the final Rust release; it stays on crates.io and receives no new
-> features. The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md), and progress is in [`state.md`](state.md).
+> **The port to Cyrius is complete**, M0 to M8 (2026-12-20 and 21), and ships as 2.0.0. 1.1.0 is the final Rust release; it stays on crates.io and
+> receives no new features. The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md), and where things stand is in [`state.md`](state.md).
 
 ## 2.0.0 — the Cyrius port
 

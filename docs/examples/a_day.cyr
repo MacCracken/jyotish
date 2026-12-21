@@ -1,0 +1,75 @@
+# a_day.cyr — the sky at noon on 2026 March 20: the Sun, the Moon, Mars, the next lunar eclipse and the Moon's phase.
+# It is the program in 1.1.0's README.
+#
+#   cyrius build docs/examples/a_day.cyr build/a_day && ./build/a_day
+#
+# It prints a_day.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/jyotish.cyr"
+include "docs/examples/shared.cyr"
+
+# Prints where a body is.
+fn say_place(name: cstring, at: *JyotishTypedPosition): i64 {
+    var p: JyotishPlanetaryPosition = at.position;
+    say(name);
+    say_fixed(p.longitude_deg, 4);
+    say(" deg");
+    return end_line();
+}
+
+# Prints a phase's name after `what`.
+fn say_phase(what: cstring, phase): i64 {
+    var name: JyotishBuf;
+    jyotish_buf_init(&name, 0);
+    say(what);
+    if (jyotish_lunar_phase_display(phase, &name) == JYOTISH_ERR_NONE) { say_bytes(name.ptr, name.len); }
+    jyotish_buf_drop(&name);
+    return end_line();
+}
+
+# Works out the day and prints it.
+fn main(): i64 {
+    alloc_init();
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+
+    # A Julian date; ΔT, 69 s, is left out, as it moves the Moon by 0.01°.
+    var jd: f64[1];
+    if (jyotish_gregorian_to_jd(&jd, 2026, 3, 20, 12, 0, 0.0, &err) != JYOTISH_ERR_NONE) { return failed(&err); }
+
+    # Apparent places: with nutation, aberration and light-time.
+    var at: JyotishTypedPosition;
+    jyotish_apparent_sun(&at, jd[0]);
+    say_place("Sun:  ", &at);
+    jyotish_apparent_moon(&at, jd[0]);
+    say_place("Moon: ", &at);
+    var code = jyotish_apparent_position(&at, JYOTISH_PLANET_MARS, jd[0], &err);
+    if (code != JYOTISH_ERR_NONE) { return failed(&err); }
+    say_place("Mars: ", &at);
+
+    # The next lunar eclipse.
+    var ecl: JyotishEclipse;
+    if (jyotish_next_lunar_eclipse(&ecl, jd[0], &err) != JYOTISH_ERR_NONE) { return failed(&err); }
+    var kind: JyotishBuf;
+    jyotish_buf_init(&kind, 0);
+    say("Next lunar eclipse: ");
+    if (jyotish_eclipse_type_display(ecl.eclipse_type, &kind) == JYOTISH_ERR_NONE) { say_bytes(kind.ptr, kind.len); }
+    jyotish_buf_drop(&kind);
+    say(" at JD ");
+    say_fixed(ecl.jd_max, 2);
+    end_line();
+
+    # The Moon's phase.
+    say_phase("Phase now: ", jyotish_current_phase(jd[0]));
+    var full: JyotishPhaseInfo;
+    code = jyotish_next_phase(&full, JYOTISH_LUNAR_PHASE_FULL_MOON, jd[0], &err);
+    if (code != JYOTISH_ERR_NONE) { return failed(&err); }
+    say("Next full moon: JD ");
+    say_fixed(full.jd, 4);
+    end_line();
+    jyotish_error_drop(&err);
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

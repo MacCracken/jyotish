@@ -4,8 +4,14 @@ All notable changes to jyotish are documented in this file.
 
 ## [Unreleased]
 
-The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/jyotish-port-plan.md)). `VERSION` stays at 1.1.0 until the
-release milestone.
+The port of the Rust crate 1.1.0 to Cyrius ([port plan](docs/development/jyotish-port-plan.md)), which ships as 2.0.0: every module but the falak bridge, held by three
+accuracy gates, and the same to the bit on x86_64, aarch64 and Windows.
+
+### Breaking
+
+- **jyotish is a Cyrius library.** The Rust crate ends at 1.1.0, on crates.io. Names, results, errors, callbacks and memory are written another way, and 16 corrections
+  move values: the [migration guide](docs/guides/migration-2.0.md) takes them one by one, and [ADR 002](docs/adr/002-port-api-divergences.md) has what each moves.
+- **The `orbital` feature is not in 2.0.0.** It comes back as a bridge to falak, on its own.
 
 ### Added
 
@@ -98,6 +104,9 @@ release milestone.
   its type is `Send` and `Sync`. Every module of 1.1.0 but the falak bridge is ported now.
 - **M8 part 1, the last tests**: 1.1.0's 24 integration tests and 109 of its 114 documentation examples, on the bundle and by public names alone; the other five are the
   falak bridge's. The gate now fails on any item, test, example, bench or literal of 1.1.0 that is neither ported nor dropped by a row of ADR 002.
+- **M8 part 2, the release's documents**: the [migration guide](docs/guides/migration-2.0.md), the [starting guide](docs/guides/getting-started.md), a README for 2.0.0 with
+  what the sky gate measures, and two runnable [examples](docs/examples/), 1.1.0's own two programs, whose output the gates compare with the accurate model's on three
+  targets. `scripts/doc_code.py` builds and runs every piece of Cyrius in the README and the guides.
 
 ### Changed
 
@@ -106,6 +115,9 @@ release milestone.
 - The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the module map describe the port. The last two moved to
   `docs/development/roadmap.md` and `docs/architecture/overview.md`.
+
+- **The release workflow** publishes the source tarball, the bundle with its dependency sidecar, and their checksums, in place of the scaffold binary. It builds from the
+  committed `lib/`, refuses a bundle that is not `src/`'s, and refuses a tag with no section in this file.
 
 ### Removed
 

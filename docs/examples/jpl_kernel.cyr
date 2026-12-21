@@ -1,0 +1,85 @@
+# jpl_kernel.cyr — what a JPL kernel has in it, where the Moon is from the Earth, and where Mars is seen: the example of
+# 1.1.0's `jpl` module.
+#
+#   curl -O https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp
+#   cyrius build docs/examples/jpl_kernel.cyr build/jpl_kernel && JYOTISH_SPK=de440s.bsp ./build/jpl_kernel
+#
+# With DE440 it prints jpl_kernel.expected, which scripts/oracle/gen.py writes from the accurate model. Without
+# JYOTISH_SPK it takes the kernel that scripts/oracle/published.py --fetch keeps.
+
+include "dist/jyotish.cyr"
+include "docs/examples/shared.cyr"
+
+# The segment at `p`.
+fn segment(p): *JyotishSpkSegment {
+    return p;
+}
+
+# Prints three numbers in brackets.
+fn say_three(v: *f64, places): i64 {
+    say("[");
+    for (var k = 0; k < 3; k += 1) {
+        if (k > 0) { say(", "); }
+        say_fixed(v[k], places);
+    }
+    return say("]");
+}
+
+# Reads the kernel and prints what it says of 2023 February 25.
+fn look(spk: *JyotishSpkFile, path: cstring, err: *JyotishError): i64 {
+    var code = jyotish_spk_file_open(spk, path, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    var all: *JyotishBuf = jyotish_spk_file_segments(spk);
+    for (var k = 0; k < all.len; k += 1) {
+        var s: *JyotishSpkSegment = segment(all.ptr + k * sizeof(JyotishSpkSegment));
+        say_count(s.target);
+        say(" wrt ");
+        say_count(s.center);
+        say(": JD ");
+        say_fixed(jyotish_spk_segment_start_jd(s), 1);
+        say(" to ");
+        say_fixed(jyotish_spk_segment_end_jd(s), 1);
+        end_line();
+    }
+
+    # The Moon from the Earth's centre, in km and km/s on the ICRF.
+    var pos: f64[3];
+    var vel: f64[3];
+    code = jyotish_spk_file_state(spk, &pos, &vel, 301, JYOTISH_NAIF_EARTH, 2460000.5, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    say("Moon at ");
+    say_three(&pos, 3);
+    say(" km, moving at ");
+    say_three(&vel, 6);
+    say(" km/s");
+    end_line();
+
+    # Mars on the ecliptic of date; the date is one of TT.
+    var mars: JyotishTypedPosition;
+    code = jyotish_spk_file_apparent_position(spk, &mars, JYOTISH_PLANET_MARS, 2460000.5, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    var p: JyotishPlanetaryPosition = mars.position;
+    say("Mars at ");
+    say_fixed(p.longitude_deg, 6);
+    say(" deg");
+    return end_line();
+}
+
+# Finds the kernel and looks at it.
+fn main(): i64 {
+    alloc_init();
+    var path = getenv("JYOTISH_SPK");
+    if (path == 0) { path = "scripts/oracle/downloads/de440s.bsp"; }
+    var err: JyotishError;
+    var spk: JyotishSpkFile;
+    jyotish_error_init(&err, 0);
+    jyotish_spk_file_init(&spk, 0);
+    var code = look(&spk, path, &err);
+    jyotish_spk_file_drop(&spk);                   # closes the file
+    if (code != JYOTISH_ERR_NONE) { code = failed(&err); }
+    jyotish_error_drop(&err);
+    return code;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

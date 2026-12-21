@@ -1,14 +1,13 @@
 # Architecture Overview
 
-jyotish is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules. The map of the Rust 1.1.0 crate they are
-ported from is in [`rust-old/`](../../rust-old/docs/architecture/modules.md), and what has landed is in
-[`state.md`](../development/state.md).
+The library's modules, how data goes through them, and the conventions they share. The map of the Rust crate 1.1.0 they are ported from is in
+[`rust-old/`](../../rust-old/docs/architecture/modules.md).
 
-## Module map: Cyrius 2.0.0 (planned)
+## Module map
 
 One bundle, `dist/jyotish.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 
-| Module | Milestone | Content |
+| Module | Ported at | Content |
 |---|---|---|
 | `mathx`, `constants`, `owned`, `json` | M1 | correctly rounded functions and Rust's float rules ([ADR 004](../adr/004-correct-rounding-and-rust-float-semantics.md)); generated constants; owned arrays; the JSON parts ([ADR 005](../adr/005-json-byte-compatible-with-1x.md)) |
 | `error`, `logging`, `num`, `planet`, `coords` | M1 | codes and messages; spans under `-D JYOTISH_LOGGING`; Kahan sums and the root finder; bodies and positions; angles, ecliptic to equatorial, mean obliquity |

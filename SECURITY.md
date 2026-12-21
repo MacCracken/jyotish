@@ -14,4 +14,5 @@ We will respond within 48 hours and aim to release a fix within 7 days.
 
 | Version | Supported |
 |---------|-----------|
-| 1.0.x   | Yes       |
+| 2.x     | Yes       |
+| 1.x     | No: the last Rust release is 1.1.0 |

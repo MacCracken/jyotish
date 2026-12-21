@@ -1,7 +1,7 @@
 # Contributing to jyotish
 
-jyotish is being ported from Rust to Cyrius ([port plan](docs/development/jyotish-port-plan.md)). The Rust crate 1.1.0 is frozen in
-`rust-old/` as the functional spec: it is read as text, never edited, compiled or run.
+jyotish 2.x is Cyrius, ported from the Rust crate 1.1.0 ([port plan](docs/development/jyotish-port-plan.md)), which is frozen in `rust-old/`
+as the functional spec: it is read as text, never edited, compiled or run.
 
 ## Getting Started
 
@@ -23,8 +23,8 @@ contributor.
 
 `bash scripts/gates.sh` runs every check in a few minutes, as CI does, and has to be green. The oracle's long runs leave records that it checks; after
 changing a model, a truth or the published record, run `scripts/oracle/truth_mutants.py .` and `scripts/oracle/records.py --write <run> .` first. The models read the publishers' own files, so fetch those once
-first: `python3 -I -B scripts/oracle/published.py --fetch .` (73 MB, at pinned hashes). Without them the gate skips the truth gate and
-says so.
+first: `python3 -I -B scripts/oracle/published.py --fetch .` (73 MB, at pinned hashes). Without them the gate stops at once
+and says so.
 
 ## Guidelines
 

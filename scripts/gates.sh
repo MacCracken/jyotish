@@ -60,7 +60,7 @@ BIG_TABLES+=" tests/event.tcyr tests/event.bcyr tests/phase.tcyr tests/phase.bcy
 BIG_TABLES+=" tests/phenomena.tcyr tests/phenomena.bcyr tests/riseset.tcyr tests/riseset.bcyr"
 BIG_TABLES+=" tests/eclipse.tcyr tests/eclipse.bcyr"
 BIG_TABLES+=" tests/jpl.tcyr tests/jpl_de440.tcyr tests/jpl.bcyr tests/jpl.fcyr"
-BIG_TABLES+=" tests/integration.tcyr tests/documentation.tcyr"
+BIG_TABLES+=" tests/integration.tcyr tests/documentation.tcyr docs/examples/a_day.cyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
@@ -214,6 +214,26 @@ for t in elf aarch64 pe; do
         fi
     done
 done
+
+# The examples, on the bundle as a consumer builds them: on each target the output the model gives. One that reads the big tables may say so.
+for e in docs/examples/*.expected; do
+    e=$(basename "$e" .expected)
+    for t in elf aarch64 pe; do
+        case $t in
+            elf) flag=() how=() ;;
+            aarch64) flag=(--aarch64) how=(qemu-aarch64) ;;
+            pe) flag=(--win) how=(wine) ;;
+        esac
+        run "example-$e-$t-build" 'OK \(' cyrius build -v "${flag[@]}" "docs/examples/$e.cyr" "build/gates/$e-$t"
+        clean "example-$e-$t-build"
+        run "example-$e-$t" '.' "${how[@]}" "build/gates/$e-$t"
+        if ! diff <(tr -d '\r' < "$OUT/steps/example-$e-$t.out") "docs/examples/$e.expected" > "$OUT/steps/example-$e-$t.diff"; then
+            fail "example-$e-$t (its output is not docs/examples/$e.expected)" "$OUT/steps/example-$e-$t.diff"
+        fi
+    done
+done
+run doc-code-self-test '^doc_code --self-test: 6 of 6 cases pass$' $PY scripts/doc_code.py . --self-test
+run doc-code '^doc code: [1-9][0-9]* blocks, 0 problems$' $PY scripts/doc_code.py .
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
 suites=$(find tests -name '*.tcyr' | wc -l)
