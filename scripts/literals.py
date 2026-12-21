@@ -1,7 +1,7 @@
 """Every float literal in src/ has the binary64 value of a literal in its Rust counterpart (port plan §6).
 
-    python3 -I -B scripts/literals.py --check .       # every src/*.cyr against the spec's facts
-    python3 -I -B scripts/literals.py --complete .    # also: every literal of a named spec file appears in src/
+    python3 -I -B scripts/literals.py --check .       # every src/*.cyr against the spec's facts, for a part at work
+    python3 -I -B scripts/literals.py --complete .    # the gate: also, every literal of the spec is in src/, or DROPPED says which row dropped it
     python3 -I -B scripts/literals.py --self-test     # the checker catches each kind of slip it is for
 
 Cyrius has no exponent form, so the spec's exponent literals are rewritten positionally, where a dropped or an extra zero
@@ -25,12 +25,32 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "oracle"))
 
 import gen  # noqa: E402
+import milestones as MS  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 sys.path.insert(1, str(HERE))
 import surface_parity  # noqa: E402
 
 NAMED = surface_parity.ported_names()
+REGISTER = HERE.parent / "docs" / "adr" / "002-port-api-divergences.md"
+# The literals of the spec that the port has not, by the function they are in: (which, ADR 002's accuracy row that replaced its formula, or a
+# sentence that says where they went).
+DROPPED = {
+    ("aberration.rs", "annual_aberration"): (["0.016708634", "0.016708634"], "A7"),
+    ("apparent.rs", "planet_aberrated"): (["1e-6"], "A13"),
+    ("apparent.rs", "moon_light_time_corrected"): (["384400.0", "299792.458", "86400.0"], "the generated constant MEAN_TAU is their quotient"),
+    ("calendar.rs", "gmst_degrees"): (["280.46061837", "360.98564736629", "1.0", "38710000.0", "0.000387933"], "A8"),
+    ("coords.rs", "ecliptic_to_equatorial"): (["1.0", "1.0"], "A16"),
+    ("house.rs", "placidus_cusp"): (["1e-12"], "A14"),
+    ("nutation.rs", "precess_ecliptic_from_j2000"): (["1.0", "1.0"], "A16"),
+    ("nutation.rs", "precession_equatorial_meeus"): (["0.6406161", "0.0000839", "0.0000050", "0.6406161", "0.0003041", "0.0000051", "0.5567530", "0.0001185",
+                                                      "0.0000116"], "A8"),
+    ("parallax.rs", "Observer::geocentric_params"): (["0.99664719", "0.99664719"], "A8"),
+    ("phenomena.rs", "golden_section_max"): (["0.618033988749895"], "A15"),
+    ("phenomena.rs", "next_conjunction"): (["360.0"], "coords.cyr's _jyotish_half_turn has it"),
+    ("physical.rs", "apparent_diameter"): (["206265.0", "206265.0", "206265.0"], "A8"),
+    ("riseset.rs", "DayContext::hour_angle_dec"): (["360.985647"], "A5"),
+}
 
 _FLOAT = re.compile(r"(?<![\w.])\d[\d_]*\.\d[\d_]*(?![\w.])")
 _STRING = re.compile(r'"(?:[^"\\]|\\.)*"')
@@ -106,6 +126,34 @@ def check_module(name, text, spec=None):
     return problems, used
 
 
+def generated_bits(root):
+    """{spec file: the literal bits that gen.py's files have of it}: the constants of its section, and its tables, whose numbers are bit patterns."""
+    out = {}
+    for part in re.split(r"(?m)^# ── ", (root / "src/constants.cyr").read_text(encoding="utf-8"))[1:]:
+        out.setdefault(part.split(" ", 1)[0], set()).update(value(t) for _, _, t, _ in cyr_literals(part))
+    for f in R.FILES:
+        path = f"src/{gen.module_stem(f).lower()}_tables.cyr"
+        if path in gen.COMMITTED:
+            out.setdefault(f, set()).update(int(x, 16) & (1 << 63) - 1 for x in re.findall(r"\b0x([0-9A-F]{16})\b", (root / path).read_text(encoding="utf-8")))
+    return out
+
+
+def missing(spec, used, dropped, rows):
+    """The problems of what the port has not of `spec`, {file: {fn: its literals}}: `used` is {file: the bits it has}, and `rows` the register's."""
+    problems = []
+    for key in sorted({(f, fn) for f in spec for fn in spec[f]} | set(dropped)):
+        gone = sorted(t for t in spec.get(key[0], {}).get(key[1], []) if value(t) not in used.get(key[0], set()))
+        texts, why = dropped.get(key, ([], None))
+        for t in sorted(set(gone) | set(texts)):
+            if gone.count(t) > texts.count(t):
+                problems.append(f"{key[0]}: fn {key[1]}'s literal {t} appears in no ported file, and DROPPED has no reason")
+            elif gone.count(t) < texts.count(t):
+                problems.append(f"{key[0]}: fn {key[1]}'s literal {t} is in DROPPED, and the port has it or the spec has not")
+        if re.fullmatch(r"A\d+", why or "") and why not in rows:
+            problems.append(f"{key[0]}: fn {key[1]}: ADR 002 has no row {why}")
+    return problems
+
+
 def self_test():
     spec = ({"light_time": {value("6.67430e-11"), value("0.5")}, "mean_anomaly": {value("1.2e-3")}, "lunar_longitude": {value("0.5")}},
             {value("6.67430e-11"), value("0.5"), value("1.2e-3"), value("7.25")})
@@ -130,7 +178,15 @@ def self_test():
         got, _ = check_module("case", text, spec)
         if len(got) != want:
             raise SystemExit(f"literals --self-test: case {k} gave {got}, wanted {want} problems")
-    print(f"literals --self-test: {len(cases)} cases pass")
+    facts, some = {"a.rs": {"f": ["0.5", "0.5", "7.25"], "g": ["3.5"]}}, {"a.rs": {value("3.5"), value("7.25")}}
+    more = [({("a.rs", "f"): (["0.5", "0.5"], "A1")}, 0), ({}, 1), ({("a.rs", "f"): (["0.5"], "A1")}, 1), ({("a.rs", "f"): (["0.5", "0.5"], "A9")}, 1),
+            ({("a.rs", "f"): (["0.5", "0.5"], "elsewhere")}, 0), ({("a.rs", "f"): (["0.5", "0.5", "7.25"], "A1")}, 1),
+            ({("a.rs", "f"): (["0.5", "0.5"], "A1"), ("b.rs", "h"): (["1.0"], "A1")}, 1)]
+    for k, (dropped, want) in enumerate(more):
+        got = missing(facts, some, dropped, {"A1"})
+        if len(got) != want:
+            raise SystemExit(f"literals --self-test: dropped case {k} gave {got}, wanted {want} problems")
+    print(f"literals --self-test: {len(cases) + len(more)} cases pass")
     return 0
 
 
@@ -155,9 +211,10 @@ def main(argv):
         for f in (x.strip() for x in m.group(1).split(",")) if m else ():
             used.setdefault(f, set()).update(bits)
     if argv[1] == "--complete":
-        for f in sorted(used):
-            for owner, texts in R.float_literals(f).items():
-                problems += [f"{f}: fn {owner}'s literal {t} appears in no ported file" for t in texts if value(t) not in used[f]]
+        for f, bits in generated_bits(root).items():
+            used.setdefault(f, set()).update(bits)
+        rows = set(re.findall(r"(?m)^\| (A\d+) \|", REGISTER.read_text(encoding="utf-8")))
+        problems += missing({f: R.float_literals(f) for f in R.FILES if MS.FILES[f] != "held"}, used, DROPPED, rows)
     for p in problems:
         print("  " + p)
     print(f"literals {argv[1]}: {count} float literals in src/ ({hand} hand-written files with any), {len(problems)} problems")

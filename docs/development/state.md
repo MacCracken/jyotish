@@ -42,10 +42,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M6 part 3: `phenomena` | done 2026-12-20 (d9b5468) |
 | M6 part 4: `riseset` | done 2026-12-20 (ace7190) |
 | M6 part 5: `eclipse` | done 2026-12-20 (0f36623) |
-| M7: `jpl` | done 2026-12-21, not yet committed |
-| M8 | — |
+| M7: `jpl` | done 2026-12-21 (ea6d9c4) |
+| M8 part 1: the integration tests, the documentation examples, the completeness checks | done 2026-12-21, not yet committed |
+| M8 part 2: the documents, the release workflow and its rehearsal; `VERSION` on the maintainer's word | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M8 part 1, 2026-12-21
+
+- **All of 1.1.0's tests are accounted for**: of 404, 390 are ported, 13 wait with the falak bridge and one is not carried (ADR 002 row 14). So are its documentation
+  examples, 109 of 114 with 5 of the bridge's, and all 49 benches.
+- **`tests/integration.tcyr`** has the 24 tests of `tests/integration.rs`, and **`tests/documentation.tcyr`** the 109 examples, each asserting what it asserted there. Both
+  include `dist/jyotish.cyr` alone and call public names alone, as a consumer does, and `hygiene.sh` holds them to it.
+- **Two say more than 1.1.0's do**: at 70° N on June 21 the Sun neither rises nor sets, where 1.1.0's test lets it do either; and the README's day, 2026 March 20,
+  is held to the published times of that equinox, full Moon and lunar eclipse. The example of a JPL kernel, which 1.1.0 only compiles, runs on DE440.
+- **The gate asks for all of it now**: surface parity, the test ledger and the literals run with `--complete`. `literals.py --complete` reads the generated files too, and
+  each of the 33 literals of 1.1.0 that the port has not has its reason in `DROPPED`: an accuracy row of ADR 002, or where it went. A reason that is out of date is an error.
+- No file of `src/` changed.
 
 ### M7, 2026-12-21
 
@@ -426,9 +439,9 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 
 ## Tests
 
-35 suites, 996 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 366 are ported,
-13 are held with the falak bridge, one is not carried (ADR 002 row 14), and 24 wait for M8, with 109 documentation examples. All 49 of its benches have their
-twins. The golden replay is 49,633 rows, bit for bit, and the sky gate 11,318 places.
+37 suites, 1,151 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 390 are ported,
+13 are held with the falak bridge and one is not carried (ADR 002 row 14); of its 114 documentation examples, 109 are ported and 5 held. All 49 of its benches have
+their twins. The golden replay is 49,633 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -442,7 +455,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M8**, the release: 1.1.0's integration tests and documentation examples, the migration guide from ADR 002, the release workflow, and `literals.py --complete`.
+**M8 part 2**, the release: the migration guide from ADR 002, the README and the other documents for 2.0.0, the release workflow and its rehearsal in a scratch
+repository. `VERSION` moves to 2.0.0 on the maintainer's word.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -451,8 +465,9 @@ Each part ends with the full gate run, a summary and a request to commit.
 - After a change to a model, a truth or the published record, the gate fails until the long runs are done again: `truth_mutants.py .` (27 minutes on 14
   workers) and `records.py --write truth .` (30 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
   when they end: an empty log is not a hang.
-- `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's. It
-  names the first three coefficients of `vsop87d_to_iau2006`'s cubic too: they are among the five generated constants of A6.
+- **A `test-win` that fails for a suite with "exit 0, but no assert summary" is Wine losing output**, not the port: `logging.tcyr` did it once at M8 part 1, on a busy
+  host, and then passed nine times. Run it again.
+- `literals.py --complete` is the gate's. A literal of 1.1.0 that a repair drops needs a line in its `DROPPED`, with ADR 002's row.
 - A build that reads more than 128 KB of tables prints `large static data`. Only the builds in `gates.sh`'s `BIG_TABLES` may; add one there by name when its
   tables need it, never by loosening the count.
 - `cyrius distlib` refuses a module past 1,024 KB. A larger table goes in more than one file.

@@ -9,7 +9,7 @@ LANDED = ["num.rs", "coords.rs", "error.rs", "planet.rs", "lib.rs", "logging.rs"
           "vsop87/mod.rs", "top2013/mod.rs", "elp2000/mod.rs", "sun.rs", "moon.rs", "planetary.rs",
           "aberration.rs", "apparent.rs", "star.rs", "refraction.rs", "parallax.rs", "physical.rs", "zodiac.rs",
           "house.rs", "aspect.rs", "event.rs", "phase.rs", "transit.rs", "phenomena.rs", "riseset.rs", "eclipse.rs",
-          "jpl/mod.rs", "jpl/daf.rs"]
+          "jpl/mod.rs", "jpl/daf.rs", "M8"]
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "held"]
 FILES = {

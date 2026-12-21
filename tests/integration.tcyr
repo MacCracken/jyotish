@@ -1,0 +1,250 @@
+# integration.tcyr — 1.1.0's integration tests, on the bundle as a consumer takes it: these call public names alone.
+
+include "dist/jyotish.cyr"
+
+const J2000 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# 1 for a longitude in [0, 360).
+fn on_circle(lon: f64): i64 {
+    return lon >= 0.0 && lon < 360.0;
+}
+
+# 1 when both are finite.
+fn finite(a: f64, b: f64): i64 {
+    return f64_is_finite(a) == 1 && f64_is_finite(b) == 1;
+}
+
+# 1 when the bytes in `b` are the C string `want`.
+fn is_text(b: *JyotishBuf, want: cstring): i64 {
+    if (b.len != strlen(want)) { return 0; }
+    return memeq(b.ptr, want, b.len);
+}
+
+# rust tests/integration.rs: error_type_exists, all_error_variants
+fn errors() {
+    test_group("errors");
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    jyotish_error_set(&err, JYOTISH_ERR_INVALID_PARAMETER, "test", 4);
+    var e = jyotish_error_display(&err, &text);
+    assert(e == JYOTISH_ERR_NONE && is_text(&text, "invalid parameter: test") == 1, "a text holds what it was given");
+    var names = 0;
+    for (var code = JYOTISH_ERR_INVALID_PARAMETER; code <= JYOTISH_ERR_IO; code += 1) {
+        jyotish_error_set(&err, code, "a", 1);
+        text.len = 0;
+        e = jyotish_error_display(&err, &text);
+        var known = streq(jyotish_error_name(code), "Unknown") == 0;
+        names += e == JYOTISH_ERR_NONE && err.code == code && text.len > 3 && known == 1;
+    }
+    assert_eq(names, 5, "1.1.0's five kinds are there");
+    jyotish_buf_drop(&text);
+    jyotish_error_drop(&err);
+}
+
+# rust tests/integration.rs: planet_display_all, planet_serde_roundtrip, position_serde_roundtrip
+fn bodies() {
+    test_group("bodies and positions as text");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var named = 0;
+    for (var p = JYOTISH_PLANET_SUN; p <= JYOTISH_PLANET_PLUTO; p += 1) {
+        text.len = 0;
+        named += jyotish_planet_display(p, &text) == JYOTISH_ERR_NONE && text.len > 0;
+    }
+    assert_eq(named, 10, "every body has a name");
+    text.len = 0;
+    var back = 0;
+    var e = jyotish_planet_to_json(JYOTISH_PLANET_SATURN, &text);
+    e = e | jyotish_planet_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_PLANET_SATURN, "Saturn there and back");
+    var pos: JyotishPlanetaryPosition;
+    var again: JyotishPlanetaryPosition;
+    text.len = 0;
+    e = jyotish_planetary_position_new(&pos, JYOTISH_PLANET_VENUS, 267.5, -3.1, 0.723, 1711324800);
+    e = e | jyotish_planetary_position_to_json(&pos, &text);
+    e = e | jyotish_planetary_position_from_json(&again, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && again.planet == JYOTISH_PLANET_VENUS && again.timestamp == 1711324800,
+      "a position too");
+    assert(again.longitude_deg == 267.5 && again.latitude_deg == -3.1 && again.distance_au == 0.723, "to the bit");
+    jyotish_buf_drop(&text);
+}
+
+# The Julian day number of a Gregorian date, or -1.
+fn jdn(year, month, day): i64 {
+    var n = 0;
+    if (jyotish_gregorian_to_jdn(&n, year, month, day, 0) != JYOTISH_ERR_NONE) { return 0 - 1; }
+    return n;
+}
+
+# rust tests/integration.rs: calendar_gregorian_jdn_known_dates, calendar_unix_jd_consistency
+# rust tests/integration.rs: calendar_sidereal_time_range, calendar_jdn_roundtrip_wide_range
+fn calendar() {
+    test_group("the calendar");
+    assert_eq(jdn(2000, 1, 1), 2451545, "2000 January 1");
+    assert_eq(jdn(1970, 1, 1), 2440588, "1970 January 1");
+    assert_eq(jdn(1858, 11, 17), 2400001, "1858 November 17, the modified Julian date's zero");
+    var jd: f64[1];
+    var e = jyotish_gregorian_to_jd(&jd, 1970, 1, 1, 0, 0, 0.0, 0);
+    assert(e == JYOTISH_ERR_NONE && near(jyotish_unix_to_jd(0), jd[0], 0.0000000001) == 1, "Unix time starts there");
+    var in_range = 0;
+    for (var k = 0; k < 365; k += 1) { in_range += on_circle(jyotish_gmst_degrees(J2000 + f64_from(k))); }
+    assert_eq(in_range, 365, "sidereal time is in [0°, 360°) every day of a year");
+    var same = 0;
+    var months: i64[3];
+    months[0] = 1;
+    months[1] = 6;
+    months[2] = 12;
+    for (var year = -1000; year <= 3000; year += 500) {
+        for (var k = 0; k < 3; k += 1) {
+            var y, m, d = jyotish_jdn_to_gregorian(jdn(year, months[k], 1));
+            same += y == year && m == months[k] && d == 1;
+        }
+    }
+    assert_eq(same, 27, "dates of −1000 to 3000 come back");
+}
+
+# rust tests/integration.rs: apparent_vs_geometric_differs_for_planets, apparent_sun_is_tagged
+# rust tests/integration.rs: apparent_moon_has_nutation, apparent_position_output_ranges
+fn apparent() {
+    test_group("apparent places");
+    var sound = 0;
+    var ranged = 0;
+    for (var planet = JYOTISH_PLANET_MARS; planet <= JYOTISH_PLANET_SATURN; planet += 1) {
+        var geo: JyotishTypedPosition;
+        var app: JyotishTypedPosition;
+        var e = jyotish_geometric_position(&geo, planet, J2000, 0);
+        e = e | jyotish_apparent_position(&app, planet, J2000, 0);
+        var g: JyotishPlanetaryPosition = geo.position;
+        var a: JyotishPlanetaryPosition = app.position;
+        var diff: f64 = f64_abs(g.longitude_deg - a.longitude_deg);
+        if (diff > 180.0) { diff = 360.0 - diff; }
+        var tagged = geo.position_type == JYOTISH_POSITION_TYPE_GEOMETRIC
+        && app.position_type == JYOTISH_POSITION_TYPE_APPARENT;
+        sound += e == JYOTISH_ERR_NONE && tagged == 1 && diff > 0.0001 && diff < 0.05;
+        ranged += on_circle(a.longitude_deg) == 1 && f64_abs(a.latitude_deg) < 15.0;
+    }
+    assert_eq(sound, 3, "of Mars, Jupiter and Saturn are 0.0001° to 0.05° from the geometric ones, and tagged");
+    assert_eq(ranged, 3, "on the circle and near the ecliptic");
+    var sun: JyotishTypedPosition;
+    var e = jyotish_apparent_sun(&sun, J2000);
+    var s: JyotishPlanetaryPosition = sun.position;
+    assert(e == JYOTISH_ERR_NONE && sun.position_type == JYOTISH_POSITION_TYPE_APPARENT
+      && s.planet == JYOTISH_PLANET_SUN, "the Sun's is tagged");
+    var moon: JyotishTypedPosition;
+    e = jyotish_apparent_moon(&moon, J2000);
+    var m: JyotishPlanetaryPosition = moon.position;
+    var off: f64 = f64_abs(m.longitude_deg - jyotish_moon_longitude(J2000));
+    assert(e == JYOTISH_ERR_NONE && off > 0.0001 && off < 0.02, "the Moon's has the nutation in it");
+}
+
+# rust tests/integration.rs: delta_t_roundtrip_stability, full_pipeline_lunar_parallax, nutation_at_distant_epochs
+fn pipeline() {
+    test_group("from one part to the next");
+    var jd: f64 = J2000;
+    for (var k = 0; k < 10; k += 1) { jd = jyotish_ut1_to_tt(jyotish_tt_to_ut1(jd)); }
+    assert_eq(near(jd, J2000, 0.000001), 1, "TT to UT1 and back ten times over");
+    var london: JyotishObserver;
+    jyotish_observer_new(&london, 51.5, -0.1, 0.0);
+    var seen: JyotishTopocentricCorrection;
+    var e = jyotish_correct_lunar_position(&seen, J2000, &london, 0);
+    var shift: f64 = f64_abs(seen.longitude_deg - jyotish_moon_longitude(J2000));
+    assert(e == JYOTISH_ERR_NONE && shift > 0.01 && shift < 2.0, "the Moon from London is up to 2° off");
+    var dpsi, deps = jyotish_nutation_components(J2000 - 365250.0);
+    assert(finite(dpsi, deps) == 1 && f64_abs(dpsi) < 25.0 && f64_abs(deps) < 20.0, "nutation 1,000 years ago");
+    var dpsi2, deps2 = jyotish_nutation_components(J2000 + 365250.0);
+    assert_eq(finite(dpsi2, deps2), 1, "and 1,000 years on");
+}
+
+# rust tests/integration.rs: ecliptic_to_equatorial_near_poles, ecliptic_to_equatorial_at_exact_pole
+# rust tests/integration.rs: aspect_near_wrap_boundary, zodiac_sign_boundaries
+fn edges() {
+    test_group("where angles turn over");
+    var ra, dec = jyotish_ecliptic_to_equatorial(45.0, 89.999, 23.44);
+    var ra2, dec2 = jyotish_ecliptic_to_equatorial(45.0, -89.999, 23.44);
+    assert(finite(ra, dec) == 1 && finite(ra2, dec2) == 1, "beside the ecliptic's poles");
+    var ra3, dec3 = jyotish_ecliptic_to_equatorial(0.0, 90.0, 23.44);
+    assert(f64_is_finite(ra3) == 1 && near(dec3, 90.0 - 23.44, 0.01) == 1, "and at one");
+    assert_eq(near(jyotish_angular_separation(359.0, 1.0), 2.0, 0.001), 1, "359° and 1° are 2° apart");
+    assert_eq(near(jyotish_angular_separation(1.0, 359.0), 2.0, 0.001), 1, "either way round");
+    var at: JyotishSignPosition;
+    var name: JyotishBuf;
+    jyotish_buf_init(&name, 0);
+    var e = jyotish_tropical_sign(&at, 0.0) | jyotish_sign_display(at.sign, &name);
+    assert(e == JYOTISH_ERR_NONE && is_text(&name, "Aries") == 1 && f64_abs(at.degrees_in_sign) < 0.001, "0° is Aries");
+    name.len = 0;
+    e = jyotish_tropical_sign(&at, 30.0) | jyotish_sign_display(at.sign, &name);
+    assert(e == JYOTISH_ERR_NONE && is_text(&name, "Taurus") == 1, "30° is Taurus");
+    name.len = 0;
+    e = jyotish_tropical_sign(&at, 359.99) | jyotish_sign_display(at.sign, &name);
+    assert(e == JYOTISH_ERR_NONE && is_text(&name, "Pisces") == 1 && near(at.degrees_in_sign, 29.99, 0.01) == 1,
+      "359.99° is Pisces");
+    jyotish_buf_drop(&name);
+}
+
+# rust tests/integration.rs: house_systems_at_various_latitudes, riseset_circumpolar_check
+fn latitudes() {
+    test_group("at various latitudes");
+    var h: JyotishHouseCusps;
+    var placidus = JYOTISH_HOUSE_SYSTEM_PLACIDUS;
+    var ok = 0;
+    for (var k = 0; k < 2; k += 1) {
+        var e = jyotish_compute_houses(&h, placidus, 100.0, 45.0 * f64_from(k), 23.44, 0);
+        var cusps = 0;
+        for (var j = 0; j < 12; j += 1) { cusps += on_circle(h.cusps[j]); }
+        ok += e == JYOTISH_ERR_NONE && cusps == 12;
+    }
+    assert_eq(ok, 2, "Placidus has twelve cusps at the equator and at 45°");
+    assert(jyotish_compute_houses(&h, placidus, 100.0, 70.0, 23.44, 0) != JYOTISH_ERR_NONE, "and none at 70°");
+    var e = jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN, 100.0, 85.0, 23.44, 0);
+    assert(e == JYOTISH_ERR_NONE && on_circle(h.cusps[11]) == 1, "whole signs do at 85°");
+    # 1.1.0's test lets the Sun rise or not; the midnight Sun of 70° N in June does neither.
+    var day: JyotishRiseSetTransit;
+    e = jyotish_rise_set_transit(&day, JYOTISH_PLANET_SUN, 2000, 6, 21, 70.0, 25.0, 0);
+    assert(e == JYOTISH_ERR_NONE && day.has_transit == 1, "the Sun crosses the meridian at 70° N in June");
+    assert(day.has_rise == 0 && day.has_set == 0, "and neither rises nor sets");
+}
+
+# rust tests/integration.rs: all_vsop87_planets_in_range, event_search_all_seasons
+fn ranges() {
+    test_group("every planet and every season");
+    var ok = 0;
+    for (var planet = JYOTISH_PLANET_MERCURY; planet <= JYOTISH_PLANET_NEPTUNE; planet += 1) {
+        var v: f64[3];
+        var e = jyotish_vsop87_planet_heliocentric(&v, planet, J2000, 0);
+        ok += e == JYOTISH_ERR_NONE && on_circle(v[0]) == 1 && f64_abs(v[1]) < 15.0 && v[2] > 0.3 && v[2] < 35.0;
+    }
+    assert_eq(ok, 7, "VSOP87D's seven planets are where planets are");
+    ok = 0;
+    for (var season = JYOTISH_SEASON_VERNAL_EQUINOX; season <= JYOTISH_SEASON_WINTER_SOLSTICE; season += 1) {
+        var at: f64[1];
+        var e = jyotish_event_next_season(&at, season, J2000, 0);
+        ok += e == JYOTISH_ERR_NONE && at[0] > J2000 && at[0] < J2000 + 400.0;
+    }
+    assert_eq(ok, 4, "the four seasons come within a year of J2000.0");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    errors();
+    bodies();
+    calendar();
+    apparent();
+    pipeline();
+    edges();
+    latitudes();
+    ranges();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

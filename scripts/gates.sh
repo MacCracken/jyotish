@@ -60,6 +60,7 @@ BIG_TABLES+=" tests/event.tcyr tests/event.bcyr tests/phase.tcyr tests/phase.bcy
 BIG_TABLES+=" tests/phenomena.tcyr tests/phenomena.bcyr tests/riseset.tcyr tests/riseset.bcyr"
 BIG_TABLES+=" tests/eclipse.tcyr tests/eclipse.bcyr"
 BIG_TABLES+=" tests/jpl.tcyr tests/jpl_de440.tcyr tests/jpl.bcyr tests/jpl.fcyr"
+BIG_TABLES+=" tests/integration.tcyr tests/documentation.tcyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
@@ -161,12 +162,12 @@ beside truth-mutants '^truth_mutants --check: the record is of these files: .* 0
 beside records-self-test 'ok \(' $PY scripts/oracle/records.py --self-test
 beside records '^records --check: [1-9][0-9]* records, each of these files$' $PY scripts/oracle/records.py --check
 beside literals-self-test 'cases pass$' $PY scripts/literals.py --self-test
-beside literals '^literals --check: .* 0 problems$' $PY scripts/literals.py --check .
+beside literals '^literals --complete: .* 0 problems$' $PY scripts/literals.py --complete .
 beside sky-self-test '^sky --self-test: [1-9][0-9]* cases, 0 wrong$' $PY scripts/oracle/sky.py --self-test
 beside surface-self-test 'ok \(' $PY scripts/surface_parity.py --self-test
-beside surface-parity '^surface parity: .* 0 problems$' $PY scripts/surface_parity.py .
+beside surface-parity '^surface parity: .* 0 problems$' $PY scripts/surface_parity.py . --complete
 beside test-ledger-self-test 'ok \(' $PY scripts/rust_test_ledger.py --self-test
-beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --check
+beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_ledger.py . --complete
 beside upstream-self-test 'ok \(' $PY scripts/upstream_ledger.py --self-test
 beside upstream-ledger '^upstream ledger: .* 0 problems' $PY scripts/upstream_ledger.py --check
 beside doc-links '^doc links: [1-9][0-9]* .* 0 broken, [0-9]* names, 0 unknown$' $PY scripts/doc_links.py .

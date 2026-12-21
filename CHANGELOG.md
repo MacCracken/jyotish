@@ -96,6 +96,8 @@ release milestone.
   before it is read. An open kernel belongs to one thread, without 1.1.0's lock (ADR 002 row 14), and holds a file, which `jyotish_spk_file_drop` closes. 5,203 golden
   rows replay bit for bit, 2,572 of them kernels opened whole or damaged; 20,000 damaged kernels are fuzzed; 17 of 1.1.0's 18 tests are ported, the other being that
   its type is `Send` and `Sync`. Every module of 1.1.0 but the falak bridge is ported now.
+- **M8 part 1, the last tests**: 1.1.0's 24 integration tests and 109 of its 114 documentation examples, on the bundle and by public names alone; the other five are the
+  falak bridge's. The gate now fails on any item, test, example, bench or literal of 1.1.0 that is neither ported nor dropped by a row of ADR 002.
 
 ### Changed
 

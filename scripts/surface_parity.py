@@ -1,7 +1,7 @@
 """Surface parity (port plan §6, step 5): every public item of jyotish 1.1.0 has its Cyrius name, or an ADR 002 row.
 
-    python3 -I -B scripts/surface_parity.py .             # the gate: every landed module's items
-    python3 -I -B scripts/surface_parity.py . --complete  # M8: a module that has not landed fails too
+    python3 -I -B scripts/surface_parity.py .             # every landed module's items
+    python3 -I -B scripts/surface_parity.py . --complete  # the gate: a module that has not landed fails too
     python3 -I -B scripts/surface_parity.py --list        # every item and the name it gets
     python3 -I -B scripts/surface_parity.py --self-test
 

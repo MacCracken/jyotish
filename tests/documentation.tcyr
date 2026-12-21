@@ -1,0 +1,579 @@
+# documentation.tcyr — the examples in 1.1.0's documentation, each in Cyrius, on the bundle as a consumer takes it:
+# these call public names alone. The groups are 1.1.0's modules, and what an example asserts is what it asserted there.
+
+include "dist/jyotish.cyr"
+
+const J2000 = 2451545.0;
+const SUN = JYOTISH_PLANET_SUN;
+const VENUS = JYOTISH_PLANET_VENUS;
+const NONE = JYOTISH_ERR_NONE;
+
+# 1 when |got − want| < tol.
+fn near(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# 1 for a longitude in [0, 360).
+fn on_circle(lon: f64): i64 {
+    return lon >= 0.0 && lon < 360.0;
+}
+
+# 1 when the bytes in `b` are the C string `want`, and the call that wrote them gave the code `e` of success.
+fn wrote(e, b: *JyotishBuf, want: cstring): i64 {
+    if (e != JYOTISH_ERR_NONE || b.len != strlen(want)) { return 0; }
+    return memeq(b.ptr, want, b.len);
+}
+
+# rust src/aberration.rs: doc 56, doc 146
+# rust src/apparent.rs: doc 68
+fn aberration() {
+    test_group("aberration and apparent places");
+    assert_eq(near(jyotish_light_time(1.0), 0.005776, 0.001), 1, "light takes 499 s from the Sun");
+    # 1.1.0 has the orbit of J2000.0 in it; the port asks for the date (ADR 002 row 17).
+    var dlon, dlat = jyotish_annual_aberration(280.0, 100.0, 5.0, 23.44, J2000);
+    assert(f64_abs(dlon) < 0.01 && f64_abs(dlat) < 0.01, "aberration is under 0.01°");
+    var mars: JyotishTypedPosition;
+    var e = jyotish_apparent_position(&mars, JYOTISH_PLANET_MARS, J2000, 0);
+    var p: JyotishPlanetaryPosition = mars.position;
+    assert(e == NONE && mars.position_type == JYOTISH_POSITION_TYPE_APPARENT && on_circle(p.longitude_deg) == 1,
+      "Mars has an apparent place");
+}
+
+# rust src/aspect.rs: doc 106, doc 124
+fn aspects() {
+    test_group("aspects");
+    assert(near(jyotish_angular_separation(10.0, 350.0), 20.0, 0.0000000001) == 1
+      && near(jyotish_angular_separation(0.0, 180.0), 180.0, 0.0000000001) == 1, "10° and 350° are 20° apart");
+    var a: JyotishAspect;
+    assert_eq(jyotish_find_aspect(&a, 0.0, 120.5), 1, "0° and 120.5° are in aspect");
+    assert(a.kind == JYOTISH_ASPECT_KIND_TRINE && a.orb < 1.0, "a trine, within 1°");
+}
+
+# rust src/calendar.rs: doc 58, doc 93, doc 132, doc 157, doc 184, doc 205, doc 233, doc 264, doc 298
+fn dates() {
+    test_group("dates");
+    var n: i64[3];
+    var e = jyotish_gregorian_to_jdn(&n, 2000, 1, 1, 0) | jyotish_gregorian_to_jdn(&n + 8, 1970, 1, 1, 0);
+    assert(e == NONE && n[0] == 2451545 && n[1] == 2440588, "2000 January 1 and 1970 January 1 as day numbers");
+    var y, m, d = jyotish_jdn_to_gregorian(2451545);
+    var y2, m2, d2 = jyotish_jdn_to_gregorian(2440588);
+    assert(y == 2000 && m == 1 && d == 1 && y2 == 1970 && m2 == 1 && d2 == 1, "and back");
+    e = jyotish_julian_to_jdn(&n + 16, 1582, 10, 4, 0);
+    assert(e == NONE && n[2] == 2299160, "1582 October 4, the Julian calendar's last day");
+    var y3, m3, d3 = jyotish_jdn_to_julian(2299160);
+    assert(y3 == 1582 && m3 == 10 && d3 == 4, "and back");
+    assert_eq(near(jyotish_unix_to_jd(0), 2440587.5, 0.0000000001), 1, "Unix time's zero");
+    var now = 1700015838;
+    assert(jyotish_jd_to_unix(2440587.5) == 0 && jyotish_jd_to_unix(jyotish_unix_to_jd(now)) == now, "and back");
+    assert_eq(jyotish_jd_to_unix(2440587.5 - 0.5 / 86400.0), -1, "half a second before it is −1");
+    var jd: f64[1];
+    e = jyotish_gregorian_to_jd(&jd, 2000, 1, 1, 12, 0, 0.0, 0);
+    assert(e == NONE && near(jd[0], J2000, 0.0000000001) == 1, "noon on 2000 January 1 is J2000.0");
+    var at: JyotishDateTime;
+    jyotish_jd_to_gregorian(&at, J2000);
+    assert(at.year == 2000 && at.month == 1 && at.day == 1 && at.hour == 12 && at.minute == 0
+      && f64_abs(at.second) < 0.000001, "and back");
+    assert(near(jyotish_julian_centuries(JYOTISH_J2000_0), 0.0, 0.000000000000001) == 1
+      && near(jyotish_julian_centuries(JYOTISH_J2000_0 + 36525.0), 1.0, 0.000000000000001) == 1,
+      "36,525 days are a century");
+}
+
+# rust src/calendar.rs: doc 324, doc 351, doc 368, doc 386, doc 417, doc 434, doc 455
+fn times() {
+    test_group("sidereal time, leap years and weekdays");
+    var jd: f64 = 2446895.5;
+    assert_eq(near(jyotish_gmst_degrees(jd), 197.693, 0.01), 1, "Meeus's example 12.a, 197.693°");
+    assert_eq(on_circle(jyotish_gmst_degrees_tt(J2000)), 1, "from TT");
+    assert_eq(near(jyotish_gmst_hours(jd), 13.1795, 0.001), 1, "in hours");
+    var boston: f64 = jyotish_local_sidereal_time(jd, -71.0583);
+    assert_eq(near(boston, 197.693 - 71.0583, 0.01), 1, "in Boston");
+    assert(jyotish_is_gregorian_leap_year(2000) == 1 && jyotish_is_gregorian_leap_year(1900) == 0
+      && jyotish_is_gregorian_leap_year(2024) == 1 && jyotish_is_gregorian_leap_year(2023) == 0,
+      "2000 and 2024 are leap years, 1900 and 2023 are not");
+    assert(jyotish_is_julian_leap_year(4) == 1 && jyotish_is_julian_leap_year(3) == 0, "every fourth is a Julian one");
+    var n = 0;
+    var e = jyotish_gregorian_to_jdn(&n, 2000, 1, 1, 0);
+    assert(e == NONE && jyotish_day_of_week(n) == 5, "2000 January 1 was a Saturday");
+}
+
+# rust src/coords.rs: doc 65
+# rust src/delta_t.rs: doc 81, doc 164
+# rust src/error.rs: doc 7
+fn foundation() {
+    test_group("the obliquity, ΔT and errors");
+    assert_eq(near(jyotish_mean_obliquity(0.0) * 3600.0, 84381.406, 0.000000001), 1, "84381.406″ at J2000.0");
+    assert(near(jyotish_delta_t(2000.0), 63.83, 0.01) == 1 && near(jyotish_delta_t(2024.5), 69.19, 0.02) == 1,
+      "ΔT as it was observed in 2000 and 2024");
+    assert_eq(near(jyotish_delta_t(1000.0), 1574.0, 50.0), 1, "and 26 minutes in the year 1000");
+    assert_eq(near(jyotish_delta_t_jd(J2000), 63.8, 1.0), 1, "by Julian date");
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    jyotish_error_set(&err, JYOTISH_ERR_INVALID_PARAMETER, "negative longitude", 18);
+    var e = jyotish_error_display(&err, &text);
+    assert_eq(wrote(e, &text, "invalid parameter: negative longitude"), 1, "an error's text has its message");
+    jyotish_error_set(&err, JYOTISH_ERR_DATE, "invalid Julian Day", 18);
+    text.len = 0;
+    e = jyotish_error_display(&err, &text);
+    assert_eq(wrote(e, &text, "date error: invalid Julian Day"), 1, "a date's too");
+    jyotish_buf_drop(&text);
+    jyotish_error_drop(&err);
+}
+
+# The eclipse at `p`.
+fn eclipse_at(p): *JyotishEclipse {
+    return p;
+}
+
+# rust src/eclipse.rs: doc 16, doc 55, doc 111, doc 351, doc 377, doc 400
+fn eclipses() {
+    test_group("eclipses");
+    var x: JyotishEclipse;
+    var e = jyotish_next_solar_eclipse(&x, J2000, 0);
+    assert(e == NONE && x.magnitude > 0.0 && near(x.jd_max, 2451580.0, 1.0) == 1
+      && x.eclipse_type == JYOTISH_ECLIPSE_TYPE_SOLAR_PARTIAL, "of the Sun, partial, on 2000 February 5");
+    e = jyotish_next_lunar_eclipse(&x, J2000, 0);
+    assert(e == NONE && x.eclipse_type == JYOTISH_ECLIPSE_TYPE_LUNAR_TOTAL && x.magnitude > 1.0,
+      "of the Moon, total, on 2000 January 21");
+    var year: JyotishBuf;
+    jyotish_buf_init(&year, 0);
+    e = jyotish_eclipses_in_year(&year, 2000, 0);
+    var deep = 0;
+    for (var k = 0; k < year.len; k += 1) {
+        var one: *JyotishEclipse = eclipse_at(year.ptr + k * sizeof(JyotishEclipse));
+        deep += one.magnitude > 0.0;
+    }
+    assert(e == NONE && year.len >= 2 && deep == year.len, "a year's");
+    jyotish_buf_drop(&year);
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    e = jyotish_eclipse_type_display(JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL, &text);
+    assert_eq(wrote(e, &text, "Total Solar Eclipse"), 1, "a kind's name");
+    jyotish_buf_drop(&text);
+    x.eclipse_type = JYOTISH_ECLIPSE_TYPE_SOLAR_TOTAL;
+    x.jd_max = J2000;
+    x.magnitude = 1.02;
+    x.gamma = 0.15;
+    assert(x.magnitude > 1.0, "one made by hand");
+}
+
+# rust src/elp2000/mod.rs: doc 282, doc 301, doc 317, doc 343
+# rust src/moon.rs: doc 32, doc 48, doc 63, doc 87, doc 343, doc 380, doc 423
+fn moon() {
+    test_group("the Moon on 1992 April 12, Meeus's example 47.a");
+    var jd: f64 = 2448724.5;
+    var tenth: f64 = 0.1 / 3600.0;
+    assert(near(jyotish_elp2000_longitude(jd), 133.162314, tenth) == 1
+      && near(jyotish_moon_longitude(jd), 133.162314, tenth) == 1, "DE441's longitude to 0.1″");
+    assert(near(jyotish_elp2000_latitude(jd), -3.229203, tenth) == 1
+      && near(jyotish_moon_latitude(jd), -3.229203, tenth) == 1, "her latitude");
+    assert(near(jyotish_elp2000_distance_km(jd), 368405.54, 0.2) == 1
+      && near(jyotish_moon_distance_km(jd), 368405.54, 0.2) == 1, "her distance to 200 m");
+    var lon, lat, km = jyotish_elp2000_coordinates(jd);
+    assert(near(lon, 133.162314, tenth) == 1 && near(lat, -3.229203, tenth) == 1 && near(km, 368405.54, 0.2) == 1,
+      "and the three at once");
+    var pos: JyotishPlanetaryPosition;
+    assert(jyotish_moon_position(&pos, jd) == NONE && pos.planet == JYOTISH_PLANET_MOON, "as a position");
+    assert_eq(near(jyotish_moon_longitude_meeus(jd), 133.162655, 0.00001), 1, "Meeus's own longitude");
+    assert_eq(near(jyotish_moon_latitude_meeus(jd), -3.229126, 0.00001), 1, "latitude");
+    assert_eq(near(jyotish_moon_distance_km_meeus(jd), 368409.7, 0.1), 1, "and distance");
+}
+
+# rust src/event.rs: doc 89, doc 144
+fn seasons() {
+    test_group("the seasons of 2000");
+    var at: f64[4];
+    var e = jyotish_event_next_season(&at, JYOTISH_SEASON_VERNAL_EQUINOX, J2000, 0);
+    assert(e == NONE && at[0] > J2000 && near(at[0], 2451623.0, 2.0) == 1, "the equinox of March");
+    # 1.1.0 gives each with its season; here the four are in the seasons' order.
+    e = jyotish_event_seasons_of_year(&at, J2000, 0);
+    assert(e == NONE && near(at[JYOTISH_SEASON_VERNAL_EQUINOX], 2451623.8, 0.1) == 1, "the first of the year's four");
+}
+
+# rust src/frames.rs: doc 210
+fn frames() {
+    test_group("Sirius on two frames");
+    var ra, dec = jyotish_fk5_to_icrs(101.287155, -16.716116);
+    assert(near(ra * 3600.0, 101.287155 * 3600.0, 0.05) == 1, "the FK5 and the ICRS are some tens of mas apart");
+    var ra0, dec0 = jyotish_icrs_to_fk5(ra, dec);
+    assert(near(ra0, 101.287155, 0.000000000001) == 1 && near(dec0, -16.716116, 0.000000000001) == 1, "and back");
+}
+
+# rust src/house.rs: doc 67, doc 94, doc 126
+fn houses() {
+    test_group("houses");
+    assert_eq(near(jyotish_ascendant(0.0, 51.533, 23.44), 116.6, 0.1), 1, "London's Ascendant at 0h, by Raphael");
+    assert_eq(on_circle(jyotish_midheaven(0.0, 23.44)), 1, "a Midheaven");
+    var h: JyotishHouseCusps;
+    var e = jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_EQUAL, 0.0, 51.5, 23.44, 0);
+    var cusps = 0;
+    for (var k = 0; k < 12; k += 1) { cusps += on_circle(h.cusps[k]); }
+    assert(e == NONE && cusps == 12, "twelve cusps");
+}
+
+# The segment at `p`.
+fn segment_at(p): *JyotishSpkSegment {
+    return p;
+}
+
+# rust src/jpl/mod.rs: doc 46, doc 126
+#
+# 1.1.0 compiles the first and does not run it, since it needs a kernel. Here it runs on the one that
+# scripts/oracle/published.py --fetch keeps, if it is there.
+fn kernels() {
+    test_group("a JPL kernel");
+    assert(jyotish_naif_id(JYOTISH_PLANET_MOON) == 301 && jyotish_naif_id(JYOTISH_PLANET_JUPITER) == 599,
+      "NAIF's numbers");
+    var spk: JyotishSpkFile;
+    var err: JyotishError;
+    jyotish_spk_file_init(&spk, 0);
+    jyotish_error_init(&err, 0);
+    var e = jyotish_spk_file_open(&spk, "scripts/oracle/downloads/de440s.bsp", &err);
+    if (e == JYOTISH_ERR_IO) {
+        jyotish_error_drop(&err);
+        return assert_skip("the rest: no kernel at scripts/oracle/downloads/de440s.bsp");
+    }
+    var all: *JyotishBuf = jyotish_spk_file_segments(&spk);
+    var spans = 0;
+    for (var k = 0; k < all.len; k += 1) {
+        var s: *JyotishSpkSegment = segment_at(all.ptr + k * sizeof(JyotishSpkSegment));
+        spans += jyotish_spk_segment_start_jd(s) < jyotish_spk_segment_end_jd(s) && s.target != s.center;
+    }
+    assert(e == NONE && all.len > 0 && spans == all.len, "its segments");
+    var pos: f64[3];
+    var vel: f64[3];
+    e = jyotish_spk_file_state(&spk, &pos, &vel, 301, JYOTISH_NAIF_EARTH, 2460000.5, &err);
+    # JPL Horizons, DE441: 299660.395, 216607.284 and 95695.166 km.
+    assert(e == NONE && near(pos[0], 299660.395, 0.01) == 1 && near(vel[1], 0.739542, 0.000001) == 1,
+      "the Moon from the Earth, in km and km/s");
+    var mars: JyotishTypedPosition;
+    e = jyotish_spk_file_apparent_position(&spk, &mars, JYOTISH_PLANET_MARS, 2460000.5, &err);
+    var p: JyotishPlanetaryPosition = mars.position;
+    var series: JyotishTypedPosition;
+    e = e | jyotish_apparent_position(&series, JYOTISH_PLANET_MARS, 2460000.5, &err);
+    var q: JyotishPlanetaryPosition = series.position;
+    assert(e == NONE && near(p.longitude_deg, q.longitude_deg, 0.0001) == 1, "Mars, where the series have it too");
+    jyotish_spk_file_drop(&spk);
+    jyotish_error_drop(&err);
+    return 0;
+}
+
+# rust src/nutation.rs: doc 218, doc 277, doc 318, doc 350, doc 371, doc 399, doc 450, doc 494, doc 529
+fn nutation() {
+    test_group("nutation and precession");
+    var jd: f64 = 2446895.5;
+    var dpsi, deps = jyotish_nutation_components(jd);
+    assert(near(dpsi, -3.79, 0.5) == 1 && near(deps, 9.44, 0.5) == 1, "Meeus's example 22.a, −3.79″ and 9.44″");
+    assert_eq(near(jyotish_true_obliquity(jd), 23.44, 0.05), 1, "the true obliquity");
+    var dpsi2, deps2 = jyotish_nutation_components_2000a(2453736.5);
+    assert(near(dpsi2, -1.986517601, 0.00000001) == 1 && near(deps2, 8.38103241, 0.00000001) == 1,
+      "ERFA's test of IAU 2000A");
+    var dpsi3, deps3 = jyotish_nutation_components_2006a(2453736.5);
+    assert(near(dpsi3, -1.986518203, 0.00000001) == 1 && near(deps3, 8.381031013, 0.00000001) == 1,
+      "and of IAU 2000A with the 2006 precession");
+    assert_eq(near(jyotish_true_obliquity_2006a(jd) * 3600.0, jyotish_true_obliquity(jd) * 3600.0, 0.001), 1,
+      "the two true obliquities are 1 mas apart at most");
+    assert_eq(near(jyotish_precession_longitude(1.0), 1.39719, 0.0001), 1, "a century's precession, 5029.9″");
+    var zeta, z, theta = jyotish_precession_equatorial(1.0);
+    assert(zeta > 0.0 && zeta < 1.0 && z > 0.0 && z < 1.0 && theta > 0.0 && theta < 1.0, "its equatorial angles");
+    var pi_a, node = jyotish_precession_ecliptic(1.0);
+    assert(f64_abs(pi_a) < 1.0 && node > 100.0 && node < 200.0, "and the ecliptic's");
+    var da, xi, eta = jyotish_frame_bias();
+    assert(near(da, -0.0146, 0.001) == 1 && near(xi, -0.0167, 0.001) == 1 && near(eta, -0.0068, 0.001) == 1,
+      "the frame bias");
+}
+
+# rust src/parallax.rs: doc 71, doc 87, doc 123, doc 220
+fn parallax() {
+    test_group("parallax");
+    assert_eq(near(jyotish_horizontal_parallax(384400.0), 0.95, 0.05), 1, "the Moon's, 0.95°");
+    assert_eq(near(jyotish_horizontal_parallax_au(1.0) * 3600.0, 8.794, 0.1), 1, "the Sun's, 8.794″");
+    var london: JyotishObserver;
+    jyotish_observer_new(&london, 51.5, -0.1, 0.0);
+    var seen: JyotishTopocentricCorrection;
+    var e = jyotish_topocentric_moon(&seen, 133.162, -3.229, 368410.0, 197.0, 23.44, &london);
+    assert(e == NONE && near(seen.longitude_deg, 133.162, 2.0) == 1, "the Moon from London is within 2°");
+    e = jyotish_correct_lunar_position(&seen, J2000, &london, 0);
+    assert(e == NONE && on_circle(seen.longitude_deg) == 1, "from a date alone");
+}
+
+# The phase at `p`.
+fn phase_at(p): *JyotishPhaseInfo {
+    return p;
+}
+
+# rust src/phase.rs: doc 49, doc 72, doc 117, doc 148, doc 173, doc 230, doc 314, doc 347
+fn phases() {
+    test_group("the Moon's phases");
+    var full = JYOTISH_LUNAR_PHASE_FULL_MOON;
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_lunar_phase_display(full, &text);
+    assert_eq(wrote(e, &text, "Full Moon"), 1, "a phase's name");
+    jyotish_buf_drop(&text);
+    var turns = 0;
+    for (var p = JYOTISH_LUNAR_PHASE_NEW_MOON; p <= JYOTISH_LUNAR_PHASE_LAST_QUARTER; p += 1) {
+        turns += jyotish_lunar_phase_target_elongation(p) == 90.0 * f64_from(p);
+    }
+    assert_eq(turns, 4, "the four are 90° apart from the new Moon on");
+    var info: JyotishPhaseInfo;
+    info.phase = full;
+    info.jd = 2451550.0;
+    info.elongation = 179.8;
+    assert_eq(info.phase, full, "one made by hand");
+    assert_eq(on_circle(jyotish_phase_angle(J2000)), 1, "an elongation");
+    var now = jyotish_current_phase(J2000);
+    assert(now >= JYOTISH_LUNAR_PHASE_NEW_MOON && now <= JYOTISH_LUNAR_PHASE_LAST_QUARTER, "the phase of a date");
+    e = jyotish_next_phase(&info, full, J2000, 0);
+    assert(e == NONE && info.phase == full && info.jd > J2000 && info.jd - J2000 < 30.0, "the next full Moon");
+    var four: JyotishPhaseInfo[4];
+    e = jyotish_next_four_phases(&four, J2000, 0);
+    var later = 0;
+    for (var k = 0; k < 3; k += 1) {
+        var a: *JyotishPhaseInfo = phase_at(&four + k * sizeof(JyotishPhaseInfo));
+        var b: *JyotishPhaseInfo = phase_at(&four + (k + 1) * sizeof(JyotishPhaseInfo));
+        later += a.jd < b.jd;
+    }
+    assert(e == NONE && later == 3, "the next four, in order");
+    assert(jyotish_lunation_number(J2000) == 952 && jyotish_lunation_number(2451551.0) == 953,
+      "lunation 953 began on 2000 January 6");
+}
+
+# rust src/phenomena.rs: doc 42, doc 92, doc 174, doc 219, doc 337, doc 406, doc 489
+fn phenomena() {
+    test_group("a planet beside the Sun");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_phenomenon_display(JYOTISH_PHENOMENON_OPPOSITION, &text);
+    assert_eq(wrote(e, &text, "Opposition"), 1, "a phenomenon's name");
+    jyotish_buf_drop(&text);
+    var x: JyotishPhenomenonEvent;
+    x.planet = VENUS;
+    x.phenomenon = JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST;
+    x.jd = 2451600.0;
+    x.elongation = 46.0;
+    assert_eq(x.planet, VENUS, "one made by hand");
+    var elong: f64[1];
+    e = jyotish_phenomena_elongation_from_sun(&elong, VENUS, J2000, 0);
+    assert(e == NONE && f64_abs(elong[0]) <= 180.0, "Venus's elongation");
+    e = jyotish_phenomena_next_greatest_elongation(&x, JYOTISH_PLANET_MERCURY, J2000, 0);
+    assert(e == NONE && f64_abs(x.elongation) >= 17.0 && f64_abs(x.elongation) <= 28.5,
+      "Mercury's greatest, 17° to 28.5°");
+    e = jyotish_phenomena_next_station(&x, JYOTISH_PLANET_MARS, J2000, 0);
+    assert(e == NONE && x.jd > J2000 && f64_abs(x.elongation) <= 180.0, "Mars's next station");
+    e = jyotish_phenomena_next_opposition(&x, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert(e == NONE && x.jd > J2000 && near(f64_abs(x.elongation), 180.0, 1.0) == 1, "Jupiter's next opposition");
+    e = jyotish_phenomena_next_conjunction(&x, VENUS, J2000, 0);
+    assert(e == NONE && x.jd > J2000 && f64_abs(x.elongation) < 5.0, "Venus's next conjunction");
+}
+
+# rust src/physical.rs: doc 63, doc 128, doc 175, doc 201
+fn physical() {
+    test_group("how a body looks");
+    var x: f64[1];
+    var e = jyotish_physical_apparent_diameter(&x, SUN, J2000, 0);
+    assert(e == NONE && x[0] > 1890.0 && x[0] < 1970.0, "the Sun is some 1950″ wide");
+    e = jyotish_physical_apparent_diameter(&x, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert(e == NONE && x[0] > 25.0 && x[0] < 55.0, "Jupiter 30″ to 50″");
+    e = jyotish_physical_phase_angle(&x, SUN, J2000, 0);
+    assert(e == NONE && f64_abs(x[0]) < 0.0000000001, "the Sun has no phase");
+    e = jyotish_physical_illuminated_fraction(&x, SUN, J2000, 0);
+    assert(e == NONE && near(x[0], 1.0, 0.0000000001) == 1, "and is lit all over");
+    e = jyotish_physical_elongation(&x, SUN, J2000, 0);
+    assert(e == NONE && f64_abs(x[0]) < 0.0000000001, "he is 0° from himself");
+    e = jyotish_physical_elongation(&x, VENUS, J2000, 0);
+    assert(e == NONE && x[0] < 48.0, "and Venus within 48°");
+}
+
+# rust src/planetary.rs: doc 281
+# rust src/sun.rs: doc 32, doc 50, doc 77
+fn positions() {
+    test_group("the Sun and Venus");
+    var pos: JyotishPlanetaryPosition;
+    var e = jyotish_compute_position(&pos, VENUS, J2000, 0);
+    assert(e == NONE && on_circle(pos.longitude_deg) == 1, "Venus's place");
+    assert_eq(near(jyotish_sun_longitude(J2000), 280.47, 0.1), 1, "the Sun is at 280.47° at J2000.0");
+    assert_eq(near(jyotish_sun_distance_au(2448908.5), 0.9976, 0.001), 1, "0.9976 au off on 1992 October 13");
+    e = jyotish_sun_position(&pos, J2000);
+    assert(e == NONE && pos.planet == SUN && near(pos.longitude_deg, 280.47, 0.1) == 1, "as a position");
+}
+
+# rust src/refraction.rs: doc 43, doc 85, doc 117, doc 135, doc 166
+fn refraction() {
+    test_group("refraction");
+    assert(near(jyotish_refraction_bennett(0.0), 0.575, 0.02) == 1
+      && f64_abs(jyotish_refraction_bennett(90.0)) < 0.001, "34.5′ at the horizon and none at the zenith");
+    assert(near(jyotish_refraction_saemundsson(0.0), 0.483, 0.03) == 1
+      && f64_abs(jyotish_refraction_saemundsson(90.0)) < 0.001, "from the true altitude, 29′");
+    assert(jyotish_apparent_to_true(1.0) < 1.0 && jyotish_true_to_apparent(1.0) > 1.0, "a body looks too high");
+    var plain: f64 = jyotish_refraction_bennett(0.0);
+    assert_eq(near(jyotish_refraction_with_conditions(0.0, 1010.0, 10.0), plain, 0.0000000001), 1,
+      "1010 mbar and 10 °C change nothing");
+    var usual: f64 = jyotish_refraction_with_conditions(10.0, 1010.0, 10.0);
+    assert(jyotish_refraction_with_conditions(10.0, 1050.0, 10.0) > usual, "more air bends more");
+}
+
+# rust src/riseset.rs: doc 111
+fn rise() {
+    test_group("the Sun over London on 2000 January 1");
+    var day: JyotishRiseSetTransit;
+    var e = jyotish_rise_set_transit(&day, SUN, 2000, 1, 1, 51.5, -0.1, 0);
+    assert(e == NONE && day.has_rise == 1 && day.has_transit == 1 && day.has_set == 1, "rises, crosses and sets");
+}
+
+# 1 when the star that find_star knows by `name` is there; its place in the catalogue is then at `k`.
+fn finds(k, name: cstring): i64 {
+    var there, at = jyotish_find_star(name, strlen(name));
+    store64(k, at);
+    return there;
+}
+
+# rust src/star.rs: doc 9, doc 42, doc 93, doc 198, doc 220
+fn stars() {
+    test_group("stars");
+    var s: JyotishStar;
+    var k = 0;
+    assert(finds(&k, "Sirius") == 1 && jyotish_navigational_star(&s, k) == NONE, "Sirius is in the catalogue");
+    assert(s.name.len == 6 && memeq(s.name.ptr, "Sirius", 6) == 1 && s.magnitude < 0.0, "the brightest star of all");
+    var ra, dec = jyotish_star_position_at(&s, JYOTISH_J2000_0);
+    assert_eq(near(ra, 101.2872, 0.001), 1, "at 101.2872°");
+    var ra2, dec2 = jyotish_star_position_at(&s, JYOTISH_J2000_0 + 365.25 * 50.0);
+    assert(f64_abs(ra2 - s.ra_j2000) > 0.001, "which 50 years move");
+    var top: JyotishBuf;
+    jyotish_buf_init(&top, 0);
+    var e = jyotish_brightest_stars(&top, 5);
+    var right = 0;
+    for (var j = 0; j < 3 && e == NONE; j += 1) {
+        var want = "Sirius";
+        if (j == 1) { want = "Canopus"; }
+        if (j == 2) { want = "Arcturus"; }
+        right += finds(&k, want) == 1 && load64(top.ptr + 8 * j) == k;
+    }
+    assert(top.len == 5 && right == 3, "the three brightest are Sirius, Canopus and Arcturus");
+    var fifth: JyotishStar;
+    jyotish_navigational_star(&fifth, load64(top.ptr + 32));
+    assert(s.magnitude < fifth.magnitude, "and the fifth is fainter");
+    jyotish_buf_drop(&top);
+    assert(finds(&k, "sirius") == 1 && finds(&k, "VEGA") == 1 && finds(&k, "nonexistent") == 0, "found in any case");
+    jyotish_navigational_star(&s, 0);
+    var ra3, dec3 = jyotish_star_position_at(&s, JYOTISH_J2000_0);
+    assert_eq(near(ra3, s.ra_j2000, 0.0000000001), 1, "a star's place at J2000.0 is the catalogue's");
+}
+
+# rust src/top2013/mod.rs: doc 361, doc 407, doc 435, doc 465
+fn outer() {
+    test_group("the outer planets, against TOP2013's own control file");
+    var el: f64[6];
+    var e = jyotish_top2013_elliptic_elements(&el, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert(e == NONE && near(el[0], 5.2042666342, 0.000005) == 1 && near(el[1], 0.5999763758, 0.000001) == 1,
+      "Jupiter's axis and mean longitude");
+    var v: f64[3];
+    e = jyotish_top2013_planet_heliocentric_j2000(&v, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert(e == NONE && near(v[0], 36.2948, 0.001) == 1 && near(v[1], -1.1746, 0.001) == 1
+      && near(v[2], 4.965381, 0.00001) == 1, "and his place");
+    e = jyotish_top2013_planet_heliocentric_icrs(&v, JYOTISH_PLANET_SATURN, J2000, 0);
+    assert(e == NONE && near(v[0], 6.4064, 0.0001) == 1 && near(v[2], 2.2747, 0.0001) == 1, "Saturn on the ICRS");
+    e = jyotish_top2013_planet_heliocentric(&v, JYOTISH_PLANET_NEPTUNE, J2000, 0);
+    var far = near(v[2], 30.0, 1.0);
+    assert(e == NONE && on_circle(v[0]) == 1 && f64_abs(v[1]) < 2.0 && far == 1, "Neptune, 30 au off");
+}
+
+# rust src/transit.rs: doc 105, doc 144, doc 190
+fn transits() {
+    test_group("the Sun's motion");
+    var motion: f64[1];
+    var e = jyotish_daily_motion(&motion, SUN, J2000, 0);
+    assert(e == NONE && motion[0] > 0.9 && motion[0] < 1.1, "is some 1° a day");
+    var state = 0 - 1;
+    e = jyotish_motion_state(&state, SUN, J2000, 0);
+    assert(e == NONE && state == JYOTISH_MOTION_STATE_DIRECT, "always direct");
+    var next: JyotishIngress;
+    e = jyotish_next_ingress(&next, SUN, J2000, 0);
+    assert(e == NONE && next.jd > J2000, "into the next sign");
+}
+
+# rust src/zodiac.rs: doc 201, doc 227, doc 272, doc 293
+fn zodiac() {
+    test_group("the zodiac");
+    var at: JyotishSignPosition;
+    var e = jyotish_tropical_sign(&at, 45.0);
+    assert(e == NONE && at.sign == JYOTISH_SIGN_TAURUS && near(at.degrees_in_sign, 15.0, 0.0000000001) == 1,
+      "45° is 15° of Taurus");
+    e = jyotish_sidereal_sign(&at, 45.0, J2000);
+    assert(e == NONE && at.sign == JYOTISH_SIGN_ARIES, "and Aries on the sidereal one");
+    assert_eq(near(jyotish_lahiri_ayanamsa(J2000), 23.85709, 0.00001), 1, "Lahiri's ayanamsa, 23°51′25.5″ at J2000.0");
+    var official: f64 = jyotish_lahiri_ayanamsa_true(2435553.5) - 23.250182778;
+    assert(f64_abs(official) * 3600.0 < 0.25, "and 23°15′00.658″ in 1956, to 0.25″");
+}
+
+# rust README.md: doc 162
+#
+# What 1.1.0's prints. The March equinox of 2026 is on the 20th at 14:46 UT, the full Moon on April 2 at 02:12 UT and
+# the lunar eclipse, a partial one, on August 28, greatest at 04:13 UT.
+fn readme() {
+    test_group("the README's day, 2026 March 20 at noon");
+    var jd: f64[1];
+    var e = jyotish_gregorian_to_jd(&jd, 2026, 3, 20, 12, 0, 0.0, 0);
+    var sun: JyotishTypedPosition;
+    var moon: JyotishTypedPosition;
+    var mars: JyotishTypedPosition;
+    e = e | jyotish_apparent_sun(&sun, jd[0]) | jyotish_apparent_moon(&moon, jd[0]);
+    e = e | jyotish_apparent_position(&mars, JYOTISH_PLANET_MARS, jd[0], 0);
+    var s: JyotishPlanetaryPosition = sun.position;
+    assert(e == NONE && near(s.longitude_deg, 360.0 - 0.115, 0.002) == 1, "the Sun is 2.8 hours before the equinox");
+    var m: JyotishPlanetaryPosition = moon.position;
+    var p: JyotishPlanetaryPosition = mars.position;
+    assert(on_circle(m.longitude_deg) == 1 && on_circle(p.longitude_deg) == 1, "the Moon and Mars");
+    var x: JyotishEclipse;
+    e = jyotish_next_lunar_eclipse(&x, jd[0], 0);
+    assert(e == NONE && x.eclipse_type == JYOTISH_ECLIPSE_TYPE_LUNAR_PARTIAL
+      && near(x.jd_max, 2461280.676, 0.005) == 1, "the next lunar eclipse, partial, on August 28");
+    assert_eq(jyotish_current_phase(jd[0]), JYOTISH_LUNAR_PHASE_NEW_MOON, "the Moon is new, since the day before");
+    var full: JyotishPhaseInfo;
+    e = jyotish_next_phase(&full, JYOTISH_LUNAR_PHASE_FULL_MOON, jd[0], 0);
+    assert(e == NONE && near(full.jd, 2461132.5925, 0.002) == 1, "and full on April 2 at 02:12 UT");
+}
+
+#ifdef JYOTISH_LOGGING
+# Takes the event of a kernel that opens, so that the output is the same with the spans compiled in.
+fn quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&quiet);
+    #endif
+    aberration();
+    aspects();
+    dates();
+    times();
+    foundation();
+    eclipses();
+    moon();
+    seasons();
+    frames();
+    houses();
+    kernels();
+    nutation();
+    parallax();
+    phases();
+    phenomena();
+    physical();
+    positions();
+    refraction();
+    rise();
+    stars();
+    outer();
+    transits();
+    zodiac();
+    readme();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
