@@ -147,8 +147,8 @@ fn _par_physical(fp, n): i64 {
 
 # star, refraction, parallax and physical.
 fn _par_observer(fp, n): i64 {
-    if (n > 10 && (memeq(fp, "parallax::", 10) == 1 || memeq(fp, "Observer::", 10) == 1)) { return _par_parallax(fp,
-          n); }
+    if (n > 10 && memeq(fp, "parallax::", 10) == 1) { return _par_parallax(fp, n); }
+    if (n > 10 && memeq(fp, "Observer::", 10) == 1) { return _par_parallax(fp, n); }
     if (n > 10 && memeq(fp, "physical::", 10) == 1) { return _par_physical(fp, n); }
     if (n > 6 && (memeq(fp, "star::", 6) == 1 || memeq(fp, "Star::", 6) == 1)) { return _par_star(fp, n); }
     if (n > 12 && memeq(fp, "refraction::", 12) == 1) { return _par_refraction(fp, n); }

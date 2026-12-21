@@ -263,6 +263,13 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M5 part 3 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `zodiac` | 919 | the twelve signs' places, cusps, elements and modalities, as 1.1.0 documents them, and the names of the three enums; the tropical sign of 278 longitudes, every cusp from −390° to 750° with the numbers beside it among them; the ayanamsa, mean and true, at 68 dates; 142 longitudes to sidereal, to tropical and to their sidereal signs; NaN and the infinities |
+| `json` | +179 | `Sign`, `Element` and `Modality` as serde_json writes and reads them |
+
 ## M5 part 2 (2026-12-20)
 
 | Module | Rows | What |

@@ -1,0 +1,63 @@
+# zodiac.bcyr — the twin of 1.1.0's bench of the zodiac.
+# rust benches/benchmarks.rs: sidereal_sign
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/zodiac.cyr"
+
+const CALLS = 4096;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var lon_in: f64 = 123.456;
+var jd_in: f64 = 2451545.0;
+var sink = 0;
+
+# `zodiac::sidereal_sign(123.456, JD)`.
+fn b_sidereal_sign(x): i64 {
+    var p: JyotishSignPosition;
+    jyotish_sidereal_sign(&p, lon_in, jd_in);
+    var d: f64 = p.degrees_in_sign;
+    return p.sign + load64(&d);
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times it.
+fn main(): i64 {
+    alloc_init();
+    measure("sidereal_sign", &b_sidereal_sign, CALLS);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

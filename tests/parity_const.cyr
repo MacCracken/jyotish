@@ -236,5 +236,13 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "zodiac.rs::LAHIRI_T0_JD") == 1) {
+        x = _JYOTISH_ZODIAC_LAHIRI_T0_JD;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "zodiac.rs::LAHIRI_MEAN_AT_T0") == 1) {
+        x = _JYOTISH_ZODIAC_LAHIRI_MEAN_AT_T0;
+        return (1, load64(&x));
+    }
     return (0, 0);
 }

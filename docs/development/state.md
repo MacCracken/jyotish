@@ -34,11 +34,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M4 part 3: `aberration` | done 2026-12-20 (6ad55d6) |
 | M4 part 4: `apparent`, the sky gate | done 2026-12-20 (75e9c56) |
 | M5 part 1: `star` and `refraction` | done 2026-12-20 (59b0f94) |
-| M5 part 2: `parallax` and `physical` | done 2026-12-20, not yet committed |
-| M5, the rest: `zodiac`, `house`, `aspect` | — |
+| M5 part 2: `parallax` and `physical` | done 2026-12-20 (412be06) |
+| M5 part 3: `zodiac` | done 2026-12-20, not yet committed |
+| M5, the rest: `house`, `aspect` | — |
 | M6–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M5 part 3, 2026-12-20
+
+- **`src/zodiac.cyr`**: the twelve signs with their elements, modalities, names and JSON, a longitude's tropical and sidereal sign, and the Lahiri ayanamsa, mean and
+  true. No accuracy row touches it: its values are 1.1.0's formulas on correctly rounded functions.
+- **A number that is no sign** has the place, element and modality −1 and a NaN for a cusp, since those four functions give no code (ADR 002 row 8). `JYOTISH_SIGNS`
+  is an array, as 1.1.0's `SIGNS` is, and the library itself never reads it.
+- **What a sign is comes from 1.1.0's comments**: the golden rows of the elements, modalities and cusps are read off the documentation of the three enums, not
+  worked out as the code does.
+- **The bits gate**: 39,358 rows, 919 of them `zodiac`'s, 179 the three enums' JSON and 2 constants. **Tests**: 1.1.0's 14, and what is refused. **Bench**:
+  `sidereal_sign` takes 8.7 µs, nearly all of it the nutation, where 1.1.0's record has 3.6 µs.
 
 ### M5 part 2, 2026-12-20
 
@@ -311,13 +323,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 38 files in `[lib]`, through M5 part 2: 4,446 lines by hand, and 28,840 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 39 files in `[lib]`, through M5 part 3: 4,720 lines by hand, and 28,848 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-24 suites, 609 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 216 are ported, and 34
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 38,258 rows, bit for bit, and the sky gate 11,318 places.
+25 suites, 631 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 230 are ported, and 35
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 39,358 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -331,7 +343,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M5 part 3**: `zodiac`, the signs and the Lahiri ayanamsa, mean and true. Then `house` (A14) and `aspect`.
+**M5 part 4**: `house`, the four house systems with Placidus's iteration (A14), and `aspect`, which end M5.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

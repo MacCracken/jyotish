@@ -53,7 +53,7 @@ gated.
 | `find_star` | 2.39 µs | 603 ns |
 | `brightest_stars_10` | 2.39 µs | 65 ns |
 | `star_position_at` | 41.8 ns | 89 ns |
-| `sidereal_sign` | 3.59 µs | — |
+| `sidereal_sign` | 3.59 µs | 8.7 µs |
 | `find_all_aspects` | 79.0 ns | — |
 | `daily_motion_mars` | 119.44 µs | — |
 | `next_ingress_mars` | 612.87 µs | — |
@@ -91,3 +91,5 @@ gated.
 - **M5 part 1, 2026-12-20** (`tests/refraction.bcyr`, `tests/star.bcyr`; the least window, load average 2 to 3): refraction is a correctly rounded tangent, 123 ns by
   P6, and a little arithmetic; a star's place a cosine, 63 ns. `find_star` compares names where 1.1.0 makes a lower-case copy of each, and `brightest_stars_10` copies
   from an order that is generated, where 1.1.0 sorts the 58 at each call.
+- **M5 part 3, 2026-12-20** (`tests/zodiac.bcyr`; the least window, load average 1; a second run gave 9.1 µs): `sidereal_sign` is one IAU 2000B nutation, 77 sin_cos,
+  and P6's floor for it is 7.4 µs.

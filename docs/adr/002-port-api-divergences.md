@@ -24,7 +24,7 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 5 | `light_time_correction<F, G>` | two callbacks, `cb(ctx, call)` ([ADR 007](007-light-time-callbacks.md)) | golden rows |
 | 6 | `Option<T>` results and fields | a presence flag plus the value | class A |
 | 7 | `Vec` and `String` results | owned arrays and byte strings with `_init` and `_drop`; an allocation failure returns `JYOTISH_ERR_OUT_OF_MEMORY` where Rust aborts | element-wise |
-| 8 | enums, `#[non_exhaustive]` or not | integer `JYOTISH_*` members, append-only, with the `_ =>` arm. A number that is no member is refused | class A |
+| 8 | enums, `#[non_exhaustive]` or not | integer `JYOTISH_*` members, append-only, with the `_ =>` arm. A number that is no member is refused; `Sign`'s four methods, which give no code, answer −1 or a NaN | class A |
 | 9 | `i32` years, `u32` months, days and hours | a value past the Rust type's range is `JYOTISH_ERR_INVALID_PARAMETER` | tests |
 | 10 | glibc's functions | correctly rounded ([ADR 004](004-correct-rounding-and-rust-float-semantics.md)) | class F, listed |
 | 11 | the `meeus` and `jpl` features | always in the bundle; dead-code elimination drops what is not called (D7) | — |

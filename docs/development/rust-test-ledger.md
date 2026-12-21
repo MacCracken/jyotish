@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**216 of 404 tests, 0 of 114 documentation examples, 34 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**230 of 404 tests, 0 of 114 documentation examples, 35 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -13,7 +13,7 @@
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
-| M5 | 61 of 102 |  | 6 of 10 |
+| M5 | 75 of 102 |  | 7 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
@@ -364,20 +364,20 @@
 | `src/vsop87/mod.rs` | `all_vsop87_planets` | M3 | `tests/vsop87.tcyr:40` |
 | `src/vsop87/mod.rs` | `pluto_rejected` | M3 | `tests/vsop87.tcyr:76` |
 | `src/vsop87/mod.rs` | `sun_moon_rejected` | M3 | `tests/vsop87.tcyr:76` |
-| `src/zodiac.rs` | `tropical_sign_boundaries` | M5 | — |
-| `src/zodiac.rs` | `tropical_sign_degrees_in_sign` | M5 | — |
-| `src/zodiac.rs` | `tropical_sign_zero` | M5 | — |
-| `src/zodiac.rs` | `tropical_sign_near_360` | M5 | — |
-| `src/zodiac.rs` | `sidereal_sign_j2000` | M5 | — |
-| `src/zodiac.rs` | `lahiri_ayanamsa_j2000` | M5 | — |
-| `src/zodiac.rs` | `true_ayanamsa_is_mean_plus_nutation` | M5 | — |
-| `src/zodiac.rs` | `lahiri_ayanamsa_increases` | M5 | — |
-| `src/zodiac.rs` | `tropical_sidereal_roundtrip` | M5 | — |
-| `src/zodiac.rs` | `sign_properties` | M5 | — |
-| `src/zodiac.rs` | `sign_display` | M5 | — |
-| `src/zodiac.rs` | `sign_cusp_longitudes` | M5 | — |
-| `src/zodiac.rs` | `sign_serde_roundtrip` | M5 | — |
-| `src/zodiac.rs` | `tiny_negative_longitude_is_aries_zero` | M5 | — |
+| `src/zodiac.rs` | `tropical_sign_boundaries` | M5 | `tests/zodiac.tcyr:42` |
+| `src/zodiac.rs` | `tropical_sign_degrees_in_sign` | M5 | `tests/zodiac.tcyr:42` |
+| `src/zodiac.rs` | `tropical_sign_zero` | M5 | `tests/zodiac.tcyr:42` |
+| `src/zodiac.rs` | `tropical_sign_near_360` | M5 | `tests/zodiac.tcyr:43` |
+| `src/zodiac.rs` | `sidereal_sign_j2000` | M5 | `tests/zodiac.tcyr:92` |
+| `src/zodiac.rs` | `lahiri_ayanamsa_j2000` | M5 | `tests/zodiac.tcyr:92` |
+| `src/zodiac.rs` | `true_ayanamsa_is_mean_plus_nutation` | M5 | `tests/zodiac.tcyr:92` |
+| `src/zodiac.rs` | `lahiri_ayanamsa_increases` | M5 | `tests/zodiac.tcyr:93` |
+| `src/zodiac.rs` | `tropical_sidereal_roundtrip` | M5 | `tests/zodiac.tcyr:93` |
+| `src/zodiac.rs` | `sign_properties` | M5 | `tests/zodiac.tcyr:57` |
+| `src/zodiac.rs` | `sign_display` | M5 | `tests/zodiac.tcyr:77` |
+| `src/zodiac.rs` | `sign_cusp_longitudes` | M5 | `tests/zodiac.tcyr:57` |
+| `src/zodiac.rs` | `sign_serde_roundtrip` | M5 | `tests/zodiac.tcyr:77` |
+| `src/zodiac.rs` | `tiny_negative_longitude_is_aries_zero` | M5 | `tests/zodiac.tcyr:43` |
 | `src/jpl/tests.rs` | `chebyshev_matches_trigonometric_definition` | M7 | — |
 | `src/jpl/tests.rs` | `parses_both_byte_orders` | M7 | — |
 | `src/jpl/tests.rs` | `type2_position_and_velocity` | M7 | — |
@@ -584,7 +584,7 @@
 | `benches/benchmarks.rs` | `brightest_stars_10` | M5 | `tests/star.bcyr:2` |
 | `benches/benchmarks.rs` | `star_position_at` | M5 | `tests/star.bcyr:2` |
 | `benches/benchmarks.rs` | `icrs_to_mean_ecliptic_matrix` | M2 | `tests/frames.bcyr:2` |
-| `benches/benchmarks.rs` | `sidereal_sign` | M5 | — |
+| `benches/benchmarks.rs` | `sidereal_sign` | M5 | `tests/zodiac.bcyr:2` |
 | `benches/benchmarks.rs` | `find_all_aspects` | M5 | — |
 | `benches/benchmarks.rs` | `daily_motion_mars` | M6 | — |
 | `benches/benchmarks.rs` | `next_ingress_mars` | M6 | — |

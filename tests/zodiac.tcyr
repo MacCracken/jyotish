@@ -1,0 +1,159 @@
+# zodiac.tcyr — the signs and the ayanamsa: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/zodiac.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The tropical sign of `lon`.
+fn sign_of(lon: f64): i64 {
+    var p: JyotishSignPosition;
+    jyotish_tropical_sign(&p, lon);
+    return p.sign;
+}
+
+# The degrees of `lon` in its tropical sign.
+fn degrees_of(lon: f64): f64 {
+    var p: JyotishSignPosition;
+    jyotish_tropical_sign(&p, lon);
+    return p.degrees_in_sign;
+}
+
+# rust src/zodiac.rs: tropical_sign_boundaries, tropical_sign_degrees_in_sign, tropical_sign_zero
+# rust src/zodiac.rs: tropical_sign_near_360, tiny_negative_longitude_is_aries_zero
+fn tropical() {
+    test_group("tropical signs");
+    var ok = 0;
+    for (var k = 0; k < 12; k += 1) { ok += sign_of(30.0 * f64_from(k) + 0.001) == JYOTISH_SIGNS[k]; }
+    assert_eq(ok, 12, "each begins at its 30°");
+    assert(sign_of(45.0) == JYOTISH_SIGN_TAURUS && close(degrees_of(45.0), 15.0, 0.0000000001) == 1,
+      "45° is Taurus 15°");
+    assert(sign_of(0.0) == JYOTISH_SIGN_ARIES && close(degrees_of(0.0), 0.0, 0.0000000001) == 1, "0° is Aries 0°");
+    assert_eq(sign_of(359.99), JYOTISH_SIGN_PISCES, "359.99° is in Pisces");
+    var below: f64 = -0.000000000000001;
+    assert(sign_of(below) == JYOTISH_SIGN_ARIES && degrees_of(below) < 0.000000001, "a hair below 0° is Aries 0°");
+}
+
+# rust src/zodiac.rs: sign_properties, sign_cusp_longitudes
+fn properties() {
+    test_group("what a sign is");
+    var elements = jyotish_sign_element(JYOTISH_SIGN_ARIES) == JYOTISH_ELEMENT_FIRE;
+    elements += jyotish_sign_element(JYOTISH_SIGN_TAURUS) == JYOTISH_ELEMENT_EARTH;
+    elements += jyotish_sign_element(JYOTISH_SIGN_GEMINI) == JYOTISH_ELEMENT_AIR;
+    elements += jyotish_sign_element(JYOTISH_SIGN_CANCER) == JYOTISH_ELEMENT_WATER;
+    assert_eq(elements, 4, "fire, earth, air and water");
+    var modalities = jyotish_sign_modality(JYOTISH_SIGN_ARIES) == JYOTISH_MODALITY_CARDINAL;
+    modalities += jyotish_sign_modality(JYOTISH_SIGN_TAURUS) == JYOTISH_MODALITY_FIXED;
+    modalities += jyotish_sign_modality(JYOTISH_SIGN_GEMINI) == JYOTISH_MODALITY_MUTABLE;
+    modalities += jyotish_sign_modality(JYOTISH_SIGN_CANCER) == JYOTISH_MODALITY_CARDINAL;
+    assert_eq(modalities, 4, "cardinal, fixed, mutable and cardinal again");
+    var cusps = jyotish_sign_cusp_longitude(JYOTISH_SIGN_ARIES) == 0.0;
+    cusps += jyotish_sign_cusp_longitude(JYOTISH_SIGN_CANCER) == 90.0;
+    cusps += jyotish_sign_cusp_longitude(JYOTISH_SIGN_LIBRA) == 180.0;
+    cusps += jyotish_sign_cusp_longitude(JYOTISH_SIGN_CAPRICORN) == 270.0;
+    assert_eq(cusps, 4, "the equinoxes and the solstices begin four of them");
+}
+
+# rust src/zodiac.rs: sign_display, sign_serde_roundtrip
+fn texts() {
+    test_group("the names, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_sign_display(JYOTISH_SIGN_SAGITTARIUS, &text) | jyotish_sign_display(JYOTISH_SIGN_PISCES, &text);
+    assert(e == JYOTISH_ERR_NONE && text.len == 17 && memeq(text.ptr, "SagittariusPisces", 17) == 1,
+      "Sagittarius and Pisces");
+    text.len = 0;
+    var back = 0;
+    e = jyotish_sign_to_json(JYOTISH_SIGN_SCORPIO, &text) | jyotish_sign_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_SIGN_SCORPIO, "Scorpio");
+    jyotish_buf_drop(&text);
+}
+
+# rust src/zodiac.rs: sidereal_sign_j2000, lahiri_ayanamsa_j2000, true_ayanamsa_is_mean_plus_nutation
+# rust src/zodiac.rs: lahiri_ayanamsa_increases, tropical_sidereal_roundtrip
+fn sidereal() {
+    test_group("Lahiri's ayanamsa");
+    var p: JyotishSignPosition;
+    jyotish_sidereal_sign(&p, 45.0, J2000);
+    assert_eq(p.sign, JYOTISH_SIGN_ARIES, "45° at J2000.0 is in the sidereal Aries");
+    var mean: f64 = jyotish_lahiri_ayanamsa(J2000);
+    assert_eq(close(mean, 23.857092, 0.01 / 3600.0), 1, "it is 23°51′25.5″ at J2000.0, as Swiss Ephemeris has it");
+    var at_t0: f64 = jyotish_lahiri_ayanamsa(_JYOTISH_ZODIAC_LAHIRI_T0_JD);
+    var off: f64 = (at_t0 - _JYOTISH_ZODIAC_LAHIRI_MEAN_AT_T0) * 3600.0;
+    assert(off >= 0.12 && off < 0.14, "0.13″ from its anchor in 1956");
+    assert(jyotish_lahiri_ayanamsa(J2000 + 36525.0) > mean, "and grows");
+    var jd: f64 = 2460310.5;
+    var d: f64 = (jyotish_lahiri_ayanamsa_true(jd) - jyotish_lahiri_ayanamsa(jd)) * 3600.0;
+    assert(f64_abs(d) < 18.0 && d != 0.0, "the true one has the nutation, under 18″");
+    var there: f64 = jyotish_tropical_to_sidereal(200.0, jd);
+    assert_eq(close(jyotish_sidereal_to_tropical(there, jd), 200.0, 0.0000000001), 1, "200° goes there and back");
+    there = jyotish_tropical_to_sidereal(123.456, J2000);
+    assert_eq(close(jyotish_sidereal_to_tropical(there, J2000), 123.456, 0.0000000001), 1, "and 123.456°");
+}
+
+# Numbers that are no member, and a longitude that is none.
+fn refusals() {
+    test_group("what is refused");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var none = 0;
+    var refused = 0;
+    for (var k = 0; k < 2; k += 1) {
+        var bad = 0 - 1;
+        if (k == 1) { bad = 12; }
+        var cusp: f64 = jyotish_sign_cusp_longitude(bad);
+        none += jyotish_sign_index(bad) == 0 - 1 && cusp != cusp;
+        none += jyotish_sign_element(bad) == 0 - 1 && jyotish_sign_modality(bad) == 0 - 1;
+        refused += jyotish_sign_display(bad, &text) == JYOTISH_ERR_INVALID_PARAMETER;
+        refused += jyotish_element_display(bad, &text) == JYOTISH_ERR_INVALID_PARAMETER;
+        refused += jyotish_modality_display(bad, &text) == JYOTISH_ERR_INVALID_PARAMETER;
+        refused += jyotish_sign_to_json(bad, &text) == JYOTISH_ERR_INVALID_PARAMETER;
+        refused += jyotish_element_to_json(bad, &text) == JYOTISH_ERR_INVALID_PARAMETER;
+        refused += jyotish_modality_to_json(bad, &text) == JYOTISH_ERR_INVALID_PARAMETER;
+    }
+    assert_eq(none, 4, "a number that is no sign has no place, cusp, element or modality");
+    assert(refused == 12 && text.len == 0, "nor has one a name, and nothing is written");
+    fl_fail_after(0);
+    var e = jyotish_sign_display(JYOTISH_SIGN_LEO, &text);
+    fl_fail_after(0 - 1);
+    assert(e == JYOTISH_ERR_OUT_OF_MEMORY && text.len == 0, "without memory a name is not written either");
+    jyotish_buf_drop(&text);
+    var nowhere: f64 = degrees_of(F64_NAN);
+    assert(sign_of(F64_INFINITY) == JYOTISH_SIGN_ARIES && nowhere != nowhere,
+      "no longitude is Aries at a NaN, as in 1.1.0");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    tropical();
+    properties();
+    texts();
+    sidereal();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

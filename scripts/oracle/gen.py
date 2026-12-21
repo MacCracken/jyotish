@@ -48,6 +48,7 @@ import rustsrc as R  # noqa: E402
 import theories as T  # noqa: E402
 import published as P  # noqa: E402
 from emit import calendar as EC  # noqa: E402
+from emit import chart as ECH  # noqa: E402
 from emit import elp2000 as EP  # noqa: E402
 from emit import error as EE  # noqa: E402
 from emit import json as EJ  # noqa: E402
@@ -623,9 +624,9 @@ COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": pari
              **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
            EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
-           EO.emit_physical)
+           EO.emit_physical, ECH.emit_zodiac)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
-            "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical")   # tests/golden/modules.txt
+            "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical", "zodiac")   # tests/golden/modules.txt
 
 
 def committed():

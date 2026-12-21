@@ -76,6 +76,8 @@ release milestone.
 - **M5 part 2, parallax and the bodies' looks**: `src/parallax.cyr`, with the observer on WGS-84 in full (ADR 002 A8) and the Moon from the ground by vectors (A16),
   and `src/physical.cyr`: apparent diameters (A8), elongations, phase angles (A16) and the lit part of a disk. 1,440 golden rows replay bit for bit; 1.1.0's 32 tests
   of the two modules are ported.
+- **M5 part 3, the zodiac**: `src/zodiac.cyr`, with the twelve signs, their elements, modalities, names and JSON, and the Lahiri ayanamsa, mean and true. 1,098 golden
+  rows replay bit for bit; 1.1.0's 14 tests of the module and its bench are ported.
 
 ### Changed
 

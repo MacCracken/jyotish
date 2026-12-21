@@ -245,6 +245,14 @@ const _JYOTISH_TOP2013_MU = 0.35953622850493094;
 # 1.1.0's DAYS_PER_MILLENNIUM: by definition.
 const _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM = 365250.0;
 
+# ── zodiac.rs ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's LAHIRI_T0_JD: Swiss Ephemeris, SE_SIDM_LAHIRI.
+const _JYOTISH_ZODIAC_LAHIRI_T0_JD = 2435553.5;
+
+# 1.1.0's LAHIRI_MEAN_AT_T0: Swiss Ephemeris, SE_SIDM_LAHIRI.
+const _JYOTISH_ZODIAC_LAHIRI_MEAN_AT_T0 = 23.245524743;
+
 # --- mathx.cyr ---
 
 # mathx.cyr — the primitives every formula goes through: correctly rounded transcendentals, and Rust's float rules (D12,
@@ -33413,4 +33421,281 @@ fn jyotish_physical_illuminated_fraction(out: *f64, planet, jd: f64, err: *Jyoti
     var cos_i: f64 = _jyotish_cos(jyotish_deg_to_rad(i[0]));
     out[0] = (1.0 + cos_i) / 2.0;
     return JYOTISH_ERR_NONE;
+}
+
+# --- zodiac.cyr ---
+
+# zodiac.cyr — the twelve signs, tropical and sidereal, and the Lahiri ayanamsa between the two zodiacs.
+# spec: zodiac.rs
+
+# ── the signs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A sign of the zodiac: 1.1.0's `Sign`, each 30° of the ecliptic from the equinox on. Its members are append-only, and a
+# number that is none of them is refused (ADR 002 row 8).
+enum JyotishSign {
+    # Aries, 0° to 30°.
+    JYOTISH_SIGN_ARIES = 0;
+    # Taurus, 30° to 60°.
+    JYOTISH_SIGN_TAURUS = 1;
+    # Gemini, 60° to 90°.
+    JYOTISH_SIGN_GEMINI = 2;
+    # Cancer, 90° to 120°.
+    JYOTISH_SIGN_CANCER = 3;
+    # Leo, 120° to 150°.
+    JYOTISH_SIGN_LEO = 4;
+    # Virgo, 150° to 180°.
+    JYOTISH_SIGN_VIRGO = 5;
+    # Libra, 180° to 210°.
+    JYOTISH_SIGN_LIBRA = 6;
+    # Scorpio, 210° to 240°.
+    JYOTISH_SIGN_SCORPIO = 7;
+    # Sagittarius, 240° to 270°.
+    JYOTISH_SIGN_SAGITTARIUS = 8;
+    # Capricorn, 270° to 300°.
+    JYOTISH_SIGN_CAPRICORN = 9;
+    # Aquarius, 300° to 330°.
+    JYOTISH_SIGN_AQUARIUS = 10;
+    # Pisces, 330° to 360°.
+    JYOTISH_SIGN_PISCES = 11;
+}
+
+# How many signs `JyotishSign` has.
+const _JYOTISH_SIGN_COUNT = 12;
+
+# The signs in order, from Aries: 1.1.0's `SIGNS`. The library does not read it, so a program may.
+var JYOTISH_SIGNS: i64[12] = {
+    JYOTISH_SIGN_ARIES, JYOTISH_SIGN_TAURUS, JYOTISH_SIGN_GEMINI, JYOTISH_SIGN_CANCER, JYOTISH_SIGN_LEO,
+    JYOTISH_SIGN_VIRGO, JYOTISH_SIGN_LIBRA, JYOTISH_SIGN_SCORPIO, JYOTISH_SIGN_SAGITTARIUS, JYOTISH_SIGN_CAPRICORN,
+    JYOTISH_SIGN_AQUARIUS, JYOTISH_SIGN_PISCES
+};
+
+# A classical element: 1.1.0's `Element`. Append-only, as JyotishSign is.
+enum JyotishElement {
+    # Fire: Aries, Leo, Sagittarius.
+    JYOTISH_ELEMENT_FIRE = 0;
+    # Earth: Taurus, Virgo, Capricorn.
+    JYOTISH_ELEMENT_EARTH = 1;
+    # Air: Gemini, Libra, Aquarius.
+    JYOTISH_ELEMENT_AIR = 2;
+    # Water: Cancer, Scorpio, Pisces.
+    JYOTISH_ELEMENT_WATER = 3;
+}
+
+# How many elements `JyotishElement` has.
+const _JYOTISH_ELEMENTS = 4;
+
+# A sign's modality, or quality: 1.1.0's `Modality`. Append-only, as JyotishSign is.
+enum JyotishModality {
+    # Cardinal: Aries, Cancer, Libra, Capricorn.
+    JYOTISH_MODALITY_CARDINAL = 0;
+    # Fixed: Taurus, Leo, Scorpio, Aquarius.
+    JYOTISH_MODALITY_FIXED = 1;
+    # Mutable: Gemini, Virgo, Sagittarius, Pisces.
+    JYOTISH_MODALITY_MUTABLE = 2;
+}
+
+# How many modalities `JyotishModality` has.
+const _JYOTISH_MODALITIES = 3;
+
+# 1 when `sign` is a member of JyotishSign.
+#must_use
+fn _jyotish_sign_valid(sign): i64 { return sign >= 0 && sign < _JYOTISH_SIGN_COUNT; }
+
+# The place of `sign` in the zodiac, 0 for Aries to 11 for Pisces; -1 for a number that is no sign.
+#must_use
+fn jyotish_sign_index(sign): i64 {
+    if (_jyotish_sign_valid(sign) == 0) { return 0 - 1; }
+    return sign;
+}
+
+# The tropical longitude in degrees at which `sign` begins; a NaN for a number that is no sign.
+#must_use
+fn jyotish_sign_cusp_longitude(sign): f64 {
+    if (_jyotish_sign_valid(sign) == 0) { return F64_NAN; }
+    return 30.0 * f64_from(sign);
+}
+
+# The element of `sign`, a JYOTISH_ELEMENT_*: they go round every four signs. -1 for a number that is no sign.
+#must_use
+fn jyotish_sign_element(sign): i64 {
+    if (_jyotish_sign_valid(sign) == 0) { return 0 - 1; }
+    return sign % _JYOTISH_ELEMENTS;
+}
+
+# The modality of `sign`, a JYOTISH_MODALITY_*: they go round every three signs. -1 for a number that is no sign.
+#must_use
+fn jyotish_sign_modality(sign): i64 {
+    if (_jyotish_sign_valid(sign) == 0) { return 0 - 1; }
+    return sign % _JYOTISH_MODALITIES;
+}
+
+# ── their names ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The name of the sign `k`, as 1.1.0's Display and serde write it; "" for a number that is no sign.
+#must_use
+fn _jyotish_sign_name(k): cstring {
+    match k {
+        JYOTISH_SIGN_ARIES => { return "Aries"; }
+        JYOTISH_SIGN_TAURUS => { return "Taurus"; }
+        JYOTISH_SIGN_GEMINI => { return "Gemini"; }
+        JYOTISH_SIGN_CANCER => { return "Cancer"; }
+        JYOTISH_SIGN_LEO => { return "Leo"; }
+        JYOTISH_SIGN_VIRGO => { return "Virgo"; }
+        JYOTISH_SIGN_LIBRA => { return "Libra"; }
+        JYOTISH_SIGN_SCORPIO => { return "Scorpio"; }
+        JYOTISH_SIGN_SAGITTARIUS => { return "Sagittarius"; }
+        JYOTISH_SIGN_CAPRICORN => { return "Capricorn"; }
+        JYOTISH_SIGN_AQUARIUS => { return "Aquarius"; }
+        JYOTISH_SIGN_PISCES => { return "Pisces"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The name of the element `k`; "" for a number that is no element.
+#must_use
+fn _jyotish_element_name(k): cstring {
+    match k {
+        JYOTISH_ELEMENT_FIRE => { return "Fire"; }
+        JYOTISH_ELEMENT_EARTH => { return "Earth"; }
+        JYOTISH_ELEMENT_AIR => { return "Air"; }
+        JYOTISH_ELEMENT_WATER => { return "Water"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The name of the modality `k`; "" for a number that is no modality.
+#must_use
+fn _jyotish_modality_name(k): cstring {
+    match k {
+        JYOTISH_MODALITY_CARDINAL => { return "Cardinal"; }
+        JYOTISH_MODALITY_FIXED => { return "Fixed"; }
+        JYOTISH_MODALITY_MUTABLE => { return "Mutable"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the member's `name` to `out`; for "", a number that is no member, JYOTISH_ERR_INVALID_PARAMETER with nothing
+# written.
+fn _jyotish_name_display(name: cstring, out: *JyotishBuf): i64 {
+    if (strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, name);
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Appends the sign's name to `out`: Rust's `sign.to_string()`, "Leo". JYOTISH_ERR_INVALID_PARAMETER, with nothing
+# written, for a number that is no sign; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_sign_display(sign, out: *JyotishBuf): i64 { return _jyotish_name_display(_jyotish_sign_name(sign), out); }
+
+# Appends the element's name to `out`: Rust's `element.to_string()`, "Fire". Refuses as jyotish_sign_display does.
+fn jyotish_element_display(element, out: *JyotishBuf): i64 {
+    return _jyotish_name_display(_jyotish_element_name(element), out);
+}
+
+# Appends the modality's name to `out`: Rust's `modality.to_string()`, "Fixed". Refuses as jyotish_sign_display does.
+fn jyotish_modality_display(modality, out: *JyotishBuf): i64 {
+    return _jyotish_name_display(_jyotish_modality_name(modality), out);
+}
+
+# ── their JSON ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the sign as serde_json writes it: `"Leo"`. Refuses as jyotish_sign_display does.
+fn jyotish_sign_to_json(sign, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(sign, &_jyotish_sign_name, _JYOTISH_SIGN_COUNT, out);
+}
+
+# Reads the `n` bytes at `p`, `"Leo"` or `{"Leo":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_sign_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_sign_name, _JYOTISH_SIGN_COUNT);
+}
+
+# Appends the element as serde_json writes it: `"Fire"`. Refuses as jyotish_sign_display does.
+fn jyotish_element_to_json(element, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(element, &_jyotish_element_name, _JYOTISH_ELEMENTS, out);
+}
+
+# Reads an element from the `n` bytes at `p` into the word at `out`, as jyotish_sign_from_json reads a sign.
+fn jyotish_element_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_element_name, _JYOTISH_ELEMENTS);
+}
+
+# Appends the modality as serde_json writes it: `"Fixed"`. Refuses as jyotish_sign_display does.
+fn jyotish_modality_to_json(modality, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(modality, &_jyotish_modality_name, _JYOTISH_MODALITIES, out);
+}
+
+# Reads a modality from the `n` bytes at `p` into the word at `out`, as jyotish_sign_from_json reads a sign.
+fn jyotish_modality_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_modality_name, _JYOTISH_MODALITIES);
+}
+
+# ── a longitude's sign ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# A place in the zodiac: 1.1.0's `SignPosition`. The sign is a JYOTISH_SIGN_*, and the degrees are counted from its
+# beginning, in [0, 30).
+struct JyotishSignPosition { sign; degrees_in_sign: f64; }
+
+# Puts at `out` the tropical sign of the ecliptic longitude `longitude_deg`, any number of degrees, and returns
+# JYOTISH_ERR_NONE. A longitude that is not finite is in Aries, at a NaN, as in 1.1.0.
+fn jyotish_tropical_sign(out: *JyotishSignPosition, longitude_deg: f64): i64 {
+    var lon: f64 = jyotish_normalize_degrees(longitude_deg);
+    var index = f64_to_i64_sat(lon / 30.0);
+    if (index > 11) { index = 11; }
+    out.sign = index;
+    out.degrees_in_sign = lon - f64_from(index) * 30.0;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the sidereal sign, by Lahiri, of the apparent tropical longitude `longitude_deg` at the JD `jd` of TT,
+# and returns JYOTISH_ERR_NONE. The longitude is of the true equinox of date, as `apparent` gives it, and the true
+# ayanamsa is taken off.
+fn jyotish_sidereal_sign(out: *JyotishSignPosition, longitude_deg: f64, jd: f64): i64 {
+    return jyotish_tropical_sign(out, jyotish_tropical_to_sidereal(longitude_deg, jd));
+}
+
+# ── the ayanamsa ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The mean Lahiri ayanamsa in degrees at the JD `jd` of TT: the tropical longitude at which the sidereal zodiac begins,
+# to take off a longitude of the mean equinox. It is the Indian Calendar Reform Committee's 23°15′00.658″ of 1956 March
+# 21, less that date's nutation, carried to J2000.0 by the IAU 1976 precession, which the Indian Astronomical Ephemeris
+# used, and from there by the IAU 2006 one. Swiss Ephemeris does the same. At J2000.0 it is 23.85709°, and carried back
+# to 1956 it is 0.13″ from where it began, which is what the two precessions differ by.
+#must_use
+fn jyotish_lahiri_ayanamsa(jd: f64): f64 {
+    var t0: f64 = jyotish_julian_centuries(_JYOTISH_ZODIAC_LAHIRI_T0_JD);
+    var h: f64 = (-0.000006 * t0 + 1.11113) * t0 + 5029.0966;           # Lieske's, from J2000.0 to 1956 (Meeus 21.5)
+    var lieske_t0_to_j2000: f64 = -h * t0 / 3600.0;
+    var p: f64 = jyotish_precession_longitude(jyotish_julian_centuries(jd));
+    return _JYOTISH_ZODIAC_LAHIRI_MEAN_AT_T0 + lieske_t0_to_j2000 + p;
+}
+
+# The true Lahiri ayanamsa in degrees at the JD `jd` of TT: the mean one and the nutation in longitude, to take off an
+# apparent longitude.
+#must_use
+fn jyotish_lahiri_ayanamsa_true(jd: f64): f64 {
+    var mean: f64 = jyotish_lahiri_ayanamsa(jd);
+    var dpsi: f64 = jyotish_nutation_longitude(jd);
+    return mean + dpsi;
+}
+
+# The sidereal longitude, by Lahiri, in degrees in [0, 360) of the apparent tropical one `longitude_deg` at the JD `jd`
+# of TT. For a longitude of the mean equinox, take off jyotish_lahiri_ayanamsa instead: they differ by the nutation, 17″
+# at most.
+#must_use
+fn jyotish_tropical_to_sidereal(longitude_deg: f64, jd: f64): f64 {
+    var ayanamsa: f64 = jyotish_lahiri_ayanamsa_true(jd);
+    return jyotish_normalize_degrees(longitude_deg - ayanamsa);
+}
+
+# The apparent tropical longitude in degrees in [0, 360) of the sidereal one `longitude_deg`, by Lahiri, at the JD `jd`
+# of TT: jyotish_tropical_to_sidereal the other way.
+#must_use
+fn jyotish_sidereal_to_tropical(longitude_deg: f64, jd: f64): f64 {
+    var ayanamsa: f64 = jyotish_lahiri_ayanamsa_true(jd);
+    return jyotish_normalize_degrees(longitude_deg + ayanamsa);
 }
