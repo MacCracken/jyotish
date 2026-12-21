@@ -55,6 +55,7 @@ from emit import events as EEV  # noqa: E402
 from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
 from emit import frames as EF  # noqa: E402
+from emit import jpl as EK  # noqa: E402
 from emit import nutation as EN  # noqa: E402
 from emit import observer as EO  # noqa: E402
 from emit import positions as EPO  # noqa: E402
@@ -119,7 +120,15 @@ KEPT = {("apparent.rs", "moon_light_time_corrected.MEAN_TAU"): "as 1.1.0 divides
 TABLED = {("elp2000/mod.rs", "POW_LEN")}
 # Constants of a method the port has another for.
 REPLACED = {("phenomena.rs", "BISECT_ITERS"): "the passes of the golden-section search, for which the port has the zero of the rate (ADR 002 A15)",
-            ("riseset.rs", "MOON_RISE_SET_ALTITUDE"): "the Moon's mean altitude, for which the port has the one of her parallax (ADR 002 A2)"}
+            ("riseset.rs", "MOON_RISE_SET_ALTITUDE"): "the Moon's mean altitude, for which the port has the one of her parallax (ADR 002 A2)",
+            ("jpl/daf.rs", "RECORD_WORDS"): "what MAX_SUMMARIES is made of, and nothing else"}
+# What a constant without a source outside 1.1.0 and NAIF's own documents is.
+WHAT = {("jpl/mod.rs", "SOLAR_SYSTEM_BARYCENTER"): "NAIF's number of the solar system's barycentre", ("jpl/mod.rs", "EARTH_MOON_BARYCENTER"): "NAIF's number of the "
+        "barycentre of the Earth and the Moon", ("jpl/mod.rs", "EARTH"): "NAIF's number of the Earth", ("jpl/mod.rs", "SUN"): "NAIF's number of the Sun",
+        ("jpl/mod.rs", "J2000_FRAME"): "NAIF's number of the J2000 frame, which in a DE4xx kernel is the ICRF", ("jpl/mod.rs", "MAX_CHAIN"): "a cap, on the segments from a "
+        "body to where its chain of centres ends", ("jpl/daf.rs", "RECORD_BYTES"): "the bytes of a record (NAIF, DAF Required Reading)", ("jpl/daf.rs", "FTP_OFFSET"): "where the file "
+        "record has its FTP validation string (the same)", ("jpl/daf.rs", "MAX_RECORD_WORDS"): "a cap, on the words of a Chebyshev record",
+        ("jpl/daf.rs", "read_index.SUMMARY_WORDS"): "the words of a segment's summary, and of its name", ("jpl/daf.rs", "read_index.MAX_SUMMARIES"): "the summaries a record has room for"}
 
 
 def module_stem(file):
@@ -153,7 +162,8 @@ def scalars():
                 how += f", {ROUNDED_ONCE[key]}"
             elif key in ROUNDED_ONCE:
                 raise ValueError(f"gen.py: {key} is in ROUNDED_ONCE, and is 1.1.0's value")
-            cname = f"JYOTISH_{name}" if vis == "pub" else f"_JYOTISH_{stem}_{name}"
+            how = WHAT.get(key, how)
+            cname = f"{MS.CONST_PREFIX.get(file, 'JYOTISH_')}{name}" if vis == "pub" else f"_JYOTISH_{stem}_{name}"
             out.append((file, name, cname, v, f"1.1.0's {name}: {how}."))
         for name, v, doc in extra.get(file, []):
             out.append((file, name, f"_JYOTISH_{stem}_{name}", v, doc))
@@ -169,6 +179,18 @@ def positional(text):
     return t
 
 
+def ftp_validation(at):
+    """The FTP validation string's bytes, as JPL's DE440 has them at byte `at` and 1.1.0 spells them."""
+    from model import spk as SK
+    with open(P.DOWNLOADS / "de440s.bsp", "rb") as f:
+        found = f.read(1024)[at:at + 28]
+    if found != SK.FTP_VALIDATION:
+        raise ValueError(f"gen.py: DE440's FTP validation string is {found!r}")
+    doc = "1.1.0's FTP_VALIDATION, as DE440 has it: line ends of every sort, a NUL and bytes past ASCII, which a transfer in ASCII mode changes."
+    return [*(f"# {x}" for x in textwrap.wrap(doc, 116)), f"const _JYOTISH_JPL_DAF_FTP_BYTES = {len(found)};",
+            f"var _jyotish_jpl_daf_ftp_validation: u8[{len(found)}] = {{", f"    {', '.join(map(str, found))}", "};"]
+
+
 def constants_file():
     lines = [MARK, "#", "# jyotish's constants: Rust's own that the library uses, then those of each landed module. One with a published",
              "# source is that source's exact value rounded once to binary64 (scripts/oracle/constants.py, probe P3).", ""]
@@ -179,6 +201,8 @@ def constants_file():
             last = file
         text = positional(repr(value)) if isinstance(value, float) else str(value)
         lines += [*(f"# {x}" for x in textwrap.wrap(doc, 116)), f"const {cn} = {text};", ""]
+        if cn == "_JYOTISH_JPL_DAF_FTP_OFFSET":
+            lines += [*ftp_validation(value), ""]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -635,10 +659,11 @@ MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_row
            EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
            EO.emit_physical, ECH.emit_zodiac, ECH.emit_house, ECH.emit_aspect,
            EEV.emit_event, EEV.emit_synodic, EEV.emit_phase, EEV.emit_transit, EEV.emit_station,
-           EEV.emit_phenomena, EEV.emit_stations, EEV.emit_riseset, EEV.emit_eclipse)
+           EEV.emit_phenomena, EEV.emit_stations, EEV.emit_riseset, EEV.emit_eclipse, EK.emit)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
             "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical", "zodiac", "house", "aspect", "event",
-            "synodic", "phase", "transit", "station", "phenomena", "stations", "riseset", "eclipse")   # tests/golden/modules.txt
+            "synodic", "phase", "transit", "station", "phenomena", "stations", "riseset", "eclipse",
+            "jpl")   # tests/golden/modules.txt
 
 
 def committed():

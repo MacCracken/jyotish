@@ -263,6 +263,34 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M7 (2026-12-21)
+
+| Module | Rows | What |
+|---|---:|---|
+| `jpl` | 5,189 | 14 kernels made for it and JPL's DE440. 2,572 openings: each number of the format at its limits and past them, every byte of the FTP string changed, files cut at 14 lengths, summary lists that come back on themselves at every place, names of broken UTF-8, and 700 kernels with bytes changed at random. 1,643 states, on records' joints and the numbers beside them, past a segment's ends, along chains of 16 links and of 17, and of damaged records; 410 apparent places; 150 planets' numbers; and the formulas alone: 197 Chebyshev series, 80 aberrations, 66 of TDB − TT |
+| `constants` | +14 | NAIF's numbers, the DAF format's, the au, c and the day |
+
+A state is asked twice in each row, from the file and then from the record held, and the two are the same bits.
+
+**Against JPL Horizons** (DE441), through the port, with DE440 (`tests/jpl_de440.tcyr`): 40 dates from 1968 to 2024. The two ecliptics are 35.34, 21.08 and 47.52 mas
+apart about x, y and z, where 1.1.0's documentation has 35, 21 and 48. With that off:
+
+| Body | rms | At most |
+|---|---:|---:|
+| the Sun | 0.660 mas | 1.61 mas |
+| the Moon | 0.664 | 1.96 |
+| Mercury | 0.635 | 1.54 |
+| Venus | 0.609 | 1.48 |
+| Mars | 0.637 | 1.59 |
+| Jupiter, by his system's barycentre | 17.9 | 53.3 |
+| Saturn, likewise | 22.1 | 44.4 |
+| Uranus, likewise | 14.3 | 43.0 |
+| Neptune, likewise | 2.5 | 6.3 |
+
+**Planted faults**: fourteen in scratch copies of the module, among them a directory past the file's end, a ring of records not seen, a file left open, a name not freed,
+a record held after its read failed, and a cap one too high. The replay, the suite or the fuzzer caught thirteen. The one that was not is an interrupted read (`EINTR`)
+taken for a failure: a regular file never gives one, so nothing here tests that line.
+
 ## M6 part 5 (2026-12-20)
 
 | Module | Rows | What |

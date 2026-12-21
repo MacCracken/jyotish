@@ -1,0 +1,110 @@
+# spk_writer.cyr — writes small SPK kernels to the DAF layout (NAIF, DAF and SPK Required Reading), in either byte
+# order, for the suite, the bench and the fuzzer of src/jpl.cyr. 1.1.0's tests have the same (src/jpl/tests.rs).
+#
+# A kernel is made in memory: spk_begin, then spk_segment for each, then spk_save. Until it is saved its bytes are there
+# to be damaged, spk_size() of them at spk_file.
+
+const SPK_ROOM = 65536;
+var spk_file = 0;                # the kernel's bytes
+var spk_big = 0;                 # 1 when it is big-endian
+var spk_n = 0;                   # its segments
+var spk_next = 0;                # the first free word, counted from 1
+
+# Puts the `n` low bytes of `w` at byte `at` of the kernel, in its order.
+fn spk_put(at, w, n): i64 {
+    for (var k = 0; k < n; k += 1) {
+        var shift = 8 * k;
+        if (spk_big == 1) { shift = 8 * (n - 1 - k); }
+        store8(spk_file + at + k, (w >> shift) & 255);
+    }
+    return 0;
+}
+
+# Puts the f64 `x` at byte `at`.
+fn spk_put_f64(at, x: f64): i64 {
+    return spk_put(at, load64(&x), 8);
+}
+
+# Puts the i32 `v` at byte `at`.
+fn spk_put_i32(at, v): i64 {
+    return spk_put(at, v, 4);
+}
+
+# Starts a kernel with no segments: the file record, and one record each for summaries and names.
+fn spk_begin(big): i64 {
+    if (spk_file == 0) { spk_file = alloc(SPK_ROOM); }
+    memset(spk_file, 0, SPK_ROOM);
+    spk_big = big;
+    spk_n = 0;
+    spk_next = 3 * 128 + 1;
+    memcpy(spk_file, "DAF/SPK ", 8);
+    spk_put_i32(8, 2);
+    spk_put_i32(12, 6);
+    memset(spk_file + 16, 32, 60);
+    memcpy(spk_file + 16, "SYNTHET", 7);
+    spk_put_i32(76, 2);
+    spk_put_i32(80, 2);
+    if (big == 1) { memcpy(spk_file + 88, "BIG-IEEE", 8); } else { memcpy(spk_file + 88, "LTL-IEEE", 8); }
+    memcpy(spk_file + 699, &_jyotish_jpl_daf_ftp_validation, _JYOTISH_JPL_DAF_FTP_BYTES);
+    memset(spk_file + 2048, 32, 1024);
+    return 0;
+}
+
+# Adds a segment of the `n` words at `words`, from `start` to `end`.
+fn spk_segment(name: cstring, target, center, frame, kind, start: f64, end: f64, words: *f64, n): i64 {
+    var at = 1024 + 24 + 40 * spk_n;
+    spk_put_f64(at, start);
+    spk_put_f64(at + 8, end);
+    spk_put_i32(at + 16, target);
+    spk_put_i32(at + 20, center);
+    spk_put_i32(at + 24, frame);
+    spk_put_i32(at + 28, kind);
+    spk_put_i32(at + 32, spk_next);
+    spk_put_i32(at + 36, spk_next + n - 1);
+    memcpy(spk_file + 2048 + 40 * spk_n, name, strlen(name));
+    for (var k = 0; k < n; k += 1) { spk_put_f64(8 * (spk_next - 1 + k), words[k]); }
+    spk_next = spk_next + n;
+    spk_n = spk_n + 1;
+    spk_put_f64(1024 + 16, f64_from(spk_n));
+    return 0;
+}
+
+# Adds a segment of type `kind`, 2 or 3, on the J2000 frame: the `n` records of `rsize` words at `records`, each `step`
+# seconds long and the first from `init`, and their directory.
+fn spk_series(name: cstring, target, center, kind, init: f64, step: f64, records: *f64, rsize, n): i64 {
+    var words: f64[2048];
+    var many = rsize * n;
+    for (var k = 0; k < many; k += 1) { words[k] = records[k]; }
+    words[many] = init;
+    words[many + 1] = step;
+    words[many + 2] = f64_from(rsize);
+    words[many + 3] = f64_from(n);
+    var length: f64 = f64_from(n) * step;
+    return spk_segment(name, target, center, 1, kind, init, init + length, &words, many + 4);
+}
+
+# Adds a segment of one record that has `x`, `y`, `z` for its three positions all the time, `span` seconds either side
+# of J2000.0, and moves at `vx`, `vy`, `vz` km/s.
+fn spk_line(name: cstring, target, center, span: f64, x: f64, y: f64, z: f64, vx: f64, vy: f64, vz: f64): i64 {
+    var rec: f64[8];
+    rec[0] = 0.0;
+    rec[1] = span;
+    rec[2] = x;
+    rec[3] = vx * span;
+    rec[4] = y;
+    rec[5] = vy * span;
+    rec[6] = z;
+    rec[7] = vz * span;
+    return spk_series(name, target, center, 2, -span, 2.0 * span, &rec, 8, 1);
+}
+
+# The kernel's length: whole records.
+fn spk_size(): i64 {
+    return (8 * (spk_next - 1) + 1023) / 1024 * 1024;
+}
+
+# Writes the kernel's first `n` bytes to `path`. 1 when it is there.
+fn spk_save(path, n): i64 {
+    xmkdir("build", 0x1ED);                          # where the tests' files go; it is there already but in a new tree
+    return file_write_all(path, spk_file, n) == n;
+}

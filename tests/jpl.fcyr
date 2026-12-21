@@ -1,0 +1,276 @@
+# jpl.fcyr — the kernel reader on damaged kernels, under `cyrius fuzz --poison=ab --bounds`: a good kernel with its file
+# record, its summaries, its segments' directories or its Chebyshev records changed, or cut anywhere.
+#
+# Whatever the bytes, opening returns a code; a refusal says why and leaves the kernel as it was; what opens has every
+# segment inside its file; a state or a place that is refused writes nothing, and one that is given is given again to
+# the bit; and no block and no file stays behind.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/jpl.cyr"
+include "tests/spk_writer.cyr"
+
+const ROUNDS = 20000;
+const DAY = 86400.0;
+
+var state = 0xD1B54A32D192ED03;
+var bad = 0;
+var opened = 0;
+var given = 0;
+var path = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A number from 0 to n - 1. roll() is a signed word, and a remainder takes the sign of what it divides.
+#must_use
+fn below(n): i64 {
+    return (roll() & 0x7FFFFFFFFFFFFFFF) % n;
+}
+
+# A number between -1 and 1.
+#must_use
+fn unit(): f64 {
+    var x: f64 = f64_from(below(2000001) - 1000000);
+    return x / 1000000.0;
+}
+
+# Counts a property that does not hold, and names it with the round.
+fn want(ok, what, round): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at round ", 10);
+        print_num(round);
+        println("");
+    }
+    return 0;
+}
+
+# An i32 that a kernel's integers break at, or a small one, or any.
+#must_use
+fn odd_i32(): i64 {
+    match below(8) {
+        0 => { return 0; }
+        1 => { return 0 - 1; }
+        2 => { return 0x7FFFFFFF; }
+        3 => { return 0x80000000; }
+        4 => { return below(16); }
+        5 => { return below(1024); }
+        6 => { return 300 + below(110); }
+        _ => { return roll(); }
+    }
+    return 0;
+}
+
+# An f64 likewise.
+#must_use
+fn odd_f64(): f64 {
+    match below(10) {
+        0 => { return F64_NAN; }
+        1 => { return F64_INFINITY; }
+        2 => { return -1.0; }
+        3 => { return 0.0; }
+        4 => { return 1.0; }
+        5 => { return f64_from(below(30)); }
+        6 => { return f64_from(below(20000)) + 0.5; }
+        7 => { return DAY * unit(); }
+        8 => { return 18446744073709551616.0; }
+        _ => {
+            var bits = roll();
+            return load64(&bits);
+        }
+    }
+    return 0.0;
+}
+
+# Makes a good kernel in memory: two of the planets' kind, the Moon and the Earth, which is there twice.
+fn make_good() {
+    var recs: f64[256];
+    spk_begin(below(2));
+    for (var k = 0; k < 200; k += 1) { recs[k] = 1000.0 * unit(); }
+    for (var k = 0; k < 4; k += 1) {                             # four records of a day, of degree 3
+        recs[14 * k] = DAY * (f64_from(k) - 1.5);
+        recs[14 * k + 1] = DAY / 2.0;
+    }
+    spk_series("EMB", 3, 0, 2, -2.0 * DAY, DAY, &recs, 14, 4);
+    recs[0] = 0.0;
+    recs[1] = 2.0 * DAY;
+    spk_series("MOON", 301, 3, 3, -2.0 * DAY, 4.0 * DAY, &recs, 20, 1);
+    spk_series("EARTH", 399, 3, 2, -2.0 * DAY, 4.0 * DAY, &recs, 8, 1);
+    spk_line("SUN", 10, 0, 2.0 * DAY, 150000000.0, 1.0, 2.0, 0.0, 0.0, 0.0);
+    spk_line("MARS", 4, 0, 2.0 * DAY, 1.0, 250000000.0, 2.0, 3.0, 4.0, 5.0);
+    spk_line("EARTH AGAIN", 399, 3, DAY, 3000.0, 2000.0, 1000.0, 0.0, 0.0, 0.0);
+}
+
+# Damages the kernel in memory in up to four places, and returns how many of its bytes to write.
+fn damage(): i64 {
+    var size = spk_size();
+    for (var changes = below(5); changes > 0; changes -= 1) {
+        var seg = below(spk_n);
+        var at = 1024 + 24 + 40 * seg;                           # the segment's summary
+        var last = 0;                                            # its last word
+        for (var k = 0; k < 4; k += 1) {
+            var shift = 8 * k;
+            if (spk_big == 1) { shift = 24 - shift; }
+            last = last | (load8(spk_file + at + 36 + k) << shift);
+        }
+        if (last < 4 || 8 * last > size) { last = spk_next - 1; }
+        match below(8) {
+            0 => { store8(spk_file + below(96), roll() & 255); }
+            1 => { spk_put_i32(76 + 4 * below(3), odd_i32()); }
+            2 => { spk_put_f64(1024 + 8 * below(3), odd_f64()); }
+            3 => { spk_put_i32(at + 16 + 4 * below(6), odd_i32()); }
+            4 => { spk_put_f64(at + 8 * below(2), odd_f64()); }
+            5 => { spk_put_f64(8 * (last - 1 - below(4)), odd_f64()); }
+            6 => { spk_put_f64(3072 + 8 * below((size - 3072) / 8), odd_f64()); }
+            _ => { store8(spk_file + below(size), roll() & 255); }
+        }
+    }
+    if (below(12) == 0) { return below(size + 1); }
+    return size;
+}
+
+# 1 when every segment that can be evaluated lies inside the file's `size` bytes, its records filling it.
+fn is_inside(spk: *JyotishSpkFile, size): i64 {
+    for (var k = 0; k < spk.layouts.len; k += 1) {
+        var lay: *JyotishSpkLayout = _jyotish_spk_layout(spk, k);
+        if (lay.components > 0) {
+            var words = lay.n_records * lay.rsize + 4;
+            var fits = lay.first_word >= 1 && lay.last_word * 8 <= size && words == lay.last_word - lay.first_word + 1;
+            if (fits == 0 || lay.n_records < 1 || lay.rsize != 2 + lay.components * lay.ncoef) { return 0; }
+        }
+    }
+    return 1;
+}
+
+# Asks the open kernel for a state between two bodies it names, and now and then for a place.
+fn ask(spk: *JyotishSpkFile, why: *JyotishError, round) {
+    var target = 399;
+    var center = 0;
+    if (spk.segments.len > 0) {
+        var a: *JyotishSpkSegment = _jyotish_spk_segment(spk, below(spk.segments.len));
+        var b: *JyotishSpkSegment = _jyotish_spk_segment(spk, below(spk.segments.len));
+        target = a.target;
+        center = b.center;
+    }
+    var et: f64 = 2.0 * DAY * unit();
+    if (below(20) == 0) { et = odd_f64(); }
+    var s: f64[6];
+    var t: f64[6];
+    for (var j = 0; j < 6; j += 1) { s[j] = 7.0; }
+    var e = jyotish_spk_file_state_et(spk, &s, &s + 24, target, center, et, why);
+    if (e == JYOTISH_ERR_NONE) {
+        given = given + 1;
+        e = jyotish_spk_file_state_et(spk, &t, &t + 24, target, center, et, why);
+        want(e == JYOTISH_ERR_NONE && memeq(&s, &t, 48) == 1, "a state asked again is another", round);
+    } else {
+        var kept = 0;
+        for (var j = 0; j < 6; j += 1) { kept += s[j] == 7.0; }
+        want(kept == 6, "a refused state wrote something", round);
+        var known = e == JYOTISH_ERR_EPHEMERIS || e == JYOTISH_ERR_INVALID_PARAMETER;
+        want(known == 1 && why.code == e && why.msg.len > 0, "a refused state gave no reason", round);
+    }
+    var out: JyotishTypedPosition;
+    out.position_type = 77;
+    var planet = below(11);
+    e = jyotish_spk_file_apparent_position(spk, &out, planet, 2451545.0 + 2.0 * unit(), why);
+    if (e == JYOTISH_ERR_NONE) {
+        given = given + 1;
+        want(planet < 10 && out.position_type == JYOTISH_POSITION_TYPE_APPARENT, "a place is not tagged", round);
+    } else {
+        var silent = out.position_type == 77 && why.code == e && why.msg.len > 0;
+        want(silent, "a refused place wrote, or said nothing", round);
+    }
+}
+
+# One damaged kernel.
+fn one(round) {
+    var live = fl_live_count();
+    var why: JyotishError;
+    var spk: JyotishSpkFile;
+    jyotish_error_init(&why, 0);
+    jyotish_spk_file_init(&spk, 0);
+    make_good();
+    var size = damage();
+    want(spk_save(path, size) == 1, "the kernel could not be written", round);
+    var e = jyotish_spk_file_open(&spk, path, &why);
+    if (e == JYOTISH_ERR_NONE) {
+        opened = opened + 1;
+        want(is_inside(&spk, size) == 1, "a segment lies outside its file", round);
+        for (var k = 0; k < 4; k += 1) { ask(&spk, &why, round); }
+    } else {
+        want(e == JYOTISH_ERR_EPHEMERIS && why.code == e && why.msg.len > 0, "a refused kernel gave no reason", round);
+        want(spk.fd == 0 - 1 && spk.segments.ptr == 0, "a refused kernel is open", round);
+    }
+    jyotish_spk_file_drop(&spk);
+    jyotish_error_drop(&why);
+    want(fl_live_count() == live, "a block was left behind", round);
+}
+
+# Runs the rounds and reports what broke.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    path = test_scratch("build/jpl_fuzz.bsp");
+    make_good();
+    spk_save(path, spk_size());
+    var first = file_open(path, O_RDONLY, 0);
+    file_close(first);
+    for (var k = 0; k < ROUNDS; k += 1) { one(k); }
+    var last = file_open(path, O_RDONLY, 0);
+    file_close(last);
+    want(last == first, "a file was left open", ROUNDS);
+    xunlink(path);
+    want(fl_poison_violations() == 0, "a write outside a block or after its free", ROUNDS);
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" kernels, ", 10);
+    print_num(opened);
+    print(" opened, ", 9);
+    print_num(given);
+    print(" states and places given, ", 26);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

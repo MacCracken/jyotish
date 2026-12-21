@@ -6,6 +6,7 @@
 # Requires (compile-verified; the leaves of dist/jyotish.deps):
 include "lib/math.cyr"
 include "lib/bayan.cyr"
+include "lib/syscalls.cyr"
 include "lib/ganita.cyr"
 include "lib/alloc.cyr"
 include "lib/string.cyr"
@@ -14,6 +15,7 @@ include "lib/float_text.cyr"
 include "lib/fmt.cyr"
 include "lib/str.cyr"
 include "lib/fnptr.cyr"
+include "lib/io.cyr"
 
 # --- constants.cyr ---
 
@@ -165,6 +167,59 @@ const _JYOTISH_FRAMES_DP_4 = 0.000023857;
 # The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^5: the exact
 # difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
 const _JYOTISH_FRAMES_DP_5 = 0.0000000383;
+
+# ── jpl/daf.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's RECORD_BYTES: the bytes of a record (NAIF, DAF Required Reading).
+const _JYOTISH_JPL_DAF_RECORD_BYTES = 1024;
+
+# 1.1.0's FTP_OFFSET: where the file record has its FTP validation string (the same).
+const _JYOTISH_JPL_DAF_FTP_OFFSET = 699;
+
+# 1.1.0's FTP_VALIDATION, as DE440 has it: line ends of every sort, a NUL and bytes past ASCII, which a transfer in
+# ASCII mode changes.
+const _JYOTISH_JPL_DAF_FTP_BYTES = 28;
+var _jyotish_jpl_daf_ftp_validation: u8[28] = {
+    70, 84, 80, 83, 84, 82, 58, 13, 58, 10, 58, 13, 10, 58, 13, 0, 58, 129, 58, 16, 206, 58, 69, 78, 68, 70, 84, 80
+};
+
+# 1.1.0's MAX_RECORD_WORDS: a cap, on the words of a Chebyshev record.
+const _JYOTISH_JPL_DAF_MAX_RECORD_WORDS = 10000;
+
+# 1.1.0's SUMMARY_WORDS: the words of a segment's summary, and of its name.
+const _JYOTISH_JPL_DAF_SUMMARY_WORDS = 5;
+
+# 1.1.0's MAX_SUMMARIES: the summaries a record has room for.
+const _JYOTISH_JPL_DAF_MAX_SUMMARIES = 25;
+
+# ── jpl/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's SOLAR_SYSTEM_BARYCENTER: NAIF's number of the solar system's barycentre.
+const JYOTISH_NAIF_SOLAR_SYSTEM_BARYCENTER = 0;
+
+# 1.1.0's EARTH_MOON_BARYCENTER: NAIF's number of the barycentre of the Earth and the Moon.
+const JYOTISH_NAIF_EARTH_MOON_BARYCENTER = 3;
+
+# 1.1.0's EARTH: NAIF's number of the Earth.
+const JYOTISH_NAIF_EARTH = 399;
+
+# 1.1.0's SUN: NAIF's number of the Sun.
+const _JYOTISH_JPL_SUN = 10;
+
+# 1.1.0's J2000_FRAME: NAIF's number of the J2000 frame, which in a DE4xx kernel is the ICRF.
+const _JYOTISH_JPL_J2000_FRAME = 1;
+
+# 1.1.0's SECONDS_PER_DAY: by definition.
+const _JYOTISH_JPL_SECONDS_PER_DAY = 86400.0;
+
+# 1.1.0's AU_KM: IAU 2012 B2.
+const _JYOTISH_JPL_AU_KM = 149597870.7;
+
+# 1.1.0's C_KM_S: exact.
+const _JYOTISH_JPL_C_KM_S = 299792.458;
+
+# 1.1.0's MAX_CHAIN: a cap, on the segments from a body to where its chain of centres ends.
+const _JYOTISH_JPL_MAX_CHAIN = 16;
 
 # ── nutation.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -36083,4 +36138,1014 @@ fn jyotish_eclipses_in_year(out: *JyotishBuf, year, err: *JyotishError): i64 {
     memcpy(out.ptr, &all, n * size);
     out.len = n;
     return JYOTISH_ERR_NONE;
+}
+
+# --- jpl.cyr ---
+
+# jpl.cyr — JPL's planetary and lunar ephemerides, read from NAIF's SPK kernels.
+# spec: jpl/mod.rs, jpl/daf.rs
+#
+# JPL's Development Ephemerides (DE440, DE441 and so on; Park et al. 2021, AJ 161:105) come from NAIF as SPK kernels,
+# binary files in the Double precision Array File (DAF) format: naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/
+# has de440s.bsp (32 MB, 1849–2150), de440.bsp (114 MB, 1550–2650) and DE441 in two halves (−13200 to 17191). This reads
+# both byte orders, the segment types 2 (positions, and velocities by differentiation) and 3 (both), which every DE
+# kernel uses, and the J2000 frame, which in them is the ICRF.
+#
+# Opening a kernel reads its file record, its segments' summaries and names, and each segment's directory. A state then
+# reads the one record it needs, a few hundred bytes, and keeps the last of each segment. Nothing in a file is trusted:
+# every place it names is checked against its length before anything is read there.
+#
+#     var spk: JyotishSpkFile;
+#     jyotish_spk_file_init(&spk, 0);
+#     var e = jyotish_spk_file_open(&spk, "de440s.bsp", &err);
+#     # the Moon from the Earth, in km and km/s on the ICRF
+#     e = jyotish_spk_file_state(&spk, &pos, &vel, 301, JYOTISH_NAIF_EARTH, 2460000.5, &err);
+#     jyotish_spk_file_drop(&spk);
+#
+# **Time.** An epoch is TDB: seconds from J2000.0, or a Julian date. TT will do for it, since TDB − TT is at most 1.7
+# ms, in which the Earth moves 51 m and the Moon's direction 1 mas. jyotish_spk_file_apparent_position takes TT.
+#
+# **Bodies** have NAIF's numbers. A DE kernel gives the Sun (10), the Earth and Moon's barycentre (3) and those of the
+# planets' systems (1, 2 and 4 to 9) from the solar system's barycentre (0), the Earth (399) and the Moon (301) from 3,
+# and Mercury (199) and Venus (299) from 1 and 2. States are added along the way from one body to the other.
+#
+# An open kernel belongs to one thread, where 1.1.0 puts it behind a lock (ADR 002 row 14).
+
+# The NAIF number of the centre of the body `planet`: the Sun's is 10, the Moon's 301, and a planet's n99, Mercury's 199
+# and Pluto's 999. −1 for a number that is no body.
+#must_use
+fn jyotish_naif_id(planet): i64 {
+    match planet {
+        JYOTISH_PLANET_SUN => { return _JYOTISH_JPL_SUN; }
+        JYOTISH_PLANET_MOON => { return 301; }
+        JYOTISH_PLANET_MERCURY => { return 199; }
+        JYOTISH_PLANET_VENUS => { return 299; }
+        JYOTISH_PLANET_MARS => { return 499; }
+        JYOTISH_PLANET_JUPITER => { return 599; }
+        JYOTISH_PLANET_SATURN => { return 699; }
+        JYOTISH_PLANET_URANUS => { return 799; }
+        JYOTISH_PLANET_NEPTUNE => { return 899; }
+        JYOTISH_PLANET_PLUTO => { return 999; }
+        _ => { return -1; }
+    }
+    return -1;
+}
+
+# ── a segment ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# What one segment of a kernel says it holds: 1.1.0's `SpkSegment`. `name` is its text, "DE-0440LE-0440", in UTF-8.
+# `target` is the NAIF number of the body, `center` that of the one it is seen from, `frame` NAIF's number of the axes
+# (1 is J2000) and `data_type` the SPK type, of which 2 and 3 can be evaluated. `start_et` and `end_et` are the ends of
+# its time in TDB seconds from J2000.0. The name is the segment's own memory: call jyotish_spk_segment_init on a new
+# record before anything else, and jyotish_spk_segment_drop when done with it. Those of an open kernel are the kernel's.
+struct JyotishSpkSegment { name: JyotishBuf; target; center; frame; data_type; start_et: f64; end_et: f64; }
+
+# The buffer of the segment's name.
+#must_use
+fn _jyotish_spk_segment_name(s: *JyotishSpkSegment): *JyotishBuf {
+    var p = s;
+    return p + offsetof(JyotishSpkSegment, name);
+}
+
+# Makes `s` a segment with no name and zeros for its numbers, its memory to come from the Allocator `owner` (0: the
+# freelist). It frees nothing: use it on a new record. Returns JYOTISH_ERR_NONE.
+fn jyotish_spk_segment_init(s: *JyotishSpkSegment, owner): i64 {
+    s.target = 0;
+    s.center = 0;
+    s.frame = 0;
+    s.data_type = 0;
+    s.start_et = 0.0;
+    s.end_et = 0.0;
+    return jyotish_buf_init(_jyotish_spk_segment_name(s), owner);
+}
+
+# Frees the segment's name and leaves it empty, with the same owner.
+fn jyotish_spk_segment_drop(s: *JyotishSpkSegment): i64 {
+    return jyotish_buf_drop(_jyotish_spk_segment_name(s));
+}
+
+# Makes `dst`, a new record, a copy of `src` with a name of its own, from the same owner. JYOTISH_ERR_OUT_OF_MEMORY
+# leaves `dst` empty.
+fn jyotish_spk_segment_clone(dst: *JyotishSpkSegment, src: *JyotishSpkSegment): i64 {
+    jyotish_spk_segment_init(dst, src.name.owner);
+    var e = _jyotish_buf_clone(_jyotish_spk_segment_name(dst), _jyotish_spk_segment_name(src), 1);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    dst.target = src.target;
+    dst.center = src.center;
+    dst.frame = src.frame;
+    dst.data_type = src.data_type;
+    dst.start_et = src.start_et;
+    dst.end_et = src.end_et;
+    return JYOTISH_ERR_NONE;
+}
+
+# 1 when the two are equal in every field, as Rust's `==` has it: −0 is 0, and a NaN is nothing's equal.
+#must_use
+fn jyotish_spk_segment_eq(a: *JyotishSpkSegment, b: *JyotishSpkSegment): i64 {
+    if (a.name.len != b.name.len) { return 0; }
+    if (a.name.len > 0 && memeq(a.name.ptr, b.name.ptr, a.name.len) == 0) { return 0; }
+    if (a.target != b.target || a.center != b.center || a.frame != b.frame || a.data_type != b.data_type) { return 0; }
+    return a.start_et == b.start_et && a.end_et == b.end_et;
+}
+
+# Where the segment's time starts, as a Julian date of TDB.
+#must_use
+fn jyotish_spk_segment_start_jd(s: *JyotishSpkSegment): f64 {
+    return JYOTISH_J2000_0 + s.start_et / _JYOTISH_JPL_SECONDS_PER_DAY;
+}
+
+# Where the segment's time ends, as a Julian date of TDB.
+#must_use
+fn jyotish_spk_segment_end_jd(s: *JyotishSpkSegment): f64 {
+    return JYOTISH_J2000_0 + s.end_et / _JYOTISH_JPL_SECONDS_PER_DAY;
+}
+
+# ── a kernel ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# How a segment's numbers lie in the file, and the last record that was read of them. A record is `rsize` words: the
+# middle of its time, half its length, and `ncoef` Chebyshev coefficients for each of `components`: 3 for the positions
+# of type 2, 6 for the positions and velocities of type 3, 0 for a type that cannot be evaluated. There are `n_records`,
+# each `intlen` seconds long and the first from `init`. `first_word` and `last_word` are the segment's in the file,
+# which counts words from 1. `words` holds the record `held`, or none for −1.
+struct JyotishSpkLayout {
+    components;
+    first_word;
+    last_word;
+    init: f64;
+    intlen: f64;
+    rsize;
+    n_records;
+    ncoef;
+    held;
+    words: JyotishBuf;
+}
+
+# An open SPK kernel: 1.1.0's `SpkFile`. It holds the file and its own memory: call jyotish_spk_file_init on a new
+# record, then jyotish_spk_file_open, and jyotish_spk_file_drop when done with it. Never copy one. `fd` is −1 when no
+# file is open; `big_endian` is 1 for a file of that order.
+struct JyotishSpkFile { internal_name: JyotishBuf; segments: JyotishBuf; layouts: JyotishBuf; big_endian; fd; }
+
+# The buffer of the record read last.
+#must_use
+fn _jyotish_spk_layout_words(lay: *JyotishSpkLayout): *JyotishBuf {
+    var p = lay;
+    return p + offsetof(JyotishSpkLayout, words);
+}
+
+# The record read last, as the f64s it is of.
+#must_use
+fn _jyotish_spk_record(lay: *JyotishSpkLayout): *f64 {
+    return lay.words.ptr;
+}
+
+# The buffer of the kernel's internal name.
+#must_use
+fn _jyotish_spk_file_name(spk: *JyotishSpkFile): *JyotishBuf {
+    var p = spk;
+    return p + offsetof(JyotishSpkFile, internal_name);
+}
+
+# The array of the kernel's segments.
+#must_use
+fn _jyotish_spk_file_segments(spk: *JyotishSpkFile): *JyotishBuf {
+    var p = spk;
+    return p + offsetof(JyotishSpkFile, segments);
+}
+
+# The array of its segments' layouts, one for each.
+#must_use
+fn _jyotish_spk_file_layouts(spk: *JyotishSpkFile): *JyotishBuf {
+    var p = spk;
+    return p + offsetof(JyotishSpkFile, layouts);
+}
+
+# Segment `k` of the kernel, which has it.
+#must_use
+fn _jyotish_spk_segment(spk: *JyotishSpkFile, k): *JyotishSpkSegment {
+    return spk.segments.ptr + k * sizeof(JyotishSpkSegment);
+}
+
+# The layout of segment `k`.
+#must_use
+fn _jyotish_spk_layout(spk: *JyotishSpkFile, k): *JyotishSpkLayout {
+    return spk.layouts.ptr + k * sizeof(JyotishSpkLayout);
+}
+
+# Makes `spk` a kernel with no file and no segments, its memory to come from the Allocator `owner` (0: the freelist). It
+# closes and frees nothing: use it on a new record. Returns JYOTISH_ERR_NONE.
+fn jyotish_spk_file_init(spk: *JyotishSpkFile, owner): i64 {
+    jyotish_buf_init(_jyotish_spk_file_name(spk), owner);
+    jyotish_buf_init(_jyotish_spk_file_segments(spk), owner);
+    jyotish_buf_init(_jyotish_spk_file_layouts(spk), owner);
+    spk.big_endian = 0;
+    spk.fd = -1;
+    return JYOTISH_ERR_NONE;
+}
+
+# Closes the file, frees what the kernel holds and leaves it with no file, with the same owner. Dropping one that is not
+# open does nothing.
+fn jyotish_spk_file_drop(spk: *JyotishSpkFile): i64 {
+    if (spk.fd >= 0) { file_close(spk.fd); }
+    for (var k = 0; k < spk.segments.len; k += 1) { jyotish_spk_segment_drop(_jyotish_spk_segment(spk, k)); }
+    for (var k = 0; k < spk.layouts.len; k += 1) {
+        jyotish_buf_drop(_jyotish_spk_layout_words(_jyotish_spk_layout(spk, k)));
+    }
+    jyotish_buf_drop(_jyotish_spk_file_name(spk));
+    jyotish_buf_drop(_jyotish_spk_file_segments(spk));
+    jyotish_buf_drop(_jyotish_spk_file_layouts(spk));
+    return jyotish_spk_file_init(spk, spk.internal_name.owner);
+}
+
+# ── text out of a file ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# How many bytes the UTF-8 character at `p` has, with `n` bytes there, at least one; or, where there is none, how many
+# Rust's String::from_utf8_lossy takes for one U+FFFD, negative.
+#must_use
+fn _jyotish_spk_char(p, n): i64 {
+    var c = load8(p);
+    var more = 0;
+    var lo = 128;                                    # what the second byte may be
+    var hi = 191;
+    if (c < 128) { return 1; }
+    if (c >= 194 && c <= 223) { more = 1; }
+    if (c >= 224 && c <= 239) { more = 2; }
+    if (c >= 240 && c <= 244) { more = 3; }
+    if (more == 0) { return -1; }
+    if (c == 224) { lo = 160; }
+    if (c == 237) { hi = 159; }
+    if (c == 240) { lo = 144; }
+    if (c == 244) { hi = 143; }
+    for (var k = 1; k <= more; k += 1) {
+        if (k >= n || load8(p + k) < lo || load8(p + k) > hi) { return -k; }
+        lo = 128;
+        hi = 191;
+    }
+    return more + 1;
+}
+
+# Appends the `n` bytes at `p` as text, with U+FFFD for what is no UTF-8.
+#must_use
+fn _jyotish_spk_lossy(out: *JyotishBuf, p, n): i64 {
+    var e = JYOTISH_ERR_NONE;
+    var k = 0;
+    while (k < n) {
+        var took = _jyotish_spk_char(p + k, n - k);
+        if (took > 0) {
+            e = e | _jyotish_buf_append(out, p + k, took, 1);
+        } else {
+            took = -took;
+            e = e | _jyotish_buf_cstr(out, "�");
+        }
+        k += took;
+    }
+    return e;
+}
+
+# Appends the text of the `n` bytes at `p`, a field of a file, without the blanks and NULs that end it.
+#must_use
+fn _jyotish_spk_text(out: *JyotishBuf, p, n): i64 {
+    while (n > 0 && (load8(p + n - 1) == 32 || load8(p + n - 1) == 0)) { n -= 1; }
+    return _jyotish_spk_lossy(out, p, n);
+}
+
+# Puts in `out`, a new buffer, the text of the `n` bytes at `p` between quotes, as Rust's `{:?}` writes a string of a
+# kernel, and gives it as a C string: "" if memory is refused. A character past ASCII is itself (ADR 002 row 21).
+fn _jyotish_spk_quoted(out: *JyotishBuf, p, n): cstring {
+    var digits = "0123456789abcdef";
+    var e = _jyotish_buf_cstr(out, "\"");
+    for (var k = 0; k < n; k += 1) {
+        var c = load8(p + k);
+        match c {
+            0 => { e = e | _jyotish_buf_cstr(out, "\\0"); }
+            9 => { e = e | _jyotish_buf_cstr(out, "\\t"); }
+            10 => { e = e | _jyotish_buf_cstr(out, "\\n"); }
+            13 => { e = e | _jyotish_buf_cstr(out, "\\r"); }
+            34 => { e = e | _jyotish_buf_cstr(out, "\\\""); }
+            92 => { e = e | _jyotish_buf_cstr(out, "\\\\"); }
+            _ => {
+                if (c < 32 || c == 127) {
+                    e = e | _jyotish_buf_cstr(out, "\\u{");
+                    if (c >= 16) { e = e | _jyotish_buf_append(out, digits + c / 16, 1, 1); }
+                    e = e | _jyotish_buf_append(out, digits + c % 16, 1, 1) | _jyotish_buf_cstr(out, "}");
+                } else {
+                    e = e | _jyotish_buf_append(out, p + k, 1, 1);
+                }
+            }
+        }
+    }
+    e = e | _jyotish_buf_append(out, "\"", 2, 1);              # and the NUL after it
+    if (e != JYOTISH_ERR_NONE) { return ""; }
+    return out.ptr;
+}
+
+# ── reading the file ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `err` JYOTISH_ERR_OUT_OF_MEMORY, which is returned.
+fn _jyotish_spk_no_memory(err: *JyotishError): i64 {
+    return jyotish_error_set(err, JYOTISH_ERR_OUT_OF_MEMORY, 0, 0);
+}
+
+# Reads the `n` bytes at byte `offset` of the file `fd` to `p`. A file that ends before them is JYOTISH_ERR_EPHEMERIS,
+# and one that cannot be read JYOTISH_ERR_IO, with the system's number for why.
+fn _jyotish_spk_read_at(fd, offset, p, n, err: *JyotishError): i64 {
+    var got = 0;
+    var k = xlseek(fd, offset, 0);
+    while (got < n && k >= 0) {
+        k = file_read(fd, p + got, n - got);
+        if (k == 0) {
+            return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS,
+              "SPK file: truncated: {i} bytes at offset {i} lie past the end of the file", n, offset);
+        }
+        if (k == -4) { k = 0; }                      # EINTR, a signal that came first: ask again
+        if (k > 0) { got += k; }
+    }
+    if (k >= 0) { return JYOTISH_ERR_NONE; }
+    return _jyotish_fail(err, JYOTISH_ERR_IO, "cannot read the SPK file at offset {i}: error {i}", offset, -k);
+}
+
+# The word at `p` in the file's byte order, `big` being 1 for a big-endian file.
+#must_use
+fn _jyotish_spk_word(p, big): i64 {
+    var w = load64(p);
+    if (big == 0) { return w; }
+    w = ((w >> 8) & 0x00FF00FF00FF00FF) | ((w & 0x00FF00FF00FF00FF) << 8);
+    w = ((w >> 16) & 0x0000FFFF0000FFFF) | ((w & 0x0000FFFF0000FFFF) << 16);
+    return (w >> 32) | (w << 32);
+}
+
+# The f64 at `p`, likewise.
+#must_use
+fn _jyotish_spk_f64(p, big): f64 {
+    var w = _jyotish_spk_word(p, big);
+    return load64(&w);
+}
+
+# The i32 at `p`, likewise.
+#must_use
+fn _jyotish_spk_i32(p, big): i64 {
+    var w = load32(p);
+    if (big == 1) { w = (load8(p) << 24) | (load8(p + 1) << 16) | (load8(p + 2) << 8) | load8(p + 3); }
+    return (w ^ 0x80000000) - 0x80000000;
+}
+
+# 1 when `x` is a whole number.
+#must_use
+fn _jyotish_spk_whole(x: f64): i64 {
+    var part: f64 = _jyotish_fract(x);
+    return part == 0.0;
+}
+
+# The byte order of the file whose first record is at `rec`: 0 little-endian, 1 big-endian. It comes from the format's
+# word, or in a file from before there was one from which order reads ND and NI, the numbers of doubles and integers in
+# a summary, as 2 and 6. Any other file is refused: −1, with the reason in `err`.
+#must_use
+fn _jyotish_spk_order(rec, err: *JyotishError): i64 {
+    var word = rec + 88;
+    if (memeq(word, "LTL-IEEE", 8) == 1) { return 0; }
+    if (memeq(word, "BIG-IEEE", 8) == 1) { return 1; }
+    var why = "SPK file: unrecognised binary format";
+    if (memeq(word, "VAX-GFLT", 8) == 1 || memeq(word, "VAX-DFLT", 8) == 1) {
+        why = "SPK file: VAX floating-point files are not supported";
+    } else {
+        for (var big = 0; big < 2; big += 1) {
+            if (_jyotish_spk_i32(rec + 8, big) == 2 && _jyotish_spk_i32(rec + 12, big) == 6) { return big; }
+        }
+    }
+    _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, why, 0, 0);
+    return -1;
+}
+
+# Reads the file record of the open file, `size` bytes long, and every segment's summary and name, into `spk`.
+fn _jyotish_spk_read_index(spk: *JyotishSpkFile, size, err: *JyotishError): i64 {
+    var rec[_JYOTISH_JPL_DAF_RECORD_BYTES];
+    if (size < _JYOTISH_JPL_DAF_RECORD_BYTES) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK file: shorter than one 1024-byte record", 0, 0);
+    }
+    var e = _jyotish_spk_read_at(spk.fd, 0, &rec, _JYOTISH_JPL_DAF_RECORD_BYTES, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (memeq(&rec, "DAF/SPK ", 8) == 0 && memeq(&rec, "NAIF/DAF", 8) == 0) {
+        var id: JyotishBuf;
+        var said: JyotishBuf;
+        jyotish_buf_init(&id, 0);
+        jyotish_buf_init(&said, 0);
+        if (_jyotish_spk_lossy(&id, &rec, 8) != JYOTISH_ERR_NONE) { id.len = 0; }
+        e = _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK file: not an SPK kernel (ID word {s})",
+          _jyotish_spk_quoted(&said, id.ptr, id.len), 0);
+        jyotish_buf_drop(&id);
+        jyotish_buf_drop(&said);
+        return e;
+    }
+    # The string that an ASCII-mode transfer damages; a file from before it has none.
+    var ftp = &rec + _JYOTISH_JPL_DAF_FTP_OFFSET;
+    if (memeq(ftp, "FTPSTR:", 7) == 1
+      && memeq(ftp, &_jyotish_jpl_daf_ftp_validation, _JYOTISH_JPL_DAF_FTP_BYTES) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS,
+          "SPK file: FTP validation string damaged (file transferred in ASCII mode?)", 0, 0);
+    }
+    var big = _jyotish_spk_order(&rec, err);
+    if (big < 0) { return JYOTISH_ERR_EPHEMERIS; }
+    spk.big_endian = big;
+    var nd = _jyotish_spk_i32(&rec + 8, big);
+    var ni = _jyotish_spk_i32(&rec + 12, big);
+    if (nd != 2 || ni != 6) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK file: ND = {i}, NI = {i}; SPK requires ND = 2, NI = 6",
+          nd, ni);
+    }
+    if (_jyotish_spk_text(_jyotish_spk_file_name(spk), &rec + 16, 60) != JYOTISH_ERR_NONE) {
+        return _jyotish_spk_no_memory(err);
+    }
+    return _jyotish_spk_read_list(spk, _jyotish_spk_i32(&rec + 76, big), size, err);
+}
+
+# Reads the summary records of the file, `size` bytes long: a list that starts at the record `first`, each record giving
+# the next one's number, and 0 the end. The record after each has its segments' names.
+#
+# A list that comes back on itself is found by Brent's method, which keeps no list of its own: the record `mark` is one
+# the list has passed, `since` records ago, and moves on when `since` reaches the next power of two.
+fn _jyotish_spk_read_list(spk: *JyotishSpkFile, first, size, err: *JyotishError): i64 {
+    var rec[_JYOTISH_JPL_DAF_RECORD_BYTES];
+    var names[_JYOTISH_JPL_DAF_RECORD_BYTES];
+    var records = size / _JYOTISH_JPL_DAF_RECORD_BYTES;
+    var big = spk.big_endian;
+    var at = first;
+    var mark = 0;
+    var since = 0;
+    var until = 1;
+    while (at != 0) {
+        var again = at == mark;
+        if (again == 1) { at = _jyotish_spk_first_again(spk, first, since + 1, records); }
+        if (again == 1 || at < 1 || at >= records) {
+            return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS,
+              "SPK file: bad or repeated summary record pointer {i} (file has {i} records)", at, records);
+        }
+        var offset = (at - 1) * _JYOTISH_JPL_DAF_RECORD_BYTES;
+        var e = _jyotish_spk_read_at(spk.fd, offset, &rec, _JYOTISH_JPL_DAF_RECORD_BYTES, err);
+        if (e == JYOTISH_ERR_NONE) {
+            e = _jyotish_spk_read_at(spk.fd, offset + _JYOTISH_JPL_DAF_RECORD_BYTES, &names,
+              _JYOTISH_JPL_DAF_RECORD_BYTES, err);
+        }
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        var next: f64 = _jyotish_spk_f64(&rec, big);
+        var many: f64 = _jyotish_spk_f64(&rec + 16, big);
+        var sound = many >= 0.0 && many <= f64_from(_JYOTISH_JPL_DAF_MAX_SUMMARIES) && _jyotish_spk_whole(many) == 1;
+        sound = sound && next >= 0.0 && next < f64_from(records) && _jyotish_spk_whole(next) == 1;
+        if (sound == 0) {
+            return _jyotish_fail4(err, JYOTISH_ERR_EPHEMERIS,
+              "SPK file: corrupt summary record {i} (NEXT = {}, NSUM = {})", at, load64(&next), load64(&many), 0);
+        }
+        e = _jyotish_spk_read_summaries(spk, &rec, &names, f64_to_i64_sat(many));
+        if (e != JYOTISH_ERR_NONE) { return _jyotish_spk_no_memory(err); }
+        since += 1;
+        if (since == until) {
+            mark = at;
+            since = 0;
+            until = 2 * until;
+        }
+        at = f64_to_i64_sat(next);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# The record that the summary record `at` gives as the next, or 0 when `at` is none that can be read.
+#must_use
+fn _jyotish_spk_next(spk: *JyotishSpkFile, at): i64 {
+    var w: i64[1];
+    if (at < 1) { return 0; }
+    var e = _jyotish_spk_read_at(spk.fd, (at - 1) * _JYOTISH_JPL_DAF_RECORD_BYTES, &w, 8, 0);
+    if (e != JYOTISH_ERR_NONE) { return 0; }
+    return f64_to_i64_sat(_jyotish_spk_f64(&w, spk.big_endian));
+}
+
+# The first record that comes a second time in the list from `first`, which ends in a ring of `length` records: where
+# two that walk it `length` apart meet. At most `records` steps, in case the file has changed since.
+#must_use
+fn _jyotish_spk_first_again(spk: *JyotishSpkFile, first, length, records): i64 {
+    var at = first;
+    var ahead = first;
+    for (var k = 0; k < length; k += 1) { ahead = _jyotish_spk_next(spk, ahead); }
+    for (var k = 0; k < records && at != ahead; k += 1) {
+        at = _jyotish_spk_next(spk, at);
+        ahead = _jyotish_spk_next(spk, ahead);
+    }
+    return at;
+}
+
+# Adds to `spk` the `n` segments of the summary record at `rec`, whose names are at `names`, each with a layout that has
+# only its type and place. A summary is two doubles and six integers; a name is as long.
+#must_use
+fn _jyotish_spk_read_summaries(spk: *JyotishSpkFile, rec, names, n): i64 {
+    var big = spk.big_endian;
+    var bytes = 8 * _JYOTISH_JPL_DAF_SUMMARY_WORDS;
+    for (var k = 0; k < n; k += 1) {
+        var p = rec + 24 + k * bytes;
+        var s: JyotishSpkSegment;
+        jyotish_spk_segment_init(&s, spk.internal_name.owner);
+        s.start_et = _jyotish_spk_f64(p, big);
+        s.end_et = _jyotish_spk_f64(p + 8, big);
+        s.target = _jyotish_spk_i32(p + 16, big);
+        s.center = _jyotish_spk_i32(p + 20, big);
+        s.frame = _jyotish_spk_i32(p + 24, big);
+        s.data_type = _jyotish_spk_i32(p + 28, big);
+        var lay: JyotishSpkLayout;
+        memset(&lay, 0, sizeof(JyotishSpkLayout));
+        jyotish_buf_init(_jyotish_spk_layout_words(&lay), spk.internal_name.owner);
+        lay.held = -1;
+        if (s.data_type == 2) { lay.components = 3; }
+        if (s.data_type == 3) { lay.components = 6; }
+        lay.first_word = _jyotish_spk_i32(p + 32, big);
+        lay.last_word = _jyotish_spk_i32(p + 36, big);
+        var e = _jyotish_spk_text(_jyotish_spk_segment_name(&s), names + k * bytes, bytes);
+        e = e | _jyotish_buf_reserve(_jyotish_spk_file_layouts(spk), spk.layouts.len + 1, sizeof(JyotishSpkLayout));
+        if (e == JYOTISH_ERR_NONE) {
+            e = _jyotish_buf_append(_jyotish_spk_file_segments(spk), &s, 1, sizeof(JyotishSpkSegment));
+        }
+        if (e != JYOTISH_ERR_NONE) {
+            jyotish_spk_segment_drop(&s);
+            return e;
+        }
+        e = _jyotish_buf_append(_jyotish_spk_file_layouts(spk), &lay, 1, sizeof(JyotishSpkLayout));
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# Makes `err` what is wrong with the segment `s` of the file, by name and target. Returns JYOTISH_ERR_EPHEMERIS.
+fn _jyotish_spk_bad_segment(s: *JyotishSpkSegment, what: cstring, err: *JyotishError): i64 {
+    var said: JyotishBuf;
+    jyotish_buf_init(&said, 0);
+    var e = _jyotish_fail4(err, JYOTISH_ERR_EPHEMERIS, "SPK file: segment {s} (target {i}): {s}",
+      _jyotish_spk_quoted(&said, s.name.ptr, s.name.len), s.target, what, 0);
+    jyotish_buf_drop(&said);
+    return e;
+}
+
+# Reads the directory of segment `k`, of type 2 or 3, which ends it: INIT, INTLEN, RSIZE and N, the start and length of
+# its first record's time, the words of a record and how many there are. They must fill the segment to the word, and the
+# segment must lie in the file, which is `size` bytes long.
+fn _jyotish_spk_read_layout(spk: *JyotishSpkFile, k, size, err: *JyotishError): i64 {
+    var s: *JyotishSpkSegment = _jyotish_spk_segment(spk, k);
+    var lay: *JyotishSpkLayout = _jyotish_spk_layout(spk, k);
+    if (lay.first_word < 1 || lay.last_word < lay.first_word + 3 || lay.last_word * 8 > size) {
+        return _jyotish_spk_bad_segment(s, "word addresses outside the file", err);
+    }
+    var dir[32];
+    var e = _jyotish_spk_read_at(spk.fd, (lay.last_word - 4) * 8, &dir, 32, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var init: f64 = _jyotish_spk_f64(&dir, spk.big_endian);
+    var intlen: f64 = _jyotish_spk_f64(&dir + 8, spk.big_endian);
+    var rsize: f64 = _jyotish_spk_f64(&dir + 16, spk.big_endian);
+    var n: f64 = _jyotish_spk_f64(&dir + 24, spk.big_endian);
+    var sound = _jyotish_is_finite(init) == 1 && _jyotish_is_finite(intlen) == 1 && intlen > 0.0;
+    if (sound == 0) { return _jyotish_spk_bad_segment(s, "invalid INIT/INTLEN in directory", err); }
+    sound = rsize >= f64_from(2 + lay.components) && rsize <= f64_from(_JYOTISH_JPL_DAF_MAX_RECORD_WORDS);
+    sound = sound && _jyotish_spk_whole(rsize) == 1 && n >= 1.0 && _jyotish_spk_whole(n) == 1;
+    if (sound == 0) { return _jyotish_spk_bad_segment(s, "invalid RSIZE/N in directory", err); }
+    lay.rsize = f64_to_i64_sat(rsize);
+    if ((lay.rsize - 2) % lay.components != 0) {
+        return _jyotish_spk_bad_segment(s, "RSIZE does not match the segment type", err);
+    }
+    # A segment has under 2^31 words, so a product that is rounded is one that is too large.
+    var words: f64 = n * rsize;
+    if (words != f64_from(lay.last_word - lay.first_word + 1 - 4)) {
+        return _jyotish_spk_bad_segment(s, "record count disagrees with segment length", err);
+    }
+    lay.init = init;
+    lay.intlen = intlen;
+    lay.n_records = f64_to_i64_sat(n);
+    lay.ncoef = (lay.rsize - 2) / lay.components;
+    return JYOTISH_ERR_NONE;
+}
+
+# Opens the SPK kernel at `path` and reads what its segments are: Rust's `SpkFile::open`. `spk` is one that
+# jyotish_spk_file_init has made; what it held is closed and freed. A null path is JYOTISH_ERR_INVALID_PARAMETER; a file
+# that cannot be opened or read JYOTISH_ERR_IO, with the system's number for why; one that is no SPK file, or a damaged
+# one, JYOTISH_ERR_EPHEMERIS; and memory that is refused JYOTISH_ERR_OUT_OF_MEMORY. The reason is then in `err`, which
+# may be 0, and `spk` is as it was.
+fn jyotish_spk_file_open(spk: *JyotishSpkFile, path: cstring, err: *JyotishError): i64 {
+    if (path == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "an SPK file needs a path", 0, 0);
+    }
+    var flags = O_RDONLY;
+    #ifndef CYRIUS_TARGET_WIN
+    #ifndef CYRIUS_TARGET_AGNOS
+    flags = flags | O_CLOEXEC;                       # as Rust's File::open has it
+    #endif
+    #endif
+    var got: JyotishSpkFile;
+    jyotish_spk_file_init(&got, spk.internal_name.owner);
+    got.fd = file_open(path, flags, 0);
+    if (got.fd < 0) { return _jyotish_fail(err, JYOTISH_ERR_IO, "cannot open {s}: error {i}", path, -got.fd); }
+    var size = xlseek(got.fd, 0, 2);
+    var e = JYOTISH_ERR_NONE;
+    if (size < 0) {
+        e = _jyotish_fail(err, JYOTISH_ERR_IO, "cannot measure {s}: error {i}", path, -size);
+    } else {
+        e = _jyotish_spk_read_index(&got, size, err);
+    }
+    for (var k = 0; k < got.layouts.len && e == JYOTISH_ERR_NONE; k += 1) {
+        var lay: *JyotishSpkLayout = _jyotish_spk_layout(&got, k);
+        if (lay.components > 0) { e = _jyotish_spk_read_layout(&got, k, size, err); }
+    }
+    if (e != JYOTISH_ERR_NONE) {
+        jyotish_spk_file_drop(&got);
+        return e;
+    }
+    #ifdef JYOTISH_LOGGING
+    var order = "Little";
+    if (got.big_endian == 1) { order = "Big"; }
+    _jyotish_event(SK_DEBUG, "jyotish::jpl", "opened SPK kernel", "path={s} segments={i} endian={s}", path,
+      got.segments.len, order);
+    #endif
+    jyotish_spk_file_drop(spk);
+    memcpy(spk, &got, sizeof(JyotishSpkFile));
+    return JYOTISH_ERR_NONE;
+}
+
+# ── what a kernel has ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# The kernel's internal file name, "NIO2SPK" for DE440's: text that is the kernel's own, to be read and not changed.
+#must_use
+fn jyotish_spk_file_internal_name(spk: *JyotishSpkFile): *JyotishBuf {
+    return _jyotish_spk_file_name(spk);
+}
+
+# The kernel's segments in the file's order: an array whose element is a JyotishSpkSegment, the kernel's own, to be read
+# and not changed. Where two of a body overlap, the later one holds.
+#must_use
+fn jyotish_spk_file_segments(spk: *JyotishSpkFile): *JyotishBuf {
+    return _jyotish_spk_file_segments(spk);
+}
+
+# 1 when the kernel has a segment for the body `id`.
+#must_use
+fn _jyotish_spk_has(spk: *JyotishSpkFile, id): i64 {
+    for (var k = 0; k < spk.segments.len; k += 1) {
+        var s: *JyotishSpkSegment = _jyotish_spk_segment(spk, k);
+        if (s.target == id) { return 1; }
+    }
+    return 0;
+}
+
+# The NAIF number that stands for `planet` in this kernel: jyotish_naif_id's, or for a planet whose centre the kernel
+# has not the barycentre of its system, 5 for Jupiter's 599. −1 for a number that is no body.
+#
+# DE440 and DE441 have the centres of Mercury and Venus, and only the barycentres from Mars on. Those are off by some
+# 0.2 m for Mars, 230 km for Jupiter, 290 for Saturn, 40 for Uranus, 75 for Neptune and 2,100 for Pluto: at most some
+# 75, 50, 3, 3.5 and 100 mas seen from the Earth, from Jupiter on. A kernel merged with NAIF's satellites has the
+# centres.
+#must_use
+fn jyotish_spk_file_planet_id(spk: *JyotishSpkFile, planet): i64 {
+    var id = jyotish_naif_id(planet);
+    if (id > 100 && id % 100 == 99 && _jyotish_spk_has(spk, id) == 0) { return id / 100; }
+    return id;
+}
+
+# ── a state ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# (Σ cₖ Tₖ(s), Σ cₖ T′ₖ(s)) of the `n` coefficients at `c`, at least one: a Chebyshev series and its derivative, by the
+# recurrences Tₖ₊₁ = 2s Tₖ − Tₖ₋₁ and T′ₖ₊₁ = 2Tₖ + 2s T′ₖ − T′ₖ₋₁, as JPL's testeph and NAIF's CHBINT have them, with
+# Kahan's sums.
+#must_use
+fn _jyotish_chebyshev(c: *f64, n, s: f64): (f64, f64) {
+    var value: JyotishKahanSum;
+    var deriv: JyotishKahanSum;
+    jyotish_kahan_sum_new(&value);
+    jyotish_kahan_sum_new(&deriv);
+    jyotish_kahan_sum_add(&value, c[0]);
+    if (n > 1) {
+        jyotish_kahan_sum_add(&value, c[1] * s);
+        jyotish_kahan_sum_add(&deriv, c[1]);
+    }
+    var t_prev: f64 = 1.0;
+    var t: f64 = s;
+    var d_prev: f64 = 0.0;
+    var d: f64 = 1.0;
+    for (var k = 2; k < n; k += 1) {
+        var t_next: f64 = 2.0 * s * t - t_prev;
+        var d_next: f64 = 2.0 * t + 2.0 * s * d - d_prev;
+        t_prev = t;
+        t = t_next;
+        d_prev = d;
+        d = d_next;
+        jyotish_kahan_sum_add(&value, c[k] * t);
+        jyotish_kahan_sum_add(&deriv, c[k] * d);
+    }
+    return (jyotish_kahan_sum_sum(&value), jyotish_kahan_sum_sum(&deriv));
+}
+
+# The record of the layout that holds `et`, or the first or the last for a time before or after them.
+#must_use
+fn _jyotish_spk_record_index(lay: *JyotishSpkLayout, et: f64): i64 {
+    var x: f64 = f64_floor((et - lay.init) / lay.intlen);
+    if (x <= 0.0) { return 0; }
+    if (x >= f64_from(lay.n_records)) { return lay.n_records - 1; }
+    return f64_to_i64_sat(x);
+}
+
+# Puts at `out`, six f64s, the position in km and velocity in km/s that segment `k`, of type 2 or 3, gives at `et`. Its
+# record is read unless it is the one held.
+fn _jyotish_spk_evaluate(out: *f64, spk: *JyotishSpkFile, k, et: f64, err: *JyotishError): i64 {
+    var lay: *JyotishSpkLayout = _jyotish_spk_layout(spk, k);
+    var words: *JyotishBuf = _jyotish_spk_layout_words(lay);
+    var index = _jyotish_spk_record_index(lay, et);
+    if (lay.held != index) {
+        lay.held = -1;
+        if (_jyotish_buf_reserve(words, lay.rsize, 8) != JYOTISH_ERR_NONE) { return _jyotish_spk_no_memory(err); }
+        var offset = (lay.first_word - 1 + index * lay.rsize) * 8;
+        var e = _jyotish_spk_read_at(spk.fd, offset, words.ptr, lay.rsize * 8, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (spk.big_endian == 1) {
+            for (var j = 0; j < lay.rsize; j += 1) {
+                store64(words.ptr + 8 * j, _jyotish_spk_word(words.ptr + 8 * j, 1));
+            }
+        }
+        lay.held = index;
+    }
+    var rec: *f64 = _jyotish_spk_record(lay);
+    var mid: f64 = rec[0];
+    var radius: f64 = rec[1];
+    var sound = _jyotish_is_finite(radius) == 1 && radius > 0.0 && _jyotish_is_finite(mid) == 1;
+    if (sound == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK file: corrupt Chebyshev record (RADIUS ≤ 0)", 0, 0);
+    }
+    var s: f64 = (et - mid) / radius;
+    for (var i = 0; i < lay.components; i += 1) {
+        var value, deriv = _jyotish_chebyshev(rec + 2 + i * lay.ncoef, lay.ncoef, s);
+        out[i] = value;
+        if (lay.components == 3) { out[i + 3] = deriv / radius; }
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# The segments from a body to where its chain of centres ends: `segs[i]` gives the body `nodes[i]` from `nodes[i + 1]`,
+# for `len` of them.
+struct JyotishSpkChain { len; nodes: i64[17]; segs: i64[16]; }
+
+# Makes `err` why the segment `s`, wanted for the body `node`, cannot be evaluated: `why` has places for its name, the
+# body and `number`. Returns JYOTISH_ERR_EPHEMERIS.
+fn _jyotish_spk_unsupported(s: *JyotishSpkSegment, why: cstring, node, number, err: *JyotishError): i64 {
+    var said: JyotishBuf;
+    jyotish_buf_init(&said, 0);
+    var e = _jyotish_fail4(err, JYOTISH_ERR_EPHEMERIS, why, _jyotish_spk_quoted(&said, s.name.ptr, s.name.len), node,
+      number, 0);
+    jyotish_buf_drop(&said);
+    return e;
+}
+
+# Finds at `out` the last segment of the file for `body` whose time has `et`, or −1 when the kernel has none for it at
+# all. JYOTISH_ERR_EPHEMERIS, with the span of those it has, when none has `et`.
+fn _jyotish_spk_find(out, spk: *JyotishSpkFile, body, et: f64, err: *JyotishError): i64 {
+    var found = 0;
+    var from: f64 = 0.0;                             # lit: set with the first segment found
+    var to: f64 = 0.0;                               # lit: likewise
+    for (var k = spk.segments.len - 1; k >= 0; k -= 1) {
+        var s: *JyotishSpkSegment = _jyotish_spk_segment(spk, k);
+        if (s.target == body) {
+            if (s.start_et <= et && et <= s.end_et) {
+                store64(out, k);
+                return JYOTISH_ERR_NONE;
+            }
+            if (found == 0) {
+                from = s.start_et;
+                to = s.end_et;
+            }
+            found = 1;
+            from = _jyotish_min(from, s.start_et);
+            to = _jyotish_max(to, s.end_et);
+        }
+    }
+    store64(out, -1);
+    if (found == 0) { return JYOTISH_ERR_NONE; }
+    var jd: f64 = JYOTISH_J2000_0 + et / _JYOTISH_JPL_SECONDS_PER_DAY;
+    from = JYOTISH_J2000_0 + from / _JYOTISH_JPL_SECONDS_PER_DAY;
+    to = JYOTISH_J2000_0 + to / _JYOTISH_JPL_SECONDS_PER_DAY;
+    return _jyotish_fail4(err, JYOTISH_ERR_EPHEMERIS,
+      "SPK kernel has no data for body {i} at JD {:.4} TDB (segments span JD {:.4}–{:.4})", body, load64(&jd),
+      load64(&from), load64(&to));
+}
+
+# Follows `body` at `et` from each segment's centre to the next, to the solar system's barycentre or a body that has no
+# segment. A segment that cannot be evaluated, and a chain that is too long or meets itself, are JYOTISH_ERR_EPHEMERIS.
+fn _jyotish_spk_follow(chain: *JyotishSpkChain, spk: *JyotishSpkFile, body, et: f64, err: *JyotishError): i64 {
+    chain.len = 0;
+    chain.nodes[0] = body;
+    var node = body;
+    while (node != JYOTISH_NAIF_SOLAR_SYSTEM_BARYCENTER) {
+        var k = 0;
+        var e = _jyotish_spk_find(&k, spk, node, et, err);
+        if (e != JYOTISH_ERR_NONE || k < 0) { return e; }
+        var s: *JyotishSpkSegment = _jyotish_spk_segment(spk, k);
+        var lay: *JyotishSpkLayout = _jyotish_spk_layout(spk, k);
+        if (lay.components == 0) {
+            return _jyotish_spk_unsupported(s,
+              "SPK segment {s} for {i} has data type {i}; only types 2 and 3 are supported", node, s.data_type, err);
+        }
+        if (s.frame != _JYOTISH_JPL_J2000_FRAME) {
+            return _jyotish_spk_unsupported(s,
+              "SPK segment {s} for {i} is in frame {i}; only J2000/ICRF (1) is supported", node, s.frame, err);
+        }
+        node = s.center;
+        if (chain.len == _JYOTISH_JPL_MAX_CHAIN || _jyotish_spk_place(chain, node) >= 0) {
+            return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS,
+              "SPK centre chain for {i} is cyclic or longer than {i}", body, _JYOTISH_JPL_MAX_CHAIN);
+        }
+        chain.segs[chain.len] = k;
+        chain.len = chain.len + 1;
+        chain.nodes[chain.len] = node;
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# Where the body `node` stands in the chain, or −1.
+#must_use
+fn _jyotish_spk_place(chain: *JyotishSpkChain, node): i64 {
+    for (var k = 0; k <= chain.len; k += 1) {
+        if (chain.nodes[k] == node) { return k; }
+    }
+    return -1;
+}
+
+# JYOTISH_ERR_NONE for a time that is finite, and otherwise JYOTISH_ERR_INVALID_PARAMETER with the reason in `err`.
+#must_use
+fn _jyotish_spk_check_finite(t: f64, err: *JyotishError): i64 {
+    if (_jyotish_is_finite(t) == 1) { return JYOTISH_ERR_NONE; }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "epoch must be finite, got {}", load64(&t), 0);
+}
+
+# Puts at `out`, six f64s, the position in km and velocity in km/s of the body `target` from the body `center` at `et`:
+# what the segments from each to the first body common to both add up to. `out` is written only on success.
+fn _jyotish_spk_state_vector(out: *f64, spk: *JyotishSpkFile, target, center, et: f64, err: *JyotishError): i64 {
+    var there: JyotishSpkChain;
+    var here: JyotishSpkChain;
+    var e = _jyotish_spk_check_finite(et, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_spk_follow(&there, spk, target, et, err); }
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_spk_follow(&here, spk, center, et, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var up = 0;
+    while (up <= there.len && _jyotish_spk_place(&here, there.nodes[up]) < 0) { up += 1; }
+    if (up > there.len) {
+        return _jyotish_fail4(err, JYOTISH_ERR_EPHEMERIS,
+          "SPK kernel has no common centre for {i} (chain ends at {i}) and {i} (chain ends at {i})", target,
+          there.nodes[there.len], center, here.nodes[here.len]);
+    }
+    var down = _jyotish_spk_place(&here, there.nodes[up]);
+    var sum: f64[6];
+    var one: f64[6];
+    for (var j = 0; j < 6; j += 1) { sum[j] = 0.0; }
+    for (var k = 0; k < up; k += 1) {
+        e = _jyotish_spk_evaluate(&one, spk, there.segs[k], et, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        for (var j = 0; j < 6; j += 1) { sum[j] = sum[j] + one[j]; }
+    }
+    for (var k = 0; k < down; k += 1) {
+        e = _jyotish_spk_evaluate(&one, spk, here.segs[k], et, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        for (var j = 0; j < 6; j += 1) { sum[j] = sum[j] - one[j]; }
+    }
+    for (var j = 0; j < 6; j += 1) { out[j] = sum[j]; }
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `pos` and `vel`, three f64s each, the geometric position in km and velocity in km/s on the ICRF of the body
+# `target` from the body `center`, NAIF's numbers, at `et`, TDB seconds from J2000.0. Each body is followed from centre
+# to centre, the Moon to the Earth and Moon's barycentre and on to the solar system's, up to the first that both have.
+#
+# A time that is not finite is JYOTISH_ERR_INVALID_PARAMETER. A time that a segment on the way does not have, bodies
+# that nothing links, a segment of another type or frame and a damaged record are JYOTISH_ERR_EPHEMERIS; a file that
+# cannot be read any more is JYOTISH_ERR_IO, and memory that is refused JYOTISH_ERR_OUT_OF_MEMORY. The reason is then in
+# `err`, which may be 0, and `pos` and `vel` are as they were.
+fn jyotish_spk_file_state_et(spk: *JyotishSpkFile, pos: *f64, vel: *f64, target, center, et: f64,
+  err: *JyotishError): i64 {
+    var s: f64[6];
+    var e = _jyotish_spk_state_vector(&s, spk, target, center, et, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var j = 0; j < 3; j += 1) {
+        pos[j] = s[j];
+        vel[j] = s[j + 3];
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# jyotish_spk_file_state_et at the JD `jd_tdb` of TDB. A Julian date of now is good to some 40 µs, a metre of the
+# Earth's motion; seconds from J2000.0 are finer.
+fn jyotish_spk_file_state(spk: *JyotishSpkFile, pos: *f64, vel: *f64, target, center, jd_tdb: f64,
+  err: *JyotishError): i64 {
+    var e = _jyotish_spk_check_finite(jd_tdb, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var et: f64 = (jd_tdb - JYOTISH_J2000_0) * _JYOTISH_JPL_SECONDS_PER_DAY;
+    return jyotish_spk_file_state_et(spk, pos, vel, target, center, et, err);
+}
+
+# ── apparent places ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# TDB − TT in seconds at the JD `jd_tt` of TT, by the two terms of USNO Circular 179, eq. 2.6; the rest are some tens of
+# microseconds.
+#must_use
+fn _jyotish_tdb_minus_tt(jd_tt: f64): f64 {
+    var g: f64 = _jyotish_to_radians(357.53 + 0.98560028 * (jd_tt - JYOTISH_J2000_0));
+    var once: f64 = _jyotish_sin(g);
+    var twice: f64 = _jyotish_sin(2.0 * g);
+    return 0.001657 * once + 0.000014 * twice;
+}
+
+# The dot product of the vectors `a` and `b`.
+#must_use
+fn _jyotish_dot(a: *f64, b: *f64): f64 {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+# Puts `a` − `b` at `out`.
+fn _jyotish_sub(out: *f64, a: *f64, b: *f64): i64 {
+    for (var k = 0; k < 3; k += 1) { out[k] = a[k] - b[k]; }
+    return 0;
+}
+
+# Puts `a` times `k` at `out`, which may be `a`.
+fn _jyotish_scale(out: *f64, a: *f64, k: f64): i64 {
+    for (var j = 0; j < 3; j += 1) { out[j] = a[j] * k; }
+    return 0;
+}
+
+# Puts at `out`, a unit vector, the direction `p` as an observer sees it who moves at `beta`, in units of light's speed,
+# `s` au from the Sun: the relativistic aberration, SOFA's iauAb. `out` may be `p`.
+fn _jyotish_aberrate(out: *f64, p: *f64, beta: *f64, s: f64): i64 {
+    var bb: f64 = _jyotish_dot(beta, beta);
+    var bm1: f64 = f64_sqrt(1.0 - bb);
+    var pdv: f64 = _jyotish_dot(p, beta);
+    var w1: f64 = 1.0 + pdv / (1.0 + bm1);
+    var w2: f64 = _JYOTISH_ABERRATION_SUN_SCHWARZSCHILD_AU / s;
+    var v: f64[3];
+    for (var i = 0; i < 3; i += 1) { v[i] = p[i] * bm1 + w1 * beta[i] + w2 * (beta[i] - pdv * p[i]); }
+    var n: f64 = f64_sqrt(_jyotish_dot(&v, &v));
+    return _jyotish_scale(out, &v, 1.0 / n);
+}
+
+# Puts at `out` the apparent geocentric place of `planet`, the Sun, the Moon or a planet, at the JD `jd_tt` of TT on the
+# true ecliptic and equinox of date: the kernel's counterpart of jyotish_apparent_position, by vectors, as the IERS
+# Conventions (2010) and SOFA have them.
+#
+# 1. Light-time: the body where it was when its light left, the Earth where it is now, to 0.1 µs.
+# 2. The Sun's deflection of light (SOFA's iauLd), but for the Sun itself. The planets' is left out.
+# 3. Aberration, relativistic, by the Earth's velocity from the solar system's barycentre.
+# 4. To the mean ecliptic and equinox of date (the frame bias, the IAU 2006 precession and obliquity), and the nutation
+#    in longitude to the true equinox.
+#
+# The distance is the one the light came, in au. With JPL's DE440 the Sun, the Moon and the inner planets agree with JPL
+# Horizons to 0.7 mas rms and 2 mas at most over 1968–2024, once its IAU 1976/80 ecliptic, some 50 mas from the IAU 2006
+# one, is allowed for. From Mars on a DE kernel has the barycentre of a planet's system: see jyotish_spk_file_planet_id.
+#
+# A number that is no body and a date that is not finite are JYOTISH_ERR_INVALID_PARAMETER; the rest is refused as
+# jyotish_spk_file_state_et does it. `out` is then as it was.
+fn jyotish_spk_file_apparent_position(spk: *JyotishSpkFile, out: *JyotishTypedPosition, planet, jd_tt: f64,
+  err: *JyotishError): i64 {
+    var e = _jyotish_planet_check(planet, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_spk_check_finite(jd_tt, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var body = jyotish_spk_file_planet_id(spk, planet);
+    var tdb: f64 = _jyotish_tdb_minus_tt(jd_tt);
+    var et: f64 = (jd_tt - JYOTISH_J2000_0) * _JYOTISH_JPL_SECONDS_PER_DAY + tdb;
+    var barycenter = JYOTISH_NAIF_SOLAR_SYSTEM_BARYCENTER;
+    var earth: f64[6];
+    var sun: f64[6];
+    e = _jyotish_spk_state_vector(&earth, spk, JYOTISH_NAIF_EARTH, barycenter, et, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_spk_state_vector(&sun, spk, _JYOTISH_JPL_SUN, barycenter, et, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+
+    var at: f64[6];                                  # the body when its light left
+    var rho: f64[3];                                 # ... from the Earth now
+    var dist_km: f64 = 0.0;
+    var tau: f64 = 0.0;
+    for (var pass = 0; pass < 10; pass += 1) {
+        e = _jyotish_spk_state_vector(&at, spk, body, barycenter, et - tau, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        _jyotish_sub(&rho, &at, &earth);
+        dist_km = f64_sqrt(_jyotish_dot(&rho, &rho));
+        var next: f64 = dist_km / _JYOTISH_JPL_C_KM_S;
+        var moved: f64 = f64_abs(next - tau);
+        tau = next;
+        if (moved < 0.0000001) { break; }
+    }
+    var p: f64[3];
+    _jyotish_scale(&p, &rho, 1.0 / dist_km);
+
+    var sun_to_earth: f64[3];
+    _jyotish_sub(&sun_to_earth, &earth, &sun);
+    var em_km: f64 = f64_sqrt(_jyotish_dot(&sun_to_earth, &sun_to_earth));
+    var em: f64 = em_km / _JYOTISH_JPL_AU_KM;
+    if (body != _JYOTISH_JPL_SUN) {
+        var q: f64[3];
+        _jyotish_sub(&q, &at, &sun);
+        var q_km: f64 = f64_sqrt(_jyotish_dot(&q, &q));
+        _jyotish_scale(&q, &q, 1.0 / q_km);
+        _jyotish_scale(&sun_to_earth, &sun_to_earth, 1.0 / em_km);
+        _jyotish_deflect_by_sun(&p, &p, &q, &sun_to_earth, em);
+    }
+    var beta: f64[3];
+    for (var k = 0; k < 3; k += 1) { beta[k] = earth[k + 3] / _JYOTISH_JPL_C_KM_S; }
+    _jyotish_aberrate(&p, &p, &beta, em);
+
+    var mean_lon, lat, unit = jyotish_icrs_to_ecliptic_of_date(&p, jd_tt);
+    var dpsi: f64 = jyotish_nutation_longitude(jd_tt);
+    var lon: f64 = jyotish_normalize_degrees(mean_lon + dpsi);
+    return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, lat, dist_km / _JYOTISH_JPL_AU_KM,
+      jd_tt);
 }

@@ -41,10 +41,27 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M6 part 2: `transit` | done 2026-12-20 (7df8e5c) |
 | M6 part 3: `phenomena` | done 2026-12-20 (d9b5468) |
 | M6 part 4: `riseset` | done 2026-12-20 (ace7190) |
-| M6 part 5: `eclipse` | done 2026-12-20, not yet committed |
-| M7, M8 | — |
+| M6 part 5: `eclipse` | done 2026-12-20 (0f36623) |
+| M7: `jpl` | done 2026-12-21, not yet committed |
+| M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M7, 2026-12-21
+
+- **Every module of 1.1.0 but the falak bridge is ported**: 373 of 373 items of its surface have their names or an ADR 002 row, 22 of them M7's. It took one part.
+- **`src/jpl.cyr`**: the reader of NAIF's SPK kernels, both byte orders and types 2 and 3; the state of any body in one from any other; and the apparent place of a body by
+  vectors, as the IERS Conventions and SOFA have it. 1.1.0's `daf.rs` is in it.
+- **An open kernel holds a file and its own memory**: `jyotish_spk_file_init`, `_open` and `_drop`. It belongs to one thread (ADR 002 row 14), so 1.1.0's test that its
+  type is `Send` and `Sync` is the one test not carried; the ledger names the row. A failed `_open` leaves an open kernel as it was.
+- **A file's bytes are not trusted**: every place is checked against the file's length first, and a list of summary records that comes back on itself is found without
+  memory of its own, by Brent's method, with the same record in the message as 1.1.0's.
+- **The bits gate**: 49,633 rows, 5,189 of them `jpl`'s and 14 its constants. 2,572 open a kernel, whole or damaged; JPL's DE440 itself is among them, asked for 391 states
+  and 190 places. The parity harness takes 512 tokens a side now, for a kernel of 50 segments.
+- **Fuzzing**: `tests/jpl.fcyr`, 20,000 kernels damaged in up to four places or cut, under both poison modes: 11,214 opened, 49,809 states and places given, nothing broken.
+- **Against Horizons**, with DE440 (`tests/jpl_de440.tcyr`): the planets' states to 1 mm, and the apparent places of the Sun, the Moon, Mercury, Venus and Mars to 0.66 mas
+  rms and 1.96 at most, as 1.1.0 documents. The suite reads the kernel where `published.py --fetch` puts it, or the one `JYOTISH_SPK` names; without either it says so.
+- **Not tested**: the read that is asked again after a signal (`EINTR`), which a regular file does not give.
 
 ### M6 part 5, 2026-12-20
 
@@ -404,13 +421,14 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 47 files in `[lib]`, through M6: 7,020 lines by hand, and 28,909 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 48 files in `[lib]`, through M7: 8,027 lines by hand, and 28,962 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-33 suites, 877 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 349 are ported, and all
-49 of its benches; its 114 documentation examples wait for M8. The golden replay is 44,430 rows, bit for bit, and the sky gate 11,318 places.
+35 suites, 996 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 366 are ported,
+13 are held with the falak bridge, one is not carried (ADR 002 row 14), and 24 wait for M8, with 109 documentation examples. All 49 of its benches have their
+twins. The golden replay is 49,633 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -424,7 +442,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M7**: `jpl`, the reader of JPL's SPK kernels, with fuzzed headers, summaries and records. Then M8, the release.
+**M8**, the release: 1.1.0's integration tests and documentation examples, the migration guide from ADR 002, the release workflow, and `literals.py --complete`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

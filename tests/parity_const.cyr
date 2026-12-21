@@ -147,6 +147,29 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_FRAMES_DP_5;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "jpl/daf.rs::RECORD_BYTES") == 1) { return (1, _JYOTISH_JPL_DAF_RECORD_BYTES); }
+    if (_par_eq(p, n, "jpl/daf.rs::FTP_OFFSET") == 1) { return (1, _JYOTISH_JPL_DAF_FTP_OFFSET); }
+    if (_par_eq(p, n, "jpl/daf.rs::MAX_RECORD_WORDS") == 1) { return (1, _JYOTISH_JPL_DAF_MAX_RECORD_WORDS); }
+    if (_par_eq(p, n, "jpl/daf.rs::SUMMARY_WORDS") == 1) { return (1, _JYOTISH_JPL_DAF_SUMMARY_WORDS); }
+    if (_par_eq(p, n, "jpl/daf.rs::MAX_SUMMARIES") == 1) { return (1, _JYOTISH_JPL_DAF_MAX_SUMMARIES); }
+    if (_par_eq(p, n, "jpl/mod.rs::SOLAR_SYSTEM_BARYCENTER") == 1) { return (1, JYOTISH_NAIF_SOLAR_SYSTEM_BARYCENTER); }
+    if (_par_eq(p, n, "jpl/mod.rs::EARTH_MOON_BARYCENTER") == 1) { return (1, JYOTISH_NAIF_EARTH_MOON_BARYCENTER); }
+    if (_par_eq(p, n, "jpl/mod.rs::EARTH") == 1) { return (1, JYOTISH_NAIF_EARTH); }
+    if (_par_eq(p, n, "jpl/mod.rs::SUN") == 1) { return (1, _JYOTISH_JPL_SUN); }
+    if (_par_eq(p, n, "jpl/mod.rs::J2000_FRAME") == 1) { return (1, _JYOTISH_JPL_J2000_FRAME); }
+    if (_par_eq(p, n, "jpl/mod.rs::SECONDS_PER_DAY") == 1) {
+        x = _JYOTISH_JPL_SECONDS_PER_DAY;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "jpl/mod.rs::AU_KM") == 1) {
+        x = _JYOTISH_JPL_AU_KM;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "jpl/mod.rs::C_KM_S") == 1) {
+        x = _JYOTISH_JPL_C_KM_S;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "jpl/mod.rs::MAX_CHAIN") == 1) { return (1, _JYOTISH_JPL_MAX_CHAIN); }
     if (_par_eq(p, n, "nutation.rs::TURNAS") == 1) {
         x = _JYOTISH_NUTATION_TURNAS;
         return (1, load64(&x));

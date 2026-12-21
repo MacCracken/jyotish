@@ -1,0 +1,684 @@
+# jpl.tcyr — the reader of NAIF's SPK kernels, on small kernels written here: 1.1.0's tests, what the port refuses, and
+# whose memory and files are whose. Values are parity.tcyr's; JPL's own kernel is jpl_de440.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/jpl.cyr"
+include "tests/spk_writer.cyr"
+
+const DAY = 86400.0;
+
+# 1.1.0's test kernel. The Earth and Moon's barycentre: two records of a day, of degree 3.
+var EMB: f64[28] = {
+    -43200.0, 43200.0, 100000000.0, 2000.0, 30.0, 4.0, -50000000.0, 1000.0, -20.0, 1.0, 20000000.0, -500.0, 10.0, -2.0,
+    43200.0, 43200.0, 100004000.0, 2100.0, -25.0, 3.0, -49998000.0, 900.0, 15.0, -1.5, 19999000.0, -450.0, -8.0, 2.5
+};
+# The Moon from it, of type 3 and degree 2: x, y, z, vx, vy, vz.
+var MOON: f64[20] = {
+    0.0, 86400.0, 300000.0, 100.0, 5.0, -200000.0, 80.0, -4.0, 100000.0, -60.0, 3.0, 0.5, 0.01, 0.001, -0.4, 0.02,
+    -0.002, 0.3, -0.03, 0.003
+};
+# The Earth from it, of type 2 and degree 1.
+var EARTH: f64[8] = { 0.0, 86400.0, -4000.0, 10.0, 3000.0, -8.0, -1500.0, 4.0 };
+# Mars on a frame that is not supported, and a later Earth over half a day that holds there.
+var MARS: f64[9] = { 0.0, 86400.0, 1.0, 2.0, 3.0, -86400.0, 172800.0, 5.0, 1.0 };
+var LATER: f64[9] = { 21600.0, 21600.0, 1.0, 2.0, 3.0, 0.0, 43200.0, 5.0, 1.0 };
+var NOTHING: f64[10];
+
+var path = 0;                    # this process's own file, for the kernels
+var spk: *JyotishSpkFile = 0;
+var err: *JyotishError = 0;
+var said: *JyotishBuf = 0;
+
+# Makes 1.1.0's test kernel, in memory.
+fn make_small(big): i64 {
+    spk_begin(big);
+    spk_series("EMB", 3, 0, 2, -DAY, DAY, &EMB, 14, 2);
+    spk_series("MOON", 301, 3, 3, -DAY, 2.0 * DAY, &MOON, 20, 1);
+    spk_series("EARTH", 399, 3, 2, -DAY, 2.0 * DAY, &EARTH, 8, 1);
+    spk_segment("JUPITER-T21", 5, 0, 1, 21, -DAY, DAY, &NOTHING, 10);
+    spk_segment("MARS-ECLIP", 4, 0, 17, 2, -DAY, DAY, &MARS, 9);
+    return spk_segment("EARTH-OVERRIDE", 399, 3, 1, 2, 0.0, DAY / 2.0, &LATER, 9);
+}
+
+# Saves the kernel in memory and opens it. Returns the code.
+fn open_made(k: *JyotishSpkFile): i64 {
+    if (spk_save(path, spk_size()) == 0) { return 0 - 1; }
+    return jyotish_spk_file_open(k, path, err);
+}
+
+# 1 when the last refusal was of the kind `code` and its text has `words`.
+fn told(e, code, words): i64 {
+    said.len = 0;
+    if (e != code || err.code != code) { return 0; }
+    if (jyotish_error_display(err, said) != JYOTISH_ERR_NONE) { return 0; }
+    if (_jyotish_buf_append(said, "", 1, 1) != JYOTISH_ERR_NONE) { return 0; }
+    return strstr(said.ptr, words) >= 0;
+}
+
+# 1 when the numbers at `got` are those at `want`, to `tol` of each or of 1, whichever is more.
+fn close(got: *f64, want: *f64, n, tol: f64): i64 {
+    for (var k = 0; k < n; k += 1) {
+        var off: f64 = f64_abs(got[k] - want[k]);
+        if ((off <= tol * _jyotish_max(f64_abs(want[k]), 1.0)) == 0) { return 0; }
+    }
+    return 1;
+}
+
+# 1 when `x` is `want` to `tol`.
+fn near(x: f64, want: f64, tol: f64): i64 {
+    var off: f64 = x - want;
+    return f64_abs(off) < tol;
+}
+
+# ── the reference: Tₖ(s) = cos(k arccos s) ──────────────────────────────────────────────────────────────────────────
+
+# (Σ cₖ Tₖ(s), Σ cₖ T′ₖ(s)) by the definition: T′ₖ(s) = k sin(kθ) / sin θ, and (±1)ᵏ⁺¹ k² at the ends.
+fn by_cosines(c: *f64, n, s: f64): (f64, f64) {
+    var th: f64 = _jyotish_acos(s);
+    var value: f64 = 0.0;
+    var deriv: f64 = 0.0;
+    var sign: f64 = s;                               # sᵏ⁺¹ at the ends
+    for (var k = 0; k < n; k += 1) {
+        var kf: f64 = f64_from(k);
+        var d: f64 = sign * kf * kf;
+        if (f64_abs(s) != 1.0) { d = kf * _jyotish_sin(kf * th) / _jyotish_sin(th); }
+        var t: f64 = _jyotish_cos(kf * th);
+        value = value + c[k] * t;
+        deriv = deriv + c[k] * d;
+        sign = sign * s;
+    }
+    return (value, deriv);
+}
+
+# Puts at `out`, six f64s, what a record of `parts` series, 3 or 6, of `n` coefficients gives at `et`.
+fn by_record(out: *f64, rec: *f64, parts, n, et: f64): i64 {
+    var s: f64 = (et - rec[0]) / rec[1];
+    for (var i = 0; i < parts; i += 1) {
+        var value, deriv = by_cosines(rec + 2 + i * n, n, s);
+        out[i] = value;
+        if (parts == 3) { out[i + 3] = deriv / rec[1]; }
+    }
+    return 0;
+}
+
+# The barycentre's record that has `et`.
+fn emb_at(et: f64): *f64 {
+    var p: *f64 = &EMB;
+    if (et < 0.0) { return p; }
+    return p + 14;
+}
+
+# 1 when the kernel's state of `target` from `center` at `et` is what is at `want`, to 1e-14.
+fn is_state(k: *JyotishSpkFile, target, center, et: f64, want: *f64): i64 {
+    var s: f64[6];
+    if (jyotish_spk_file_state_et(k, &s, &s + 24, target, center, et, err) != JYOTISH_ERR_NONE) { return 0; }
+    return close(&s, want, 6, 0.00000000000001);
+}
+
+# rust src/jpl/tests.rs: chebyshev_matches_trigonometric_definition
+fn chebyshev() {
+    test_group("a Chebyshev series");
+    var c: f64[7] ;
+    c[0] = 0.7;
+    c[1] = -1.3;
+    c[2] = 2.1;
+    c[3] = 0.4;
+    c[4] = -0.9;
+    c[5] = 0.05;
+    c[6] = 1.7;
+    var at: f64[7];
+    at[0] = -0.999;
+    at[1] = -0.5;
+    at[2] = -0.1;
+    at[3] = 0.0;
+    at[4] = 0.3;
+    at[5] = 0.77;
+    at[6] = 0.999;
+    var ok = 0;
+    for (var k = 0; k < 7; k += 1) {
+        var v, d = _jyotish_chebyshev(&c, 7, at[k]);
+        var vr, dr = by_cosines(&c, 7, at[k]);
+        if (near(v, vr, 0.0000000000001) == 1 && near(d, dr, 0.00000000001) == 1) { ok += 1; }
+    }
+    assert_eq(ok, 7, "is Σ cₖ cos(kθ), and its derivative Σ cₖ k sin(kθ)/sin θ");
+    var sum: f64 = 0.0;
+    var squares: f64 = 0.0;
+    for (var k = 0; k < 7; k += 1) {
+        sum = sum + c[k];
+        squares = squares + c[k] * f64_from(k * k);
+    }
+    var v, d = _jyotish_chebyshev(&c, 7, 1.0);
+    assert(near(v, sum, 0.0000000000001) == 1 && near(d, squares, 0.000000000001) == 1, "at the end, Σ cₖ and Σ cₖ k²");
+}
+
+# rust src/jpl/tests.rs: parses_both_byte_orders
+fn byte_orders() {
+    test_group("a kernel in either byte order");
+    var be: JyotishSpkFile;
+    jyotish_spk_file_init(&be, 0);
+    var other = test_scratch("build/jpl_be.bsp");
+    make_small(1);
+    spk_save(other, spk_size());
+    assert_eq(jyotish_spk_file_open(&be, other, err), JYOTISH_ERR_NONE, "a big-endian one opens");
+    make_small(0);
+    assert_eq(open_made(spk), JYOTISH_ERR_NONE, "and a little-endian one beside it");
+    var name: *JyotishBuf = jyotish_spk_file_internal_name(spk);
+    assert(name.len == 7 && memeq(name.ptr, "SYNTHET", 7) == 1, "with its internal name");
+    var all: *JyotishBuf = jyotish_spk_file_segments(spk);
+    assert(all.len == 6 && jyotish_spk_file_segments(&be) != all, "and its six segments");
+    var same = 0;
+    for (var k = 0; k < all.len; k += 1) {
+        same += jyotish_spk_segment_eq(_jyotish_spk_segment(spk, k), _jyotish_spk_segment(&be, k));
+    }
+    assert_eq(same, 6, "which are the other's");
+    var s: *JyotishSpkSegment = _jyotish_spk_segment(spk, 0);
+    assert(s.name.len == 3 && memeq(s.name.ptr, "EMB", 3) == 1, "the first is EMB");
+    assert(near(jyotish_spk_segment_start_jd(s), 2451544.0, 0.000000000001) == 1
+      && near(jyotish_spk_segment_end_jd(s), 2451546.0, 0.000000000001) == 1, "from a day before J2000.0 to one after");
+    s = _jyotish_spk_segment(spk, 1);
+    assert(s.target == 301 && s.center == 3 && s.data_type == 3, "the second the Moon's, of type 3");
+    s = _jyotish_spk_segment(spk, 3);
+    var kind = s.data_type;
+    s = _jyotish_spk_segment(spk, 4);
+    assert(kind == 21 && s.frame == 17, "and those it cannot evaluate are listed");
+    var ok = 0;
+    var bodies: i64[6];
+    bodies[0] = 3;
+    bodies[1] = 0;
+    bodies[2] = 301;
+    bodies[3] = 399;
+    bodies[4] = 399;
+    bodies[5] = 0;
+    var times: f64[4];
+    times[0] = -DAY;
+    times[1] = -0.3 * DAY;
+    times[2] = 0.2 * DAY;
+    times[3] = 0.9 * DAY;
+    for (var k = 0; k < 12; k += 1) {
+        var a: f64[6];
+        var b: f64[6];
+        var t = bodies[2 * (k % 3)];
+        var c = bodies[2 * (k % 3) + 1];
+        var e = jyotish_spk_file_state_et(spk, &a, &a + 24, t, c, times[k / 3], err);
+        e = e | jyotish_spk_file_state_et(&be, &b, &b + 24, t, c, times[k / 3], err);
+        if (e == JYOTISH_ERR_NONE && memeq(&a, &b, 48) == 1) { ok += 1; }
+    }
+    assert_eq(ok, 12, "and the states are the same to the bit");
+    jyotish_spk_file_drop(&be);
+    assert_eq(xunlink(other), 0, "and its file can go");
+}
+
+# rust src/jpl/tests.rs: type2_position_and_velocity, type3_position_and_velocity
+fn types() {
+    test_group("the two types of segment");
+    make_small(0);
+    open_made(spk);
+    var want: f64[6];
+    var ok = 0;
+    for (var k = 0; k < 7; k += 1) {
+        var et: f64 = -DAY;
+        if (k == 1) { et = -0.75 * DAY; }
+        if (k >= 2 && k <= 4) { et = f64_from(k - 3); }
+        if (k == 5) { et = 0.4 * DAY; }
+        if (k == 6) { et = DAY; }
+        by_record(&want, emb_at(et), 3, 4, et);
+        ok += is_state(spk, 3, 0, et, &want);
+    }
+    assert_eq(ok, 7, "type 2: positions, and their derivatives for velocities");
+    var before: f64[6];
+    var after: f64[6];
+    var now: f64[6];
+    var et: f64 = 0.3 * DAY;
+    var e = jyotish_spk_file_state_et(spk, &before, &before + 24, 3, 0, et - 10.0, err);
+    e = e | jyotish_spk_file_state_et(spk, &after, &after + 24, 3, 0, et + 10.0, err);
+    e = e | jyotish_spk_file_state_et(spk, &now, &now + 24, 3, 0, et, err);
+    ok = 0;
+    for (var i = 0; i < 3; i += 1) { ok += near(now[i + 3], (after[i] - before[i]) / 20.0, 0.00000001); }
+    assert(e == JYOTISH_ERR_NONE && ok == 3, "as the positions ten seconds either side have them");
+    make_small(1);
+    open_made(spk);
+    ok = 0;
+    for (var k = 0; k < 5; k += 1) {
+        et = -DAY;
+        if (k == 1) { et = -0.2 * DAY; }
+        if (k == 2) { et = 0.0; }
+        if (k == 3) { et = 0.6 * DAY; }
+        if (k == 4) { et = DAY; }
+        by_record(&want, &MOON, 6, 3, et);
+        ok += is_state(spk, 301, 3, et, &want);
+    }
+    assert_eq(ok, 5, "type 3: a series for each of the six");
+}
+
+# rust src/jpl/tests.rs: chains_through_common_centres, later_segment_takes_precedence
+fn chains() {
+    test_group("from body to body");
+    make_small(0);
+    open_made(spk);
+    var emb: f64[6];
+    var moon: f64[6];
+    var earth: f64[6];
+    var want: f64[6];
+    var back: f64[6];
+    var from_earth: f64[6];
+    var less_earth: f64[6];
+    var et: f64 = -0.4 * DAY;
+    by_record(&emb, emb_at(et), 3, 4, et);
+    by_record(&moon, &MOON, 6, 3, et);
+    by_record(&earth, &EARTH, 3, 2, et);
+    for (var j = 0; j < 6; j += 1) {
+        want[j] = moon[j] + emb[j];
+        back[j] = -want[j];
+        from_earth[j] = moon[j] - earth[j];
+        less_earth[j] = -earth[j];
+    }
+    assert_eq(is_state(spk, 301, 0, et, &want), 1, "the Moon by the barycentre from the solar system's");
+    assert_eq(is_state(spk, 0, 301, et, &back), 1, "and the other way");
+    assert_eq(is_state(spk, 301, 399, et, &from_earth), 1, "the Moon from the Earth, which share a centre");
+    assert_eq(is_state(spk, 3, 399, et, &less_earth), 1, "the barycentre from the Earth");
+    var s: f64[6];
+    var t: f64[6];
+    var e = jyotish_spk_file_state_et(spk, &s, &s + 24, 399, 399, et, err);
+    var zeros = 0;
+    for (var j = 0; j < 6; j += 1) { zeros += s[j] == 0.0; }
+    assert(e == JYOTISH_ERR_NONE && zeros == 6, "a body from itself");
+    var jd: f64 = 2451545.0 - 0.4;
+    e = jyotish_spk_file_state(spk, &s, &s + 24, 301, 399, jd, err);
+    e = e | jyotish_spk_file_state_et(spk, &t, &t + 24, 301, 399, (jd - 2451545.0) * DAY, err);
+    assert(e == JYOTISH_ERR_NONE && close(&s, &t, 6, 0.000000000001) == 1, "a Julian date and seconds agree");
+
+    e = jyotish_spk_file_state_et(spk, &s, &s + 24, 399, 3, 0.1 * DAY, err);
+    assert(e == JYOTISH_ERR_NONE && s[0] == 1.0 && s[1] == 2.0 && s[2] == 3.0, "where two segments overlap, the later");
+    assert(s[3] == 0.0 && s[4] == 0.0 && s[5] == 0.0, "... which stands still");
+    et = 0.7 * DAY;
+    by_record(&earth, &EARTH, 3, 2, et);
+    assert_eq(is_state(spk, 399, 3, et, &earth), 1, "and past its end, the first");
+}
+
+# The code of the state of `target` from `center` at `et`; what it was to write to must be as it was if it refuses.
+fn asked(target, center, et: f64): i64 {
+    var s: f64[6];
+    for (var j = 0; j < 6; j += 1) { s[j] = 7.0; }
+    var e = jyotish_spk_file_state_et(spk, &s, &s + 24, target, center, et, err);
+    for (var j = 0; j < 6; j += 1) {
+        if (e != JYOTISH_ERR_NONE && s[j] != 7.0) { return 0 - 1; }
+    }
+    return e;
+}
+
+# rust src/jpl/tests.rs: coverage_and_lookup_errors
+fn refusals() {
+    test_group("what a kernel has not");
+    make_small(0);
+    open_made(spk);
+    var none = JYOTISH_ERR_EPHEMERIS;
+    assert_eq(told(asked(301, 0, 1.5 * DAY), none, "no data for body 301"), 1, "a time past its end");
+    assert_eq(told(asked(301, 0, -1.000001 * DAY), none, "no data"), 1, "or 86 ms before its start");
+    assert_eq(told(asked(301, 1234, 0.0), none, "no common centre"), 1, "a body nothing links");
+    assert_eq(told(asked(5, 0, 0.0), none, "data type 21"), 1, "a type");
+    assert_eq(told(asked(4, 0, 0.0), none, "frame 17"), 1, "a frame");
+    var bad = JYOTISH_ERR_INVALID_PARAMETER;
+    assert_eq(told(asked(301, 0, F64_NAN), bad, "epoch must be finite, got NaN"), 1, "a time that is no number");
+    var s: f64[6];
+    var e = jyotish_spk_file_state(spk, &s, &s + 24, 301, 0, F64_INFINITY, err);
+    assert_eq(told(e, bad, "got inf"), 1, "or a date");
+    var at: JyotishTypedPosition;
+    at.position_type = 77;
+    e = jyotish_spk_file_apparent_position(spk, &at, 10, 2451545.0, err);
+    assert(told(e, bad, "10 is no body") == 1 && at.position_type == 77, "an apparent place of no body");
+    e = jyotish_spk_file_apparent_position(spk, &at, JYOTISH_PLANET_SUN, F64_NAN, err);
+    assert(told(e, bad, "epoch must be finite") == 1 && at.position_type == 77, "or at no date");
+    e = jyotish_spk_file_apparent_position(spk, &at, JYOTISH_PLANET_SUN, 2451545.2, err);
+    assert(told(e, none, "chain ends at 10") == 1 && at.position_type == 77, "or of a Sun it has not");
+    e = jyotish_spk_file_state(spk, &s, &s + 24, 301, 0, F64_NAN, 0);
+    assert_eq(e, bad, "with no error to fill, the code alone");
+}
+
+# 1 when the kernel in memory, its first `n` bytes, is refused with a text that has `words`, and the open kernel stays.
+fn refused(n, words): i64 {
+    spk_save(path, n);
+    var e = jyotish_spk_file_open(spk, path, err);
+    var all: *JyotishBuf = jyotish_spk_file_segments(spk);
+    return told(e, JYOTISH_ERR_EPHEMERIS, words) == 1 && all.len == 6 && asked(301, 0, 0.0) == JYOTISH_ERR_NONE;
+}
+
+# rust src/jpl/tests.rs: rejects_malformed_files
+fn malformed() {
+    test_group("files that are damaged, with a kernel open");
+    make_small(0);
+    open_made(spk);
+    memcpy(spk_file, "DAF/PCK ", 8);
+    assert_eq(refused(spk_size(), "not an SPK kernel (ID word \"DAF/PCK \")"), 1, "another kind of kernel");
+    make_small(0);
+    store8(spk_file + 699 + 7, 10);
+    assert_eq(refused(spk_size(), "FTP"), 1, "an ASCII-mode transfer's line end");
+    make_small(0);
+    spk_put_i32(12, 5);
+    assert_eq(refused(spk_size(), "NI = 5"), 1, "five integers in a summary");
+    make_small(0);
+    assert_eq(refused(3 * 1024 + 100, "outside the file"), 1, "a file cut short");
+    assert_eq(refused(500, "shorter"), 1, "in its first record");
+    assert_eq(refused(0, "shorter"), 1, "or empty");
+    make_small(1);
+    spk_put_f64(8 * (3 * 128 + 31), 3.0);
+    assert_eq(refused(spk_size(), "record count"), 1, "a directory with a record too many");
+    make_small(0);
+    spk_put_i32(1024 + 24 + 40 * 4 + 28, 3);
+    assert_eq(refused(spk_size(), "RSIZE/N"), 1, "a record too short for its type");
+    var odd: f64[13];
+    memset(&odd, 0, 104);
+    odd[1] = DAY;
+    odd[9] = -DAY;
+    odd[10] = 2.0 * DAY;
+    odd[11] = 9.0;
+    odd[12] = 1.0;
+    make_small(0);
+    spk_segment("ODD", 6, 0, 1, 3, -DAY, DAY, &odd, 13);
+    assert_eq(refused(spk_size(), "RSIZE does not"), 1, "or not a whole number of series");
+    make_small(0);
+    spk_put_f64(1024, 2.0);
+    assert_eq(refused(spk_size(), "summary record"), 1, "a list of summaries that comes back on itself");
+    var e = jyotish_spk_file_open(spk, "/nonexistent/dir/none.bsp", err);
+    assert_eq(told(e, JYOTISH_ERR_IO, "cannot open /nonexistent/dir/none.bsp"), 1, "no file at all");
+    e = jyotish_spk_file_open(spk, "src", err);
+    assert_eq(told(e, JYOTISH_ERR_IO, "cannot "), 1, "a directory");
+    e = jyotish_spk_file_open(spk, 0, err);
+    assert_eq(told(e, JYOTISH_ERR_INVALID_PARAMETER, "needs a path"), 1, "no path");
+    assert_eq(asked(301, 0, 0.0), JYOTISH_ERR_NONE, "and the open kernel still answers");
+}
+
+# A file that is cut while it is open.
+fn cut_while_open() {
+    test_group("a file cut while its kernel is open");
+    make_small(0);
+    open_made(spk);
+    assert_eq(asked(3, 0, -1.0), JYOTISH_ERR_NONE, "a record is read");
+    spk_save(path, 3 * 1024);
+    assert_eq(asked(3, 0, -2.0), JYOTISH_ERR_NONE, "and is held");
+    assert_eq(told(asked(3, 0, 1.0), JYOTISH_ERR_EPHEMERIS, "truncated: 112 bytes at offset 3184 lie past"), 1,
+      "the next is past the end");
+    assert_eq(told(asked(3, 0, -1.0), JYOTISH_ERR_EPHEMERIS, "truncated: 112 bytes at offset 3072"), 1,
+      "and the first is held no more");
+    spk_save(path, spk_size());
+    assert_eq(asked(3, 0, 1.0), JYOTISH_ERR_NONE, "until the file is whole again");
+}
+
+# rust src/jpl/tests.rs: record_cache_survives_alternating_segments
+fn records_held() {
+    test_group("the record each segment holds");
+    make_small(0);
+    open_made(spk);
+    var want: f64[6];
+    var ok = 0;
+    for (var k = 0; k < 20; k += 1) {
+        var et: f64 = 0.5 * DAY;
+        if (k % 2 == 0) { et = -et; }
+        by_record(&want, emb_at(et), 3, 4, et);
+        ok += is_state(spk, 3, 0, et, &want);
+        by_record(&want, &MOON, 6, 3, et);
+        ok += is_state(spk, 301, 3, et, &want);
+    }
+    assert_eq(ok, 40, "is the one asked for, whatever came before");
+}
+
+# rust src/jpl/tests.rs: naif_ids_and_barycentre_fallback
+fn numbers() {
+    test_group("NAIF's numbers");
+    assert(jyotish_naif_id(JYOTISH_PLANET_SUN) == 10 && jyotish_naif_id(JYOTISH_PLANET_MERCURY) == 199
+      && jyotish_naif_id(JYOTISH_PLANET_PLUTO) == 999, "of the Sun, Mercury and Pluto");
+    assert(jyotish_naif_id(10) == -1 && jyotish_naif_id(-1) == -1, "and of no body");
+    spk_begin(0);
+    spk_line("MERCURY-BARY", 1, 0, DAY, 1.0, 2.0, 3.0, 0.0, 0.0, 0.0);
+    spk_line("VENUS", 299, 2, DAY, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    open_made(spk);
+    assert_eq(jyotish_spk_file_planet_id(spk, JYOTISH_PLANET_MERCURY), 1, "Mercury by its barycentre, if that is all");
+    assert_eq(jyotish_spk_file_planet_id(spk, JYOTISH_PLANET_VENUS), 299, "Venus by her centre");
+    assert_eq(jyotish_spk_file_planet_id(spk, JYOTISH_PLANET_JUPITER), 5, "Jupiter, of which there is nothing");
+    assert_eq(jyotish_spk_file_planet_id(spk, JYOTISH_PLANET_MOON), 301, "the Moon has no barycentre");
+    assert_eq(jyotish_spk_file_planet_id(spk, JYOTISH_PLANET_SUN), 10, "nor the Sun");
+    assert_eq(jyotish_spk_file_planet_id(spk, 10), -1, "and no body has none");
+}
+
+# rust src/jpl/tests.rs: apparent_sun_shows_aberration_only
+fn aberration() {
+    test_group("a Sun at rest, from an Earth at 30 km/s");
+    var au: f64 = _JYOTISH_JPL_AU_KM;
+    var jd: f64 = 2451545.0;
+    var span: f64 = 10.0 * DAY;
+    spk_begin(0);
+    spk_line("SUN", 10, 0, span, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    spk_line("EMB", 3, 0, span, au, 0.0, 0.0, 0.0, 30.0, 0.0);
+    spk_line("EARTH", 399, 3, span, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    open_made(spk);
+    var at: JyotishTypedPosition;
+    var e = jyotish_spk_file_apparent_position(spk, &at, JYOTISH_PLANET_SUN, jd, err);
+    var pos: JyotishPlanetaryPosition = at.position;
+    assert(e == JYOTISH_ERR_NONE && at.position_type == JYOTISH_POSITION_TYPE_APPARENT
+      && pos.planet == JYOTISH_PLANET_SUN, "has an apparent place");
+    var v: f64[3];
+    v[0] = -au;
+    v[1] = -30.0 * _jyotish_tdb_minus_tt(jd);
+    v[2] = 0.0;
+    var km: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1]);
+    assert_eq(near(pos.distance_au, km / au, 0.000000000000001), 1, "at its distance");
+    var lon0, lat0, r0 = jyotish_icrs_to_ecliptic_of_date(&v, jd);
+    var dpsi: f64 = jyotish_nutation_longitude(jd);
+    var a: f64[3];
+    var b: f64[3];
+    var c: f64[3];
+    jyotish_to_cartesian(&a, pos.longitude_deg, pos.latitude_deg, 1.0);
+    jyotish_to_cartesian(&b, lon0 + dpsi, lat0, 1.0);
+    _jyotish_cross(&c, &a, &b);
+    var moved: f64 = _jyotish_to_degrees(_jyotish_asin(f64_sqrt(_jyotish_dot(&c, &c)))) * 3600.0;
+    var beta: f64 = 30.0 / 299792.458;
+    var want: f64 = _jyotish_to_degrees(_jyotish_asin(beta)) * 3600.0;
+    assert_eq(near(moved, want, 0.000001), 1, "moved by asin(v/c), 20.64″");
+    var late = pos.timestamp - 946727936;
+    assert(late >= -1 && late <= 1, "with the civil time of that TT");
+}
+
+# rust src/jpl/tests.rs: sun_deflection_matches_closed_form, tdb_minus_tt_amplitude
+fn small_terms() {
+    test_group("the small terms");
+    var e: f64[3];
+    var p: f64[3];
+    var d: f64[3];
+    for (var k = 0; k < 3; k += 1) {
+        e[k] = 0.0;
+        p[k] = 0.0;
+    }
+    e[0] = 1.0;                                      # from the Sun to the observer
+    p[1] = 1.0;                                      # and from there to a body far away, a quarter of the sky off
+    _jyotish_deflect_by_sun(&d, &p, &p, &e, 1.0);
+    _jyotish_sub(&p, &d, &p);
+    var mas: f64 = _jyotish_to_degrees(f64_sqrt(_jyotish_dot(&p, &p))) * 3600000.0;
+    var want: f64 = _jyotish_to_degrees(_JYOTISH_ABERRATION_SUN_SCHWARZSCHILD_AU) * 3600000.0;
+    assert(near(mas, want, 0.000000001) == 1 && near(mas, 4.07, 0.01) == 1,
+      "light is bent by 4.07 mas at 90° from the Sun");
+    assert(d[0] > 0.0, "away from it");
+    var most: f64 = 0.0;
+    for (var k = 0; k < 366; k += 1) {
+        var dt: f64 = _jyotish_tdb_minus_tt(2451545.0 + f64_from(k));
+        most = _jyotish_max(most, f64_abs(dt));
+    }
+    assert_eq(near(most, 0.001657, 0.00002), 1, "TDB − TT is 1.7 ms at most in a year");
+}
+
+# Whose memory and files are whose.
+fn owned() {
+    test_group("what a kernel and a segment own");
+    jyotish_spk_file_drop(spk);
+    jyotish_error_drop(err);
+    jyotish_buf_drop(said);
+    var live = fl_live_count();
+    assert(spk.fd == -1 && spk.segments.len == 0, "one that is dropped has no file");
+    assert_eq(jyotish_spk_file_drop(spk), JYOTISH_ERR_NONE, "and can be dropped again");
+    make_small(0);
+    open_made(spk);
+    var fd = spk.fd;
+    var held = fl_live_count();
+    open_made(spk);
+    assert(fl_live_count() == held, "a kernel opened over another frees what that had");
+    var same = 0;
+    for (var k = 0; k < 50; k += 1) {
+        open_made(spk);
+        same += spk.fd == fd || spk.fd == fd + 1;
+    }
+    #ifndef CYRIUS_TARGET_WIN
+    assert_eq(same, 50, "and closes its file");
+    #endif
+    #ifdef CYRIUS_TARGET_WIN
+    assert_eq(xunlink(path), 0, "and closes its file");
+    #endif
+
+    var a: JyotishSpkSegment;
+    var b: JyotishSpkSegment;
+    jyotish_spk_segment_init(&b, 0);
+    var first: *JyotishSpkSegment = _jyotish_spk_segment(spk, 0);
+    assert_eq(jyotish_spk_segment_eq(first, &b), 0, "a segment is not an empty one");
+    assert_eq(jyotish_spk_segment_clone(&a, first), JYOTISH_ERR_NONE, "a copy");
+    assert(jyotish_spk_segment_eq(&a, first) == 1 && a.name.ptr != first.name.ptr, "is equal, with a name of its own");
+    a.end_et = F64_NAN;
+    assert_eq(jyotish_spk_segment_eq(&a, &a), 0, "and with a NaN in it is not its own equal, as in Rust");
+    a.end_et = first.end_et;
+    a.frame = 2;
+    assert_eq(jyotish_spk_segment_eq(&a, first), 0, "nor another frame's");
+    a.frame = 1;
+    store8(a.name.ptr, 70);
+    assert_eq(jyotish_spk_segment_eq(&a, first), 0, "nor another name's");
+    fl_fail_after(0);
+    var e = jyotish_spk_segment_clone(&b, first);
+    fl_fail_after(0 - 1);
+    assert(e == JYOTISH_ERR_OUT_OF_MEMORY && b.name.ptr == 0 && b.target == 0, "without memory a copy is empty");
+    jyotish_spk_segment_drop(&a);
+    jyotish_spk_file_drop(spk);
+    jyotish_error_drop(err);
+    jyotish_buf_drop(said);
+    assert_eq(fl_live_count(), live, "nothing is left");
+}
+
+# Memory refused at every point.
+fn no_memory() {
+    test_group("memory refused at every point");
+    make_small(1);
+    open_made(spk);
+    var live = fl_live_count();
+    var bad = 0;
+    var n = 0;
+    var code = JYOTISH_ERR_OUT_OF_MEMORY;
+    var k: JyotishSpkFile;
+    jyotish_spk_file_init(&k, 0);
+    while (code == JYOTISH_ERR_OUT_OF_MEMORY && n < 100) {
+        fl_fail_after(n);
+        code = jyotish_spk_file_open(&k, path, 0);
+        fl_fail_after(0 - 1);
+        if (code != JYOTISH_ERR_NONE && (k.fd != -1 || k.segments.ptr != 0 || fl_live_count() != live)) { bad += 1; }
+        n += 1;
+    }
+    assert(code == JYOTISH_ERR_NONE && n > 8 && bad == 0, "of opening a kernel: refused, with nothing open or held");
+    var s: f64[6];
+    fl_fail_after(1);
+    var e = jyotish_spk_file_state_et(&k, &s, &s + 24, 301, 399, -1.0, err);
+    fl_fail_after(0 - 1);
+    assert(e == JYOTISH_ERR_OUT_OF_MEMORY && err.code == e, "of a state");
+    e = jyotish_spk_file_state_et(&k, &s, &s + 24, 301, 399, -1.0, err);
+    assert_eq(e, JYOTISH_ERR_NONE, "which is then given");
+    # A refusal's own text, when there is no memory for the name in it.
+    jyotish_error_drop(err);
+    bad = 0;
+    for (n = 0; n < 4; n += 1) {
+        fl_fail_after(n);
+        e = jyotish_spk_file_state_et(&k, &s, &s + 24, 4, 0, -1.0, err);
+        fl_fail_after(0 - 1);
+        if (e != JYOTISH_ERR_EPHEMERIS || err.code != e) { bad += 1; }
+        jyotish_error_drop(err);
+    }
+    memcpy(spk_file, "\"NO/SPK\"", 8);
+    spk_save(path, spk_size());
+    for (n = 0; n < 6; n += 1) {
+        fl_fail_after(n);
+        e = jyotish_spk_file_open(&k, path, err);
+        fl_fail_after(0 - 1);
+        if (e != JYOTISH_ERR_EPHEMERIS || err.code != e) { bad += 1; }
+        jyotish_error_drop(err);
+    }
+    assert_eq(bad, 0, "and a refusal keeps its code when its text cannot be had");
+    jyotish_spk_file_drop(&k);
+    jyotish_spk_file_drop(spk);
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+}
+
+#ifdef JYOTISH_LOGGING
+# Takes the event of a kernel that opens, so that the output is the same with the spans compiled in.
+fn quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&quiet);
+    #endif
+    fl_poison_enable();
+    path = test_scratch("build/jpl.bsp");
+    var a_kernel: JyotishSpkFile;
+    var an_error: JyotishError;
+    var a_text: JyotishBuf;
+    spk = &a_kernel;
+    err = &an_error;
+    said = &a_text;
+    jyotish_spk_file_init(spk, 0);
+    jyotish_error_init(err, 0);
+    jyotish_buf_init(said, 0);
+    chebyshev();
+    byte_orders();
+    types();
+    chains();
+    refusals();
+    malformed();
+    cut_while_open();
+    records_held();
+    numbers();
+    aberration();
+    small_terms();
+    owned();
+    no_memory();
+    xunlink(path);
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

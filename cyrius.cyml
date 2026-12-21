@@ -34,7 +34,7 @@ stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "gan
 # the planets, light-time and aberration, and the apparent places; since M5,
 # the stars, refraction, parallax, the bodies' sizes and phases, the zodiac, houses and aspects.
 # M6: the seasons, conjunctions and oppositions, the Moon's phases, motion, stations and ingresses, and the planets
-# beside the Sun, rise, set and transit, and eclipses.
+# beside the Sun, rise, set and transit, and eclipses. M7: the reader of JPL's kernels.
 [lib]
 modules = [
     "src/constants.cyr",
@@ -84,6 +84,7 @@ modules = [
     "src/phenomena.cyr",
     "src/riseset.cyr",
     "src/eclipse.cyr",
+    "src/jpl.cyr",
 ]
 #
 # [features]: none. A Cyrius feature must select an optional dependency, so `orbital` (falak) stays a reserved name until

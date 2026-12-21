@@ -1,0 +1,192 @@
+# parity_jpl.cyr — the dispatcher of the golden module `jpl` for tests/parity.tcyr. A refusal is its variant and its
+# Display text. Each row leaves no block and no file behind.
+#
+# A `jpl::kernel` row gives a kernel's bytes under a name; the rows after it write them to a file of their own, damaged
+# as they say, and open that. The name `de440s` is JPL's DE440, where scripts/oracle/published.py keeps it.
+
+const PAR_KERNELS = 32;
+var _par_kernel_name: i64[PAR_KERNELS];
+var _par_kernel_len: i64[PAR_KERNELS];
+var _par_kernel_at: i64[PAR_KERNELS];
+var _par_kernels = 0;
+
+# Where a row's kernel is written.
+var _par_kernel_path = "build/parity_jpl.bsp";
+
+# Keeps the kernel of a `jpl::kernel` row.
+fn _par_kernel_keep(): i64 {
+    var len = 0;
+    if (_par_kernels == PAR_KERNELS) { return 0; }
+    _par_kernel_name[_par_kernels] = _par_in_text(0, &len);
+    _par_kernel_at[_par_kernels] = _par_in_text(1, &len);
+    _par_kernel_len[_par_kernels] = len;
+    _par_kernels = _par_kernels + 1;
+    return _par_got(105, len);
+}
+
+# The path of the kernel that input 0 names, written there: cut to `cut` bytes if that is not negative, and with the
+# bytes of each pair of inputs from `from` on, a place and a text, in it. 0 for a name no row has given.
+fn _par_kernel(cut, from): i64 {
+    var len = 0;
+    var name = _par_in_text(0, &len);
+    if (streq(name, "de440s") == 1) { return "scripts/oracle/downloads/de440s.bsp"; }
+    for (var k = 0; k < _par_kernels; k += 1) {
+        if (streq(_par_kernel_name[k], name) == 1) {
+            var n = _par_kernel_len[k];
+            var p = alloc(n);
+            memcpy(p, _par_kernel_at[k], n);
+            for (var j = from; from > 0 && j + 1 < _par_in_n; j += 2) {
+                var text = _par_in_text(j + 1, &len);
+                if (_par_i(j) + len <= n) { memcpy(p + _par_i(j), text, len); }
+            }
+            if (cut >= 0) { n = cut; }
+            var wrote = file_write_all(_par_kernel_path, p, n);
+            if (wrote != n) { return 0; }
+            return _par_kernel_path;
+        }
+    }
+    return 0;
+}
+
+# The formulas and the numbers: 1, or 0 for another function.
+fn _par_jpl_parts(fp, n): i64 {
+    if (_par_eq(fp, n, "jpl::kernel") == 1) {
+        _par_kernel_keep();
+        return 1;
+    }
+    if (_par_eq(fp, n, "daf::chebyshev") == 1) {
+        var c: f64[32];
+        for (var k = 1; k < _par_in_n; k += 1) { c[k - 1] = _par_f(k); }
+        var value, deriv = _jyotish_chebyshev(&c, _par_in_n - 1, _par_f(0));
+        _par_got_f(value);
+        _par_got_f(deriv);
+        return 1;
+    }
+    if (_par_eq(fp, n, "jpl::tdb_minus_tt") == 1) {
+        _par_got_f(_jyotish_tdb_minus_tt(_par_f(0)));
+        return 1;
+    }
+    if (_par_eq(fp, n, "jpl::aberrate") == 1) {
+        var v: f64[6];
+        var seen: f64[3];
+        for (var k = 0; k < 6; k += 1) { v[k] = _par_f(k); }
+        _jyotish_aberrate(&seen, &v, &v + 24, _par_f(6));
+        _par_got_f3(seen[0], seen[1], seen[2]);
+        _jyotish_aberrate(&v, &v, &v + 24, _par_f(6));
+        _par_in_place(&seen, &v, 3);
+        return 1;
+    }
+    if (_par_eq(fp, n, "SpkSegment::start_jd") == 1) {
+        var s: JyotishSpkSegment;
+        jyotish_spk_segment_init(&s, 0);
+        s.start_et = _par_f(0);
+        s.end_et = -_par_f(0);
+        _par_got_f(jyotish_spk_segment_start_jd(&s));
+        _par_got_f(jyotish_spk_segment_end_jd(&s));
+        return 1;
+    }
+    if (_par_eq(fp, n, "jpl::naif_id") == 1) {
+        _par_got(105, jyotish_naif_id(_par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS)));
+        return 1;
+    }
+    return 0;
+}
+
+# Records what the open kernel says it has.
+fn _par_got_kernel(spk: *JyotishSpkFile): i64 {
+    _par_got_buf(jyotish_spk_file_internal_name(spk));
+    var all: *JyotishBuf = jyotish_spk_file_segments(spk);
+    _par_got(105, all.len);
+    for (var k = 0; k < all.len; k += 1) {
+        var s: *JyotishSpkSegment = _jyotish_spk_segment(spk, k);
+        _par_got_buf(_jyotish_spk_segment_name(s));
+        _par_got(105, s.target);
+        _par_got(105, s.center);
+        _par_got(105, s.frame);
+        _par_got(105, s.data_type);
+        _par_got_f(s.start_et);
+        _par_got_f(s.end_et);
+    }
+    return 0;
+}
+
+# Records a state, asked twice: the second time each record is the one held.
+fn _par_got_state(spk: *JyotishSpkFile, seconds, err: *JyotishError): i64 {
+    var s: f64[6];
+    var again: f64[6];
+    var e = 0;
+    for (var j = 0; j < 6; j += 1) { s[j] = 7.0; }
+    if (seconds == 1) {
+        e = jyotish_spk_file_state_et(spk, &s, &s + 24, _par_i(1), _par_i(2), _par_f(3), err);
+    } else {
+        e = jyotish_spk_file_state(spk, &s, &s + 24, _par_i(1), _par_i(2), _par_f(3), err);
+    }
+    if (e != JYOTISH_ERR_NONE) {
+        for (var j = 0; j < 6; j += 1) {
+            if (s[j] != 7.0) { _par_got(105, 0 - 1); }       # a refusal that wrote something
+        }
+        return e;
+    }
+    if (seconds == 1) {
+        e = jyotish_spk_file_state_et(spk, &again, &again + 24, _par_i(1), _par_i(2), _par_f(3), 0);
+    } else {
+        e = jyotish_spk_file_state(spk, &again, &again + 24, _par_i(1), _par_i(2), _par_f(3), 0);
+    }
+    _par_got_f3(s[0], s[1], s[2]);
+    _par_got_f3(s[3], s[4], s[5]);
+    _par_in_place(&s, &again, 6);
+    return e;
+}
+
+# What a function of an open kernel gives, recorded if it is there: its code, or -1 for another function.
+fn _par_jpl_kernel(fp, n, spk: *JyotishSpkFile, err: *JyotishError): i64 {
+    var opens = _par_eq(fp, n, "SpkFile::open");
+    var seconds = _par_eq(fp, n, "SpkFile::state_et");
+    var dates = _par_eq(fp, n, "SpkFile::state");
+    var ids = _par_eq(fp, n, "SpkFile::planet_id");
+    var places = _par_eq(fp, n, "SpkFile::apparent_position");
+    if (opens + seconds + dates + ids + places == 0) { return 0 - 1; }
+    var path = 0;
+    if (opens == 1) { path = _par_kernel(_par_i(1), 2); } else { path = _par_kernel(0 - 1, 0); }
+    if (path == 0) { return _par_got(105, 0 - 2); }
+    var e = jyotish_spk_file_open(spk, path, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (opens == 1) { _par_got_kernel(spk); }
+    if (seconds + dates == 1) { e = _par_got_state(spk, seconds, err); }
+    if (ids + places == 1) {
+        var planet = _par_in_enum(1, &_jyotish_planet_name, _JYOTISH_PLANETS);
+        if (ids == 1) {
+            _par_got(105, jyotish_spk_file_planet_id(spk, planet));
+        } else {
+            var at: JyotishTypedPosition;
+            e = jyotish_spk_file_apparent_position(spk, &at, planet, _par_f(2), err);
+            if (e == JYOTISH_ERR_NONE) {
+                var p: JyotishPlanetaryPosition = at.position;
+                _par_got_f3(p.longitude_deg, p.latitude_deg, p.distance_au);
+                _par_got(105, p.timestamp);
+                if (p.planet != planet || at.position_type != JYOTISH_POSITION_TYPE_APPARENT) { _par_got(105, 0 - 1); }
+            }
+        }
+    }
+    return e;
+}
+
+# jpl: src/jpl.cyr.
+fn _par_jpl(fp, n): i64 {
+    if (_par_jpl_parts(fp, n) == 1) { return 1; }
+    var live = fl_live_count();
+    var why: JyotishBuf;
+    var err: JyotishError;
+    var spk: JyotishSpkFile;
+    jyotish_buf_init(&why, 0);
+    jyotish_error_init(&err, 0);
+    jyotish_spk_file_init(&spk, 0);
+    var e = _par_jpl_kernel(fp, n, &spk, &err);
+    if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &why); }
+    jyotish_spk_file_drop(&spk);
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&why);
+    if (e >= 0) { xunlink(_par_kernel_path); }
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return e >= 0;
+}

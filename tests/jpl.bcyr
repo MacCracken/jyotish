@@ -1,0 +1,146 @@
+# jpl.bcyr — what the kernel reader costs. 1.1.0 has no bench of it: its tests/jpl.rs prints the time of a place.
+#
+# On a kernel made here, so that it runs anywhere: the Sun, the Earth, the Moon and Mars, with as many coefficients as
+# DE440 has for them, in records of DE440's length. A state from the record held is arithmetic alone; one from another
+# record has a seek and a read in it. The arguments are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/jpl.cyr"
+include "tests/spk_writer.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+const DAY = 86400.0;
+
+var jd_in: f64 = 2451545.25;
+var kernel: *JyotishSpkFile = 0;
+var path = 0;
+var sink = 0;
+
+# Adds a segment of `n` records of `days` days, whose three series have `terms` coefficients that fall off from `size`.
+fn body(name: cstring, target, center, days: f64, terms, n, size: f64): i64 {
+    var recs: f64[1024];
+    var half: f64 = days * DAY / 2.0;
+    var from: f64 = -f64_from(n) * half;
+    var at = 0;
+    for (var k = 0; k < n; k += 1) {
+        recs[at] = from + f64_from(2 * k + 1) * half;
+        recs[at + 1] = half;
+        at += 2;
+        for (var axis = 0; axis < 3; axis += 1) {
+            var c: f64 = size / f64_from(axis + 1);
+            for (var j = 0; j < terms; j += 1) {
+                recs[at] = c;
+                c = -c / 9.0;
+                at += 1;
+            }
+        }
+    }
+    return spk_series(name, target, center, 2, from, 2.0 * half, &recs, 2 + 3 * terms, n);
+}
+
+# The Moon from the Earth, from the records held.
+fn b_state_held(x): i64 {
+    var s: f64[6];
+    jyotish_spk_file_state(kernel, &s, &s + 24, 301, JYOTISH_NAIF_EARTH, jd_in, 0);
+    return load64(&s);
+}
+
+# The same, each call in another record.
+fn b_state_read(x): i64 {
+    var s: f64[6];
+    var jd: f64 = jd_in + 4.0 * f64_from(x & 1);
+    jyotish_spk_file_state(kernel, &s, &s + 24, 301, JYOTISH_NAIF_EARTH, jd, 0);
+    return load64(&s);
+}
+
+# `SpkFile::apparent_position(Mars, JD)`.
+fn b_apparent(x): i64 {
+    var at: JyotishTypedPosition;
+    jyotish_spk_file_apparent_position(kernel, &at, JYOTISH_PLANET_MARS, jd_in, 0);
+    return load64(&at);
+}
+
+# `SpkFile::open`, and the file closed.
+fn b_open(x): i64 {
+    var spk: JyotishSpkFile;
+    jyotish_spk_file_init(&spk, 0);
+    var e = jyotish_spk_file_open(&spk, path, 0);
+    jyotish_spk_file_drop(&spk);
+    return e;
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Makes the kernel and times the four.
+fn main(): i64 {
+    alloc_init();
+    path = "build/jpl_bench.bsp";
+    spk_begin(0);
+    body("SUN", 10, 0, 16.0, 11, 2, 1000000.0);
+    body("EMB", 3, 0, 16.0, 13, 2, 150000000.0);
+    body("EARTH", 399, 3, 4.0, 13, 8, 5000.0);
+    body("MOON", 301, 3, 4.0, 13, 8, 400000.0);
+    body("MARS", 4, 0, 32.0, 11, 1, 230000000.0);
+    var spk: JyotishSpkFile;
+    kernel = &spk;
+    jyotish_spk_file_init(kernel, 0);
+    if (spk_save(path, spk_size()) == 0 || jyotish_spk_file_open(kernel, path, 0) != JYOTISH_ERR_NONE) { return 1; }
+    measure("spk_state, records held", &b_state_held, CALLS);
+    measure("spk_state, records read", &b_state_read, CALLS);
+    measure("spk_apparent_position", &b_apparent, CALLS);
+    measure("spk_open, five segments", &b_open, 256);
+    jyotish_spk_file_drop(kernel);
+    xunlink(path);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

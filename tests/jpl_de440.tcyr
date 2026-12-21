@@ -1,0 +1,351 @@
+# jpl_de440.tcyr — the kernel reader on JPL's own DE440 against JPL Horizons (DE441): 1.1.0's tests/jpl.rs.
+#
+# The kernel is de440s.bsp, 32 MB, where scripts/oracle/published.py --fetch puts it, or the one that JYOTISH_SPK names,
+# as 1.1.0's tests have it; without either the suite says that it was not run.
+#
+# tests/data/de441_apparent_geocentric.txt is accuracy.tcyr's. Horizons gives its places on the ecliptic of IAU 1976/80,
+# the ICRF taken for the J2000 equator, and jyotish on that of IAU 2006, with the frame bias: a rotation by some 35, 21
+# and 48 mas about the axes x, y and z. It is fitted here on the Sun, the Moon, Mercury, Venus and Mars, and what is
+# left is the light-time's, the deflection's and the aberration's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/jpl.cyr"
+
+# Horizons' geometric states at JD 2460000.5 of TDB (2023-02-25), of DE441, on the ICRF: the body and what it is seen
+# from, then km and km/s. (EPHEM_TYPE='VECTORS', REF_SYSTEM='ICRF', REF_PLANE='FRAME', VEC_CORR='NONE'.)
+var WHO: i64[12] = { 399, 0, 301, 399, 301, 3, 10, 0, 4, 0, 5, 0 };
+var STATES: f64[36] = {
+    -136382233.3172446, 55637957.61699516, 24153994.43522515,
+    -12.68994499649647, -25.05446050905924, -10.86195937816694,
+    299660.3954771215, 216607.2841835021, 95695.16645455429,
+    -0.5758810685692292, 0.7395419176970628, 0.419915007216102,
+    296019.3465517891, 213975.3790962791, 94532.4142582753,
+    -0.5688837770436185, 0.7305560512118313, 0.4148127944818475,
+    -1344005.53838435, -66917.69214620536, 5637.888872488713,
+    0.002820873859565612, -0.01403010263822394, -0.006020016318905818,
+    -99907792.9474639, 200558554.5317855, 94687656.49945527,
+    -21.22069868319166, -7.296428850937821, -2.773676177517392,
+    705941073.6366262, 207867010.4098884, 71915325.32206577,
+    -4.024035016576972, 11.99666378616508, 5.240113568511566
+};
+
+# The rows of the reference file: the body, Horizons' λ and β in radians, Δλ cos β and Δβ in mas, ours less Horizons',
+# and the distance's relative error.
+const ROWS = 360;
+var row_planet: i64[ROWS];
+var row_lon: f64[ROWS];
+var row_lat: f64[ROWS];
+var row_dlon: f64[ROWS];
+var row_dlat: f64[ROWS];
+var row_dist: f64[ROWS];
+var rows = 0;
+
+var kernel: *JyotishSpkFile = 0;
+
+# The number whose text starts at `at`, and where it ends. Its digits are at most sixteen, so they and the power of ten
+# under them are exact and the quotient is rounded once.
+fn number(at): (f64, i64) {
+    var digits = 0;
+    var places = 0;
+    var minus = 0;
+    var point = 0;
+    if (load8(at) == 45) {
+        minus = 1;
+        at = at + 1;
+    }
+    while (load8(at) == 46 || (load8(at) >= 48 && load8(at) <= 57)) {
+        if (load8(at) == 46) {
+            point = 1;
+        } else {
+            digits = 10 * digits + load8(at) - 48;
+            places = places + point;
+        }
+        at = at + 1;
+    }
+    var scale: f64 = 1.0;
+    for (var k = 0; k < places; k += 1) { scale = scale * 10.0; }
+    var x: f64 = f64_from(digits);
+    x = x / scale;
+    if (minus == 1) { x = -x; }
+    return (x, at);
+}
+
+# The body that NAIF's number of its centre names, or -1.
+fn body(id): i64 {
+    for (var p = 0; p < _JYOTISH_PLANETS; p += 1) {
+        if (jyotish_naif_id(p) == id) { return p; }
+    }
+    return 0 - 1;
+}
+
+# rust tests/jpl.rs: lists_segments
+fn segments() {
+    test_group("its segments");
+    var all: *JyotishBuf = jyotish_spk_file_segments(kernel);
+    assert(all.len >= 12, "are the Sun's, the Moon's, the Earth's, and those of the planets");
+    var ok = 0;
+    for (var k = 0; k < all.len; k += 1) {
+        var s: *JyotishSpkSegment = _jyotish_spk_segment(kernel, k);
+        var from: f64 = jyotish_spk_segment_start_jd(s);
+        var to: f64 = jyotish_spk_segment_end_jd(s);
+        ok += s.frame == 1 && s.data_type == 2 && from < 2440000.0 && to > 2470000.0 && s.name.len > 0;
+    }
+    assert_eq(ok, all.len, "all of type 2, on the ICRF, with the space age in them");
+    var name: *JyotishBuf = jyotish_spk_file_internal_name(kernel);
+    assert(name.len > 0, "and the kernel has a name");
+    assert(jyotish_spk_file_planet_id(kernel, JYOTISH_PLANET_VENUS) == 299
+      && jyotish_spk_file_planet_id(kernel, JYOTISH_PLANET_JUPITER) == 5, "Venus has her centre, Jupiter his system's");
+}
+
+# rust tests/jpl.rs: state_vectors_match_horizons
+fn states() {
+    test_group("states against Horizons");
+    var et: f64 = 8455.5 * 86400.0;                  # exact
+    for (var k = 0; k < 6; k += 1) {
+        var target = WHO[2 * k];
+        # DE440 and DE441 have the planets' coefficients alike to the bit; their Moons differ by some 2 m, and so the
+        # Earth's place by 2.5 cm.
+        var tol: f64 = 0.000001;
+        if (target == 301) { tol = 0.005; }
+        if (target == JYOTISH_NAIF_EARTH) { tol = 0.0001; }
+        var s: f64[6];
+        var e = jyotish_spk_file_state_et(kernel, &s, &s + 24, target, WHO[2 * k + 1], et, 0);
+        var dp: f64 = 0.0;
+        var dv: f64 = 0.0;
+        for (var j = 0; j < 3; j += 1) {
+            var p: f64 = s[j] - STATES[6 * k + j];
+            var v: f64 = s[j + 3] - STATES[6 * k + 3 + j];
+            dp = dp + p * p;
+            dv = dv + v * v;
+        }
+        var ok = e == JYOTISH_ERR_NONE && f64_sqrt(dp) < tol && f64_sqrt(dv) < 0.0000001;
+        if (target == 301) { assert_eq(ok, 1, "the Moon, to 5 m and 0.1 mm/s"); } else {
+            if (target == 399) { assert_eq(ok, 1, "the Earth, to 10 cm"); } else {
+                assert_eq(ok, 1, "the Sun, Mars or Jupiter, to 1 mm");
+            }
+        }
+    }
+}
+
+# Works out the rows from the `size` bytes of the reference file at `data`. Returns how many could not be.
+fn residuals(data, size): i64 {
+    var bad = 0;
+    var at = data;
+    while (at < data + size && rows < ROWS) {
+        var f: f64[5];
+        for (var k = 0; k < 5; k += 1) {
+            while (load8(at) == 32) { at = at + 1; }
+            var x, end = number(at);
+            f[k] = x;
+            at = end;
+        }
+        while (at < data + size && load8(at) != 10) { at = at + 1; }
+        at = at + 1;
+        var out: JyotishTypedPosition;
+        var planet = body(f64_to_i64_sat(f[0]));
+        if (jyotish_spk_file_apparent_position(kernel, &out, planet, f[1], 0) != JYOTISH_ERR_NONE) { bad += 1; } else {
+            var p: JyotishPlanetaryPosition = out.position;
+            var turn: f64 = _jyotish_fmod(p.longitude_deg - f[3] + 540.0, 360.0) - 180.0;
+            var lat: f64 = _jyotish_to_radians(f[4]);
+            var cos_b: f64 = _jyotish_cos(lat);
+            row_planet[rows] = planet;
+            row_lon[rows] = _jyotish_to_radians(f[3]);
+            row_lat[rows] = lat;
+            row_dlon[rows] = turn * cos_b * 3600000.0;
+            row_dlat[rows] = (p.latitude_deg - f[4]) * 3600000.0;
+            row_dist[rows] = p.distance_au / f[2] - 1.0;
+            rows += 1;
+        }
+    }
+    return bad;
+}
+
+# Puts at `out`, six f64s, how Δλ cos β and Δβ of row `k` go with a small rotation ω of the ecliptic's axes, Δu = ω × u.
+fn partials(out: *f64, k): i64 {
+    var sl, cl = _jyotish_sin_cos(row_lon[k]);
+    var sb, cb = _jyotish_sin_cos(row_lat[k]);
+    out[0] = -sb * cl;
+    out[1] = -sb * sl;
+    out[2] = cb;
+    out[3] = sl;
+    out[4] = -cl;
+    out[5] = 0.0;
+    return 0;
+}
+
+# The determinant of the 3 × 3 matrix at `m`.
+fn det(m: *f64): f64 {
+    var a: f64 = m[0] * (m[4] * m[8] - m[5] * m[7]);
+    var b: f64 = m[1] * (m[3] * m[8] - m[5] * m[6]);
+    var c: f64 = m[2] * (m[3] * m[7] - m[4] * m[6]);
+    return a - b + c;
+}
+
+# Puts at `w`, three f64s, the rotation in mas that fits the rows of the Sun, the Moon, Mercury, Venus and Mars best, by
+# least squares.
+fn fit(w: *f64): i64 {
+    var n: f64[9];
+    var b: f64[3];
+    for (var i = 0; i < 9; i += 1) { n[i] = 0.0; }
+    for (var i = 0; i < 3; i += 1) { b[i] = 0.0; }
+    for (var k = 0; k < rows; k += 1) {
+        if (row_planet[k] <= JYOTISH_PLANET_MARS) {
+            var p: f64[6];
+            partials(&p, k);
+            for (var i = 0; i < 3; i += 1) {
+                b[i] = b[i] + p[i] * row_dlon[k] + p[3 + i] * row_dlat[k];
+                for (var j = 0; j < 3; j += 1) { n[3 * i + j] = n[3 * i + j] + p[i] * p[j] + p[3 + i] * p[3 + j]; }
+            }
+        }
+    }
+    var whole: f64 = det(&n);
+    for (var j = 0; j < 3; j += 1) {
+        var m: f64[9];
+        for (var i = 0; i < 9; i += 1) { m[i] = n[i]; }
+        for (var i = 0; i < 3; i += 1) { m[3 * i + j] = b[i]; }
+        var part: f64 = det(&m);
+        w[j] = part / whole;
+    }
+    return 0;
+}
+
+# 1 when the forty rows of `planet`, the rotation `w` taken off, are within `rms_limit` and `max_limit` mas, and their
+# distances within `dist_limit` of Horizons'.
+fn within(planet, w: *f64, rms_limit: f64, max_limit: f64, dist_limit: f64): i64 {
+    var sq: f64 = 0.0;
+    var most: f64 = 0.0;
+    var far: f64 = 0.0;
+    var n = 0;
+    for (var k = 0; k < rows; k += 1) {
+        if (row_planet[k] == planet) {
+            var p: f64[6];
+            partials(&p, k);
+            var a: f64 = row_dlon[k] - (p[0] * w[0] + p[1] * w[1] + p[2] * w[2]);
+            var b: f64 = row_dlat[k] - (p[3] * w[0] + p[4] * w[1] + p[5] * w[2]);
+            sq = sq + a * a + b * b;
+            most = _jyotish_max(most, _jyotish_max(f64_abs(a), f64_abs(b)));
+            far = _jyotish_max(far, f64_abs(row_dist[k]));
+            n += 1;
+        }
+    }
+    return n == 40 && f64_sqrt(sq / 80.0) < rms_limit && most < max_limit && far < dist_limit;
+}
+
+# rust tests/jpl.rs: apparent_positions_match_horizons
+fn places() {
+    test_group("apparent places against Horizons");
+    var size = 0;
+    var data = file_read_whole("tests/data/de441_apparent_geocentric.txt", &size);
+    assert(data != 0 && size > 0, "tests/data/de441_apparent_geocentric.txt is there");
+    if (size <= 0) { return 0; }
+    assert(residuals(data, size) == 0 && rows == ROWS, "every row has a place");
+    var w: f64[3];
+    fit(&w);
+    var turned = f64_abs(w[0] - 35.3) < 3.0 && f64_abs(w[1] - 21.1) < 3.0 && f64_abs(w[2] - 47.5) < 3.0;
+    assert_eq(turned, 1, "the two ecliptics are 35, 21 and 48 mas apart, to 3");
+    assert_eq(within(JYOTISH_PLANET_SUN, &w, 1.5, 4.0, 0.00000000001), 1, "the Sun to 1.5 mas rms and 4 at most");
+    assert_eq(within(JYOTISH_PLANET_MOON, &w, 1.5, 4.0, 0.00000001), 1, "the Moon the same");
+    assert_eq(within(JYOTISH_PLANET_MERCURY, &w, 1.5, 4.0, 0.00000000001), 1, "Mercury");
+    assert_eq(within(JYOTISH_PLANET_VENUS, &w, 1.5, 4.0, 0.00000000001), 1, "Venus");
+    assert_eq(within(JYOTISH_PLANET_MARS, &w, 1.5, 4.0, 0.0000000001), 1, "and Mars");
+    # From Jupiter on Horizons has the planet's centre, from kernels of its satellites, and DE440 its system's.
+    assert_eq(within(JYOTISH_PLANET_JUPITER, &w, 30.0, 80.0, 0.000001), 1, "Jupiter's system to 30 and 80");
+    assert_eq(within(JYOTISH_PLANET_SATURN, &w, 30.0, 80.0, 0.000001), 1, "Saturn's");
+    assert_eq(within(JYOTISH_PLANET_URANUS, &w, 30.0, 80.0, 0.000001), 1, "Uranus's");
+    assert_eq(within(JYOTISH_PLANET_NEPTUNE, &w, 5.0, 12.0, 0.0000003), 1, "Neptune's to 5 and 12");
+    var raw = 0;
+    for (var k = 0; k < rows; k += 1) {
+        var off: f64 = _jyotish_max(f64_abs(row_dlon[k]), f64_abs(row_dlat[k]));
+        if (row_planet[k] <= JYOTISH_PLANET_MARS && off < 60.0) { raw += 1; }
+    }
+    assert_eq(raw, 200, "and with the rotation left in, the inner bodies to 60 mas");
+    return 0;
+}
+
+# rust tests/jpl.rs: apparent_position_timing
+#
+# 1.1.0 prints what a call takes; here tests/jpl.bcyr does.
+fn many_places() {
+    test_group("a place every 0.37 days");
+    var sum: f64 = 0.0;
+    var bad = 0;
+    for (var k = 0; k < 100; k += 1) {
+        for (var planet = 0; planet <= JYOTISH_PLANET_NEPTUNE; planet += 1) {
+            var out: JyotishTypedPosition;
+            var jd: f64 = 2451545.0 + 0.37 * f64_from(k);
+            bad += jyotish_spk_file_apparent_position(kernel, &out, planet, jd, 0) != JYOTISH_ERR_NONE;
+            var p: JyotishPlanetaryPosition = out.position;
+            sum = sum + p.longitude_deg;
+        }
+    }
+    assert(bad == 0 && _jyotish_is_finite(sum) == 1 && sum > 0.0, "of nine bodies");
+}
+
+#ifdef JYOTISH_LOGGING
+# Takes the event of a kernel that opens, so that the output is the same with the spans compiled in.
+fn quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&quiet);
+    #endif
+    var spk: JyotishSpkFile;
+    kernel = &spk;
+    jyotish_spk_file_init(kernel, 0);
+    var path = getenv("JYOTISH_SPK");
+    if (path == 0) {
+        path = "scripts/oracle/downloads/de440s.bsp";
+        var fd = file_open(path, O_RDONLY, 0);
+        if (fd < 0) {
+            assert_skip("no kernel: python3 -I -B scripts/oracle/published.py --fetch . has it, or JYOTISH_SPK");
+            return assert_summary();
+        }
+        file_close(fd);
+    }
+    assert_eq(jyotish_spk_file_open(kernel, path, 0), JYOTISH_ERR_NONE, "the kernel opens");
+    segments();
+    states();
+    places();
+    many_places();
+    jyotish_spk_file_drop(kernel);
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

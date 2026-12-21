@@ -107,3 +107,6 @@ gated.
   nutation, where 1.1.0 has three geometric ones and none (A5). P6's floor for that is 172 µs.
 - **M6 part 5, 2026-12-20** (`tests/eclipse.bcyr`; the least window, load average 2.8): both are far under P6's floors of 29 and 15 µs, which count ELP/MPP02's distance
   for each lunation, as 1.1.0 has it. The port asks for it only where a magnitude needs it, at a central solar eclipse, and the first after J2000.0 is partial.
+- **M7, 2026-12-21** (`tests/jpl.bcyr`; the least window, load average 0.2): the kernel reader, of which 1.1.0 has no bench, so there is no Rust figure. On a small
+  kernel with DE440's numbers of coefficients: the Moon from the Earth 1.17 µs from the records held and 3.02 µs with both read again, a seek and a read each; Mars's
+  apparent place 13.9 µs, over half of it the IAU 2000B nutation; opening a kernel of five segments and closing it 11.8 µs.

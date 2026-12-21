@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**349 of 404 tests, 0 of 114 documentation examples, 49 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**366 of 404 tests, 0 of 114 documentation examples, 49 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12), and 1 not carried (row 14).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -15,7 +15,7 @@
 | M4 | 48 of 48 |  | 11 of 11 |
 | M5 | 102 of 102 |  | 10 of 10 |
 | M6 | 92 of 92 |  | 11 of 11 |
-| M7 | 0 of 18 |  |  |
+| M7 | 17 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
 | held | 0 of 13 | 0 of 5 |  |
 
@@ -378,20 +378,20 @@
 | `src/zodiac.rs` | `sign_cusp_longitudes` | M5 | `tests/zodiac.tcyr:57` |
 | `src/zodiac.rs` | `sign_serde_roundtrip` | M5 | `tests/zodiac.tcyr:77` |
 | `src/zodiac.rs` | `tiny_negative_longitude_is_aries_zero` | M5 | `tests/zodiac.tcyr:43` |
-| `src/jpl/tests.rs` | `chebyshev_matches_trigonometric_definition` | M7 | — |
-| `src/jpl/tests.rs` | `parses_both_byte_orders` | M7 | — |
-| `src/jpl/tests.rs` | `type2_position_and_velocity` | M7 | — |
-| `src/jpl/tests.rs` | `type3_position_and_velocity` | M7 | — |
-| `src/jpl/tests.rs` | `chains_through_common_centres` | M7 | — |
-| `src/jpl/tests.rs` | `later_segment_takes_precedence` | M7 | — |
-| `src/jpl/tests.rs` | `coverage_and_lookup_errors` | M7 | — |
-| `src/jpl/tests.rs` | `rejects_malformed_files` | M7 | — |
-| `src/jpl/tests.rs` | `record_cache_survives_alternating_segments` | M7 | — |
-| `src/jpl/tests.rs` | `spk_file_is_send_and_sync` | M7 | — |
-| `src/jpl/tests.rs` | `naif_ids_and_barycentre_fallback` | M7 | — |
-| `src/jpl/tests.rs` | `apparent_sun_shows_aberration_only` | M7 | — |
-| `src/jpl/tests.rs` | `sun_deflection_matches_closed_form` | M7 | — |
-| `src/jpl/tests.rs` | `tdb_minus_tt_amplitude` | M7 | — |
+| `src/jpl/tests.rs` | `chebyshev_matches_trigonometric_definition` | M7 | `tests/jpl.tcyr:150` |
+| `src/jpl/tests.rs` | `parses_both_byte_orders` | M7 | `tests/jpl.tcyr:186` |
+| `src/jpl/tests.rs` | `type2_position_and_velocity` | M7 | `tests/jpl.tcyr:243` |
+| `src/jpl/tests.rs` | `type3_position_and_velocity` | M7 | `tests/jpl.tcyr:243` |
+| `src/jpl/tests.rs` | `chains_through_common_centres` | M7 | `tests/jpl.tcyr:285` |
+| `src/jpl/tests.rs` | `later_segment_takes_precedence` | M7 | `tests/jpl.tcyr:285` |
+| `src/jpl/tests.rs` | `coverage_and_lookup_errors` | M7 | `tests/jpl.tcyr:341` |
+| `src/jpl/tests.rs` | `rejects_malformed_files` | M7 | `tests/jpl.tcyr:377` |
+| `src/jpl/tests.rs` | `record_cache_survives_alternating_segments` | M7 | `tests/jpl.tcyr:438` |
+| `src/jpl/tests.rs` | `spk_file_is_send_and_sync` | M7 | not carried: ADR 002 row 14 |
+| `src/jpl/tests.rs` | `naif_ids_and_barycentre_fallback` | M7 | `tests/jpl.tcyr:456` |
+| `src/jpl/tests.rs` | `apparent_sun_shows_aberration_only` | M7 | `tests/jpl.tcyr:474` |
+| `src/jpl/tests.rs` | `sun_deflection_matches_closed_form` | M7 | `tests/jpl.tcyr:512` |
+| `src/jpl/tests.rs` | `tdb_minus_tt_amplitude` | M7 | `tests/jpl.tcyr:512` |
 | `tests/accuracy.rs` | `sun_matches_de441` | M4 | `tests/accuracy.tcyr:125` |
 | `tests/accuracy.rs` | `moon_matches_de441` | M4 | `tests/accuracy.tcyr:125` |
 | `tests/accuracy.rs` | `inner_planets_match_de441` | M4 | `tests/accuracy.tcyr:132` |
@@ -421,10 +421,10 @@
 | `tests/integration.rs` | `aspect_near_wrap_boundary` | M8 | — |
 | `tests/integration.rs` | `event_search_all_seasons` | M8 | — |
 | `tests/integration.rs` | `nutation_at_distant_epochs` | M8 | — |
-| `tests/jpl.rs` | `lists_segments` | M7 | — |
-| `tests/jpl.rs` | `state_vectors_match_horizons` | M7 | — |
-| `tests/jpl.rs` | `apparent_positions_match_horizons` | M7 | — |
-| `tests/jpl.rs` | `apparent_position_timing` | M7 | — |
+| `tests/jpl.rs` | `lists_segments` | M7 | `tests/jpl_de440.tcyr:113` |
+| `tests/jpl.rs` | `state_vectors_match_horizons` | M7 | `tests/jpl_de440.tcyr:132` |
+| `tests/jpl.rs` | `apparent_positions_match_horizons` | M7 | `tests/jpl_de440.tcyr:266` |
+| `tests/jpl.rs` | `apparent_position_timing` | M7 | `tests/jpl_de440.tcyr:297` |
 | `src/aberration.rs` | `doc 56` | M8 | — |
 | `src/aberration.rs` | `doc 146` | M8 | — |
 | `src/apparent.rs` | `doc 68` | M8 | — |

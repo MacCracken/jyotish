@@ -46,7 +46,9 @@ include "src/house.cyr"
 include "src/aspect.cyr"
 include "src/event.cyr"
 include "src/riseset.cyr"
+include "src/jpl.cyr"
 include "tests/parity_core.cyr"
+include "tests/spk_writer.cyr"
 
 # What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
 var seen = 0;
@@ -294,6 +296,41 @@ fn scan_events() {
     return 0;
 }
 
+# SpkFile::open's event at debug, with the path, how many segments and the byte order: of a kernel that opens alone.
+fn kernel_event() {
+    test_group("the event of a kernel that opens");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var path = "build/jpl_log.bsp";
+    var spk: JyotishSpkFile;
+    jyotish_spk_file_init(&spk, 0);
+    spk_begin(0);
+    spk_line("SUN", 10, 0, 86400.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    spk_line("EARTH", 399, 3, 86400.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    spk_save(path, spk_size());
+    forget(SK_DEBUG);
+    var e = jyotish_spk_file_open(&spk, path, 0);
+    assert_streq(&trail, "4:jyotish::jpl: opened SPK kernel path=build/jpl_log.bsp segments=2 endian=Little ",
+      "at debug, with its three fields");
+    spk_begin(1);
+    spk_save(path, spk_size());
+    forget(SK_DEBUG);
+    e = e | jyotish_spk_file_open(&spk, path, 0);
+    assert_streq(&trail, "4:jyotish::jpl: opened SPK kernel path=build/jpl_log.bsp segments=0 endian=Big ",
+      "and of a big-endian one with nothing in it");
+    assert_eq(e, JYOTISH_ERR_NONE, "which both open");
+    forget(SK_INFO);
+    jyotish_spk_file_open(&spk, path, 0);
+    forget(SK_TRACE);
+    spk_save(path, 1000);
+    jyotish_spk_file_open(&spk, path, 0);
+    assert_eq(seen, 0, "none at info, nor of one that is refused");
+    jyotish_spk_file_drop(&spk);
+    xunlink(path);
+    assert_eq(fl_live_count(), live, "every event's text was freed");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -306,6 +343,7 @@ fn main(): i64 {
     house_span();
     season_spans();
     scan_events();
+    kernel_event();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

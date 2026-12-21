@@ -8,7 +8,8 @@ rust_test_ledger.py its tests and benches. (falak 2.0.1's script, for jyotish's 
 LANDED = ["num.rs", "coords.rs", "error.rs", "planet.rs", "lib.rs", "logging.rs", "calendar.rs", "delta_t.rs", "nutation.rs", "nutation/iau2000a.rs", "frames.rs",
           "vsop87/mod.rs", "top2013/mod.rs", "elp2000/mod.rs", "sun.rs", "moon.rs", "planetary.rs",
           "aberration.rs", "apparent.rs", "star.rs", "refraction.rs", "parallax.rs", "physical.rs", "zodiac.rs",
-          "house.rs", "aspect.rs", "event.rs", "phase.rs", "transit.rs", "phenomena.rs", "riseset.rs", "eclipse.rs"]
+          "house.rs", "aspect.rs", "event.rs", "phase.rs", "transit.rs", "phenomena.rs", "riseset.rs", "eclipse.rs",
+          "jpl/mod.rs", "jpl/daf.rs"]
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "held"]
 FILES = {
@@ -20,6 +21,9 @@ FILES = {
     "event.rs": "M6", "phase.rs": "M6", "transit.rs": "M6", "phenomena.rs": "M6", "riseset.rs": "M6", "eclipse.rs": "M6",
     "jpl/mod.rs": "M7", "jpl/daf.rs": "M7",
     "orbital.rs": "held"}                                   # D9: the falak bridge, after the audit
+
+# What stands before a module's public constants, where it is not JYOTISH_ (D6).
+CONST_PREFIX = {"jpl/mod.rs": "JYOTISH_NAIF_"}
 
 # The test files that belong to one module's part: the sky gate opens with the apparent places, and the kernel's tests need the reader.
 TESTS = {"src/jpl/tests.rs": "jpl/mod.rs", "tests/accuracy.rs": "apparent.rs", "tests/jpl.rs": "jpl/mod.rs"}

@@ -15,7 +15,7 @@ replayed, and a bench names its twin:
 
 The table in docs/benchmarks-rust-v-cyrius.md lists the spec's benches, name for name. An item is due when its module lands
 (scripts/oracle/milestones.py). Due and unported is an error; so is a marker that names nothing of the spec. The held bridge's are not
-carried, by ADR 002's row 12, and are counted apart. (falak 2.0.1's script; 1.1.0 has no example programs.)
+carried, by ADR 002's row 12, and are counted apart; so is a test of a promise that Rust's types make and the port does not (DROPPED). (falak 2.0.1's script; 1.1.0 has no example programs.)
 """
 import re
 import sys
@@ -32,6 +32,8 @@ RECORD = Path("docs/benchmarks-rust-v-cyrius.md")
 BENCHES = "benches/benchmarks.rs"
 KINDS = ("tests", "examples", "benches")
 HELD = "not carried: ADR 002 row 12"
+# A test of what Rust's types say and the port has another rule for: ADR 002's row.
+DROPPED = {("src/jpl/tests.rs", "spk_file_is_send_and_sync"): 14}
 MARK = re.compile(r"^\s*# rust (\S+): (.+)$")
 
 
@@ -76,16 +78,18 @@ def account(items, marks, complete=False):
     known = {(f, t) for f, t, _, _ in items}
     problems = [f"{where} names {f}: {t}, nothing of the spec" for (f, t), where in marks.items() if (f, t) not in known]
     marks = {(f, t): HELD for f, t, ms, _ in items if ms == "held"} | marks
-    per, done, total, held = {}, dict.fromkeys(KINDS, 0), dict.fromkeys(KINDS, 0), 0
+    marks = {k: f"not carried: ADR 002 row {row}" for k, row in DROPPED.items() if k in known} | marks
+    per, done, total, held, dropped = {}, dict.fromkeys(KINDS, 0), dict.fromkeys(KINDS, 0), 0, 0
     for f, t, ms, due in items:
         k, mark = kind(f, t), marks.get((f, t))
-        ported = mark is not None and mark != HELD
+        ported = mark is not None and not mark.startswith("not carried")
         c = per.setdefault(ms, {}).setdefault(k, [0, 0])
         c[0] += 1
         c[1] += ported
         total[k] += 1
         done[k] += ported
         held += mark == HELD
+        dropped += mark is not None and mark.startswith("not carried") and mark != HELD
         if mark is None and (due or complete):
             problems.append(f"{f}: {t} ({ms}) is due, and nothing ports it")
 
@@ -99,7 +103,8 @@ def account(items, marks, complete=False):
           "> example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the",
           "> integration tests and the documentation examples are due at M8.", "",
           "**" + ", ".join(f"{done[k]} of {total[k]} {names[k]}" for k in KINDS) + " ported**"
-          + (f", and {held} held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12)." if held else "."), "",
+          + (f", and {held} held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12)" if held else "")
+          + (f", and {dropped} not carried (row {', '.join(map(str, sorted(set(DROPPED.values()))))})." if dropped else "."), "",
           "| Milestone | Tests | Documentation examples | Benches |", "|---|---:|---:|---:|",
           *(f"| {m} | " + " | ".join(cell(m, k) for k in KINDS) + " |" for m in MS.ORDER if m in per), "",
           "| File | Name | Milestone | Ported by |", "|---|---|---|---|",
@@ -123,6 +128,8 @@ def self_test():
     assert "| `src/a.rs` | `two` | M1 | `tests/a.tcyr:1` |" in text and "**2 of 3 tests, 1 of 1 documentation examples, 1 of 1 benches ported**." in text
     bridge = account([*items, ("src/orbital.rs", "kepler", "held", False)], every | {("src/b.rs", "three"): "tests/b.tcyr:1"}, complete=True)
     assert bridge[0] == [] and f"| `src/orbital.rs` | `kepler` | held | {HELD} |" in bridge[1] and "and 1 held" in bridge[1]
+    typed = account([*items, (*next(iter(DROPPED)), "M7", True)], every)
+    assert typed[0] == [] and "M7 | not carried: ADR 002 row 14 |" in typed[1] and "1 not carried (row 14)." in typed[1], typed
     table = "| `f` | 1 |\n| `g` | 2 |\n"
     assert record_problems(table, ["f", "g"]) == [] and len(record_problems(table, ["h", "g"])) == 2
     assert len(record_problems(table + "| `g` | 3 |\n", ["f", "g"])) == 1
@@ -133,7 +140,7 @@ def self_test():
     unit = {m: sum(ms == m and f.startswith("src/") and kind(f, t) == "tests" for f, t, ms, _ in real) for m in MS.ORDER}
     assert unit == {"M1": 17, "M2": 68, "M3": 22, "M4": 43, "M5": 102, "M6": 92, "M7": 14, "M8": 0, "held": 13}, unit       # the plan's §5
     assert MS.BENCHES.keys() == set(R.benches()) and MS.FILES.keys() == set(R.FILES), "a stale name"
-    print("rust_test_ledger --self-test: ok (17 cases)")
+    print("rust_test_ledger --self-test: ok (18 cases)")
     return 0
 
 

@@ -39,7 +39,6 @@ REGISTER = HERE.parent / "docs" / "adr" / "002-port-api-divergences.md"
 PREFIX = {"moon.rs": ("jyotish_moon_", "lunar_"), "elp2000/mod.rs": ("jyotish_elp2000_", "lunar_"), "sun.rs": ("jyotish_sun_", "solar_"),
           "vsop87/mod.rs": ("jyotish_vsop87_", ""), "top2013/mod.rs": ("jyotish_top2013_", ""), "event.rs": ("jyotish_event_", ""),
           "phenomena.rs": ("jyotish_phenomena_", ""), "physical.rs": ("jyotish_physical_", "")}
-CONSTS = {"jpl/mod.rs": "JYOTISH_NAIF_"}
 RENAMED = {"fn logging.rs::try_init": "fn jyotish_log_init(", "type frames.rs::Matrix3": "struct JyotishMatrix3 "}
 NOT_CARRIED = {"type error.rs::Result": 2, "impl Default for KahanSum": 1}                                # ADR 002's row
 HELD = 12                                                                                                 # the row of orbital.rs (D9)
@@ -99,7 +98,7 @@ def items():
             elif vis == "pub":
                 out.append((f"fn {f}::{name}", f, "no rule" if owner else f"fn {free(f, name)}("))
         out += [(f"type {f}::{a[0]}", f, "no rule") for a in R.aliases(f) if a[1] == "pub"]
-        out += [(f"const {f}::{c[0]}{'::' if c[0] else ''}{c[1]}", f, f"{CONSTS.get(f, 'JYOTISH_')}{snake(c[0]).upper()}{'_' if c[0] else ''}{c[1]} ")
+        out += [(f"const {f}::{c[0]}{'::' if c[0] else ''}{c[1]}", f, f"{MS.CONST_PREFIX.get(f, 'JYOTISH_')}{snake(c[0]).upper()}{'_' if c[0] else ''}{c[1]} ")
                 for c in R.consts(f) if c[2] == "pub"]
         out += [(f"span {f}::{fn}", f, f'_jyotish_span(SK_{level.upper()}, "{target(f)}::{fn.rpartition("::")[2]}");') for fn, level, _ in R.spans(f)]
         out += [(f"event {f}::{fn}: {msg}", f, f'SK_{level.upper()}, "{target(f)}", "{msg}"') for fn, level, msg, _ in R.events(f)]

@@ -91,6 +91,11 @@ release milestone.
   for the Moon and 5 s for the Sun at 60° N. 198 golden rows replay bit for bit; 1.1.0's 11 tests of the module and its bench are ported.
 - **M6 part 5, eclipses**: `src/eclipse.cyr`, solar and lunar, by Meeus's chapter 54. The next solar eclipse takes 3.2 µs, where 1.1.0's takes 26, and the next lunar
   one 1.7 µs, where it takes 11. 859 golden rows replay bit for bit; 1.1.0's 16 tests of the module and its two benches are ported. M6 is whole.
+- **M7, JPL's kernels**: `src/jpl.cyr`, the reader of NAIF's SPK kernels: DE440, DE441 and their like, in either byte order, a record at a time, with the states of any
+  two bodies in them and apparent places at Horizons' 0.7 mas for the Sun, the Moon and the inner planets. Every place a file names is checked against its length
+  before it is read. An open kernel belongs to one thread, without 1.1.0's lock (ADR 002 row 14), and holds a file, which `jyotish_spk_file_drop` closes. 5,203 golden
+  rows replay bit for bit, 2,572 of them kernels opened whole or damaged; 20,000 damaged kernels are fuzzed; 17 of 1.1.0's 18 tests are ported, the other being that
+  its type is `Send` and `Sync`. Every module of 1.1.0 but the falak bridge is ported now.
 
 ### Changed
 

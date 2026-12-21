@@ -147,6 +147,59 @@ const _JYOTISH_FRAMES_DP_4 = 0.000023857;
 # difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
 const _JYOTISH_FRAMES_DP_5 = 0.0000000383;
 
+# ── jpl/daf.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's RECORD_BYTES: the bytes of a record (NAIF, DAF Required Reading).
+const _JYOTISH_JPL_DAF_RECORD_BYTES = 1024;
+
+# 1.1.0's FTP_OFFSET: where the file record has its FTP validation string (the same).
+const _JYOTISH_JPL_DAF_FTP_OFFSET = 699;
+
+# 1.1.0's FTP_VALIDATION, as DE440 has it: line ends of every sort, a NUL and bytes past ASCII, which a transfer in
+# ASCII mode changes.
+const _JYOTISH_JPL_DAF_FTP_BYTES = 28;
+var _jyotish_jpl_daf_ftp_validation: u8[28] = {
+    70, 84, 80, 83, 84, 82, 58, 13, 58, 10, 58, 13, 10, 58, 13, 0, 58, 129, 58, 16, 206, 58, 69, 78, 68, 70, 84, 80
+};
+
+# 1.1.0's MAX_RECORD_WORDS: a cap, on the words of a Chebyshev record.
+const _JYOTISH_JPL_DAF_MAX_RECORD_WORDS = 10000;
+
+# 1.1.0's SUMMARY_WORDS: the words of a segment's summary, and of its name.
+const _JYOTISH_JPL_DAF_SUMMARY_WORDS = 5;
+
+# 1.1.0's MAX_SUMMARIES: the summaries a record has room for.
+const _JYOTISH_JPL_DAF_MAX_SUMMARIES = 25;
+
+# ── jpl/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's SOLAR_SYSTEM_BARYCENTER: NAIF's number of the solar system's barycentre.
+const JYOTISH_NAIF_SOLAR_SYSTEM_BARYCENTER = 0;
+
+# 1.1.0's EARTH_MOON_BARYCENTER: NAIF's number of the barycentre of the Earth and the Moon.
+const JYOTISH_NAIF_EARTH_MOON_BARYCENTER = 3;
+
+# 1.1.0's EARTH: NAIF's number of the Earth.
+const JYOTISH_NAIF_EARTH = 399;
+
+# 1.1.0's SUN: NAIF's number of the Sun.
+const _JYOTISH_JPL_SUN = 10;
+
+# 1.1.0's J2000_FRAME: NAIF's number of the J2000 frame, which in a DE4xx kernel is the ICRF.
+const _JYOTISH_JPL_J2000_FRAME = 1;
+
+# 1.1.0's SECONDS_PER_DAY: by definition.
+const _JYOTISH_JPL_SECONDS_PER_DAY = 86400.0;
+
+# 1.1.0's AU_KM: IAU 2012 B2.
+const _JYOTISH_JPL_AU_KM = 149597870.7;
+
+# 1.1.0's C_KM_S: exact.
+const _JYOTISH_JPL_C_KM_S = 299792.458;
+
+# 1.1.0's MAX_CHAIN: a cap, on the segments from a body to where its chain of centres ends.
+const _JYOTISH_JPL_MAX_CHAIN = 16;
+
 # ── nutation.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's TURNAS: 360 · 3600.

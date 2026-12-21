@@ -13,7 +13,7 @@
 #   A step's order in the log is not its order in time;
 # - a wine run can lose its output and still exit 0, so each target's test log must equal ELF's, and every warning counts but one: a
 #   build that reads more than 128 KB of tables prints the compiler's `large static data` advisory, which the builds BIG_TABLES names
-#   may print once each (ADR 006). The suites and benches run with -v, which names each build before compiling it;
+#   may print once each (ADR 006). The suites, the benches and the fuzzers run with -v, which names each build before compiling it;
 # - a step whose tooling or sources are missing is SKIPped by name, never passed silently;
 # - everything is written under build/ and tests/golden/; nothing is staged; no Rust is compiled or run.
 #
@@ -59,6 +59,7 @@ BIG_TABLES+=" tests/parallax.tcyr tests/physical.tcyr"
 BIG_TABLES+=" tests/event.tcyr tests/event.bcyr tests/phase.tcyr tests/phase.bcyr tests/transit.tcyr tests/transit.bcyr"
 BIG_TABLES+=" tests/phenomena.tcyr tests/phenomena.bcyr tests/riseset.tcyr tests/riseset.bcyr"
 BIG_TABLES+=" tests/eclipse.tcyr tests/eclipse.bcyr"
+BIG_TABLES+=" tests/jpl.tcyr tests/jpl_de440.tcyr tests/jpl.bcyr tests/jpl.fcyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
@@ -249,7 +250,7 @@ join
 # ── 5. Alone: benches, fuzzing, coverage, the audit ─────────────────────────────────────────────────────────────────
 run bench '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius bench -v
 clean bench
-run fuzz '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius fuzz --poison=ab --bounds
+run fuzz '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius fuzz -v --poison=ab --bounds
 clean fuzz
 if grep -qE '^(public |pub )?fn jyotish_' src/*.cyr; then
     run coverage 'Functions executed' cyrius coverage --exec --min 80
