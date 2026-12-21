@@ -231,6 +231,29 @@ const _JYOTISH_REFRACTION_SAEMUNDSSON_MIN_ALT = -1.9006386928237575;
 # 1.1.0's STANDARD_PRESSURE_MBAR: Meeus, ch. 16.
 const _JYOTISH_REFRACTION_STANDARD_PRESSURE_MBAR = 1010.0;
 
+# ── riseset.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's REFRACTION_CORRECTION: −34′, Meeus ch. 15.
+const _JYOTISH_RISESET_REFRACTION_CORRECTION = -0.5666666666666667;
+
+# 1.1.0's SUN_RISE_SET_ALTITUDE: −50′, Meeus ch. 15.
+const _JYOTISH_RISESET_SUN_RISE_SET_ALTITUDE = -0.8333333333333334;
+
+# 1.1.0's NEWTON_ITERS: a cap.
+const _JYOTISH_RISESET_NEWTON_ITERS = 20;
+
+# 1.1.0's M_TOL: a tolerance.
+const _JYOTISH_RISESET_M_TOL = 0.00000001;
+
+# 1.1.0's SCAN_STEPS: a step.
+const _JYOTISH_RISESET_SCAN_STEPS = 144;
+
+# What the Moon's parallax counts for in the altitude she rises at, her radius taken off (Meeus, ch. 15; ADR 002 A2).
+const _JYOTISH_RISESET_MOON_FACTOR = 0.7275;
+
+# How many parts of a day a body's places are taken at the ends of (ADR 002 A2).
+const _JYOTISH_RISESET_NODES = 4;
+
 # ── top2013/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's MAX_POWER: TOP2013's README.

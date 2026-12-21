@@ -87,6 +87,8 @@ release milestone.
   that 1.1.0's never returns (row 20). 527 golden rows replay bit for bit; 1.1.0's 14 tests of the module and its two benches are ported.
 - **M6 part 3, the planets beside the Sun**: `src/phenomena.cyr`, with elongations (ADR 002 A16), greatest elongations at the zero of their rate (A15), stations (A1),
   oppositions and conjunctions. 387 golden rows replay bit for bit; 1.1.0's 22 tests of the module and its three benches are ported.
+- **M6 part 4, rise, transit and set**: `src/riseset.cyr`, on apparent places through the day and each body's own parallax (ADR 002 A2 and A5): times move by up to 30 s
+  for the Moon and 5 s for the Sun at 60° N. 198 golden rows replay bit for bit; 1.1.0's 11 tests of the module and its bench are ported.
 
 ### Changed
 

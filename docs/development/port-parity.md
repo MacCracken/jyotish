@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M6 part 4 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `riseset` | 198 | a fraction brought into the day; the altitude at which the Moon, the Sun and planets rise at several distances; 130 days: 1.1.0's tests', the Moon's February 2024 with a day of no rise, the poles, the edges of polar day, −1000 and 5000, longitudes past a turn, and every body at random over 1500–2500 within 72° of the equator; nine days or places refused, with 1.1.0's messages |
+
+**Against the place at the very moment**, over the Moon's February 2024 at Greenwich: her altitude at rise and set is off the horizon's by at most 1.6e-6°, and her
+hour angle at transit is at most 2.8e-6°. What the truth gate holds these times to is a root found on the exact places.
+
 ## M6 part 3 (2026-12-20)
 
 | Module | Rows | What |

@@ -1,0 +1,84 @@
+# riseset.bcyr — the twin of 1.1.0's bench of rise and set.
+# rust benches/benchmarks.rs: sun_rise_set
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/parallax.cyr"
+include "src/riseset.cyr"
+
+const CALLS = 256;        # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var planet_in = JYOTISH_PLANET_SUN;
+var year_in = 2000;
+var lat_in: f64 = 51.5;
+var lon_in: f64 = -0.1;
+var sink = 0;
+
+# `riseset::rise_set_transit(Planet::Sun, 2000, 1, 1, 51.5, -0.1)`.
+fn b_sun_rise_set(x): i64 {
+    var r: JyotishRiseSetTransit;
+    jyotish_rise_set_transit(&r, planet_in, year_in, 1, 1, lat_in, lon_in, 0);
+    var at: f64 = r.rise;
+    return load64(&at);
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times it.
+fn main(): i64 {
+    alloc_init();
+    measure("sun_rise_set", &b_sun_rise_set, CALLS);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

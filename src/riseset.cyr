@@ -1,0 +1,292 @@
+# riseset.cyr — when a body rises, crosses the meridian and sets, on a day of UT.
+# spec: riseset.rs
+#
+# After Meeus, ch. 15, but on apparent places every six hours of the day itself, with the nutation, the parallax and the
+# apparent sidereal time, where 1.1.0 interpolates the geometric places of three midnights and holds the Moon's altitude
+# at its mean: that is up to 30 s off for her and 5 s for the Sun at 60° N (ADR 002 A2 and A5).
+
+# ── the types ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# When a body rises, crosses the meridian and sets on a day: 1.1.0's `RiseSetTransit`. A time is a JD of UT, and holds
+# only where the flag before it is 1. On some days the Moon does not rise, or does not set; near the poles the Sun and
+# the planets do neither for months.
+struct JyotishRiseSetTransit { has_rise; rise: f64; has_transit; transit: f64; has_set; set: f64; }
+
+# A day of UT for one body and one observer. `ra`, `dec` and `h0` are the addresses of five f64s each, the differences
+# that _jyotish_day_value interpolates: the right ascension less the equation of the equinoxes, the declination, and the
+# altitude at which the body rises, in degrees. `theta0` is the mean sidereal time at Greenwich at 0h UT in degrees.
+struct JyotishRiseDay { ra; dec; h0; theta0: f64; lon_deg: f64; sin_lat: f64; cos_lat: f64; }
+
+# ── the places of the day ───────────────────────────────────────────────────────────────────────────────────────────
+
+# The geocentric altitude in degrees of the centre of `planet`, `distance_au` au away, when its upper limb is on the
+# horizon: 34′ of refraction, the Sun's 16′ of radius, and the parallax; the Moon's radius goes with hers (Meeus, ch.
+# 15).
+#must_use
+fn _jyotish_standard_altitude(planet, distance_au: f64): f64 {
+    var hp: f64 = jyotish_horizontal_parallax_au(distance_au);
+    if (planet == JYOTISH_PLANET_MOON) {
+        return _JYOTISH_RISESET_MOON_FACTOR * hp + _JYOTISH_RISESET_REFRACTION_CORRECTION;
+    }
+    if (planet == JYOTISH_PLANET_SUN) { return hp + _JYOTISH_RISESET_SUN_RISE_SET_ALTITUDE; }
+    return hp + _JYOTISH_RISESET_REFRACTION_CORRECTION;
+}
+
+# Puts at `out`, three f64s in degrees, the apparent place of `planet` at the JD `jd_tt` of TT as a rising needs it: the
+# right ascension less the equation of the equinoxes, to go with the mean sidereal time, the declination, and the
+# standard altitude.
+fn _jyotish_rise_place(out: *f64, planet, jd_tt: f64, err: *JyotishError): i64 {
+    var v: f64[3];
+    var e = _jyotish_aberrated(&v, planet, jd_tt, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var dpsi, deps = jyotish_nutation_components(jd_tt);
+    var mean: f64 = jyotish_mean_obliquity(jyotish_julian_centuries(jd_tt));
+    var eps: f64 = mean + deps / 3600.0;                                            # lit: arcseconds in a degree (A5)
+    var ra, dec = jyotish_ecliptic_to_equatorial(v[0] + dpsi / 3600.0, v[1], eps);  # lit: likewise
+    var cos_eps: f64 = _jyotish_cos(jyotish_deg_to_rad(eps));
+    out[0] = ra - dpsi / 3600.0 * cos_eps;                                          # lit: likewise
+    out[1] = dec;
+    out[2] = _jyotish_standard_altitude(planet, v[2]);
+    return JYOTISH_ERR_NONE;
+}
+
+# Makes of the five values at `y` Newton's forward differences of the first.
+fn _jyotish_forward_differences(y: *f64): i64 {
+    for (var order = 1; order <= _JYOTISH_RISESET_NODES; order += 1) {
+        for (var k = _JYOTISH_RISESET_NODES; k >= order; k -= 1) { y[k] = y[k] - y[k - 1]; }
+    }
+    return 0;
+}
+
+# The value at the fraction `m` of the day of what has the forward differences `d`: the polynomial through its five
+# values, six hours apart.
+#must_use
+fn _jyotish_day_value(d: *f64, m: f64): f64 {
+    var s: f64 = m * f64_from(_JYOTISH_RISESET_NODES);
+    var v: f64 = d[3] + (s - 3.0) / 4.0 * d[4];                                     # lit: Newton's formula (A2)
+    v = d[2] + (s - 2.0) / 3.0 * v;                                                 # lit: likewise
+    v = d[1] + (s - 1.0) / 2.0 * v;                                                 # lit: likewise
+    return d[0] + s * v;
+}
+
+# Fills the three tables of the day that begins at the JD `jd0` of UT, five f64s each, with the places of `planet` every
+# six hours, in TT, and their differences. The right ascension goes on past 360°.
+fn _jyotish_day_places(ra: *f64, dec: *f64, h0: *f64, planet, jd0: f64, err: *JyotishError): i64 {
+    var dt: f64 = jyotish_delta_t_jd(jd0) / 86400.0;
+    for (var k = 0; k <= _JYOTISH_RISESET_NODES; k += 1) {
+        var place: f64[3];
+        var later: f64 = f64_from(k) / f64_from(_JYOTISH_RISESET_NODES) + dt;
+        var e = _jyotish_rise_place(&place, planet, jd0 + later, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        ra[k] = place[0];
+        dec[k] = place[1];
+        h0[k] = place[2];
+        if (k > 0) {
+            var gone: f64 = _jyotish_half_turn(place[0] - jyotish_normalize_degrees(ra[k - 1]));
+            ra[k] = ra[k - 1] + gone;
+        }
+    }
+    _jyotish_forward_differences(ra);
+    _jyotish_forward_differences(dec);
+    return _jyotish_forward_differences(h0);
+}
+
+# ── the sky at a moment of the day ──────────────────────────────────────────────────────────────────────────────────
+
+# The fraction `m` of a day brought into [0, 1).
+#must_use
+fn _jyotish_normalize_m(m: f64): f64 {
+    var r: f64 = _jyotish_fmod(m, 1.0);
+    if (r < 0.0) { return r + 1.0; }
+    return r;
+}
+
+# The body's (local hour angle in degrees in (−180, 180], west positive, declination in radians) at the fraction `m` of
+# the day.
+#must_use
+fn _jyotish_hour_angle_dec(d: *JyotishRiseDay, m: f64): (f64, f64) {
+    var theta: f64 = d.theta0 + _JYOTISH_CALENDAR_GMST_1 * m;
+    var ra: f64 = _jyotish_day_value(d.ra, m);
+    var h: f64 = jyotish_normalize_degrees(theta + d.lon_deg - ra);
+    var dec: f64 = _jyotish_day_value(d.dec, m);
+    if (h > 180.0) { h = h - 360.0; }
+    return (h, jyotish_deg_to_rad(dec));
+}
+
+# The body's (altitude over the one it rises at, in degrees, hour angle in degrees, declination in radians) at the
+# fraction `m` of the day.
+#must_use
+fn _jyotish_altitude_excess(d: *JyotishRiseDay, m: f64): (f64, f64, f64) {
+    var h, dec = _jyotish_hour_angle_dec(d, m);
+    var sin_dec, cos_dec = _jyotish_sin_cos(dec);
+    var cos_h: f64 = _jyotish_cos(jyotish_deg_to_rad(h));
+    var sin_alt: f64 = _jyotish_clamp(d.sin_lat * sin_dec + d.cos_lat * cos_dec * cos_h, -1.0, 1.0);
+    var alt: f64 = jyotish_rad_to_deg(_jyotish_asin(sin_alt));
+    var h0: f64 = _jyotish_day_value(d.h0, m);
+    return (alt - h0, h, dec);
+}
+
+# ── the events ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# (1, the fraction of the day at which the body crosses the meridian above the pole), or (0, 0) when it does not on this
+# day. `m0` is a guess, from which each step goes by the hour angle; it may come to the day before's or the day after's,
+# for the Moon's are 24 h 50 min apart, so a cycle either side is tried too.
+#must_use
+fn _jyotish_day_transit(d: *JyotishRiseDay, m0: f64): (i64, f64) {
+    for (var cycle = 0; cycle < 3; cycle += 1) {
+        var m: f64 = m0;
+        if (cycle == 1) { m = m0 + 1.0; }
+        if (cycle == 2) { m = m0 - 1.0; }
+        for (var pass = 0; pass < _JYOTISH_RISESET_NEWTON_ITERS; pass += 1) {
+            var h, dec = _jyotish_hour_angle_dec(d, m);
+            var dm: f64 = -h / 360.0;
+            m = m + dm;
+            if (f64_abs(dm) < _JYOTISH_RISESET_M_TOL) {
+                if (m >= 0.0 && m < 1.0) { return (1, m); }
+                break;
+            }
+        }
+    }
+    return (0, 0.0);                                        # lit: of no transit
+}
+
+# 1 when the hour angle `h` is on the side where the body goes up, east, or for a `rising` of 0 down, west.
+#must_use
+fn _jyotish_on_side(h: f64, rising): i64 {
+    if (rising == 1) { return h < 0.0; }
+    return h > 0.0;
+}
+
+# (1, the fraction of the day) at which Newton's method brings the guess `m` to the horizon, on the right side and
+# within the day, or (0, 0).
+#must_use
+fn _jyotish_newton_crossing(d: *JyotishRiseDay, m: f64, rising): (i64, f64) {
+    for (var pass = 0; pass < _JYOTISH_RISESET_NEWTON_ITERS; pass += 1) {
+        var f, h, dec = _jyotish_altitude_excess(d, m);
+        var cos_dec: f64 = _jyotish_cos(dec);
+        var sin_h: f64 = _jyotish_sin(jyotish_deg_to_rad(h));
+        var denom: f64 = 360.0 * cos_dec * d.cos_lat * sin_h;
+        if (f64_abs(denom) < 0.000000000001) { break; }
+        var dm: f64 = f / denom;
+        m = m + dm;
+        if (f64_abs(dm) < _JYOTISH_RISESET_M_TOL) {
+            var f1, h1, dec1 = _jyotish_altitude_excess(d, m);
+            if (m >= 0.0 && m < 1.0 && f64_abs(f1) < 0.000001 && _jyotish_on_side(h1, rising) == 1) { return (1, m); }
+            break;
+        }
+    }
+    return (0, 0.0);                                        # lit: of no crossing
+}
+
+# (1, the fraction of the day at which the body rises, or for a `rising` of 0 sets), or (0, 0) when it does not on this
+# day. From the guess, if there is one, by Newton's method; and where that does not come to it, by the polar circles or
+# for the Moon, the day is looked through ten minutes at a time and the crossing halved down.
+#must_use
+fn _jyotish_day_crossing(d: *JyotishRiseDay, guessed, guess: f64, rising): (i64, f64) {
+    if (guessed == 1) {
+        var found, m = _jyotish_newton_crossing(d, guess, rising);
+        if (found == 1) { return (1, m); }
+    }
+    #ifdef JYOTISH_LOGGING
+    _jyotish_scan_event(guessed, guess, rising);
+    #endif
+    var prev_m: f64 = 0.0;
+    var prev_f, prev_h, prev_dec = _jyotish_altitude_excess(d, 0.0);
+    for (var i = 1; i <= _JYOTISH_RISESET_SCAN_STEPS; i += 1) {
+        var at: f64 = f64_from(i) / f64_from(_JYOTISH_RISESET_SCAN_STEPS);
+        var f, h, dec = _jyotish_altitude_excess(d, at);
+        var crosses = prev_f >= 0.0 && f < 0.0;
+        if (rising == 1) { crosses = prev_f < 0.0 && f >= 0.0; }
+        if (crosses == 1) {
+            var lo: f64 = prev_m;
+            var hi: f64 = at;
+            while (hi - lo > _JYOTISH_RISESET_M_TOL) {
+                var mid: f64 = 0.5 * (lo + hi);
+                var mid_f, mid_h, mid_dec = _jyotish_altitude_excess(d, mid);
+                if ((mid_f < 0.0) == rising) { lo = mid; } else { hi = mid; }
+            }
+            var root: f64 = 0.5 * (lo + hi);
+            if (root < 1.0) { return (1, root); }
+        }
+        prev_m = at;
+        prev_f = f;
+    }
+    return (0, 0.0);                                        # lit: of no crossing
+}
+
+#ifdef JYOTISH_LOGGING
+# 1.1.0's event of a day that has to be looked through.
+fn _jyotish_scan_event(guessed, guess: f64, rising): i64 {
+    var word = "false";
+    if (rising == 1) { word = "true"; }
+    var fields = "rising={s} guess=None";
+    if (guessed == 1) { fields = "rising={s} guess=Some({})"; }
+    return _jyotish_event(SK_TRACE, "jyotish::riseset", "rise/set Newton refinement fell back to scanning", fields,
+      word,
+      guess, 0);
+}
+#endif
+
+# Puts at `out` when `planet`, any body, rises, crosses the meridian and sets on the Gregorian date `year`-`month`-`day`
+# of UT, seen from the geographic latitude `lat_deg`, north positive, and longitude `lon_deg`, east positive, in
+# degrees: JDs of UT within that day, each with a flag that is 0 when it does not happen then. A body rises when its
+# upper limb is on the horizon, 34′ of refraction in, from the sea's level. JYOTISH_ERR_INVALID_PARAMETER, with the
+# reason in `err`, which may be 0, and `out` as it was, for a number that is no body, a latitude past 90°, a longitude
+# that is not finite, and a date that jyotish_gregorian_to_jd refuses.
+fn jyotish_rise_set_transit(out: *JyotishRiseSetTransit, planet, year, month, day, lat_deg: f64, lon_deg: f64,
+  err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::riseset::rise_set_transit");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _jyotish_planet_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if ((lat_deg >= -90.0 && lat_deg <= 90.0) == 0 || _jyotish_is_finite(lon_deg) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "observer position ({}, {}) out of range", lat_deg,
+          lon_deg);
+    }
+    var midnight: f64[1];
+    e = jyotish_gregorian_to_jd(&midnight, year, month, day, 0, 0, 0.0, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var jd0: f64 = midnight[0];
+    var ra: f64[5];
+    var dec: f64[5];
+    var h0: f64[5];
+    e = _jyotish_day_places(&ra, &dec, &h0, planet, jd0, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var sin_lat, cos_lat = _jyotish_sin_cos(jyotish_deg_to_rad(lat_deg));
+    var d: JyotishRiseDay;
+    d.ra = &ra;
+    d.dec = &dec;
+    d.h0 = &h0;
+    d.theta0 = jyotish_gmst_degrees(jd0);
+    d.lon_deg = lon_deg;
+    d.sin_lat = sin_lat;
+    d.cos_lat = cos_lat;
+
+    # Meeus 15.2: about when it crosses the meridian, and the hour angle at the horizon as a part of a day, if there is
+    # one.
+    var m0: f64 = _jyotish_normalize_m((ra[0] - lon_deg - d.theta0) / 360.0);
+    var sin_dec, cos_dec = _jyotish_sin_cos(jyotish_deg_to_rad(dec[0]));
+    var sin_h0: f64 = _jyotish_sin(jyotish_deg_to_rad(h0[0]));
+    var guessed = 0;
+    var half: f64 = 0.0;                                    # lit: of a body that does not reach the horizon
+    var across: f64 = cos_lat * cos_dec;
+    if (across != 0.0) {                                    # lit: at a pole no hour angle is
+        var cos_h0: f64 = (sin_h0 - sin_lat * sin_dec) / across;
+        if (f64_abs(cos_h0) <= 1.0) {
+            guessed = 1;
+            half = jyotish_rad_to_deg(_jyotish_acos(cos_h0)) / 360.0;
+        }
+    }
+    var crosses, at = _jyotish_day_transit(&d, m0);
+    var rises, up = _jyotish_day_crossing(&d, guessed, _jyotish_normalize_m(m0 - half), 1);
+    var sets, down = _jyotish_day_crossing(&d, guessed, _jyotish_normalize_m(m0 + half), 0);
+    out.has_rise = rises;
+    out.rise = jd0 + up;
+    out.has_transit = crosses;
+    out.transit = jd0 + at;
+    out.has_set = sets;
+    out.set = jd0 + down;
+    return JYOTISH_ERR_NONE;
+}

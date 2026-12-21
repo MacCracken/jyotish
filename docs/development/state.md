@@ -39,11 +39,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M5 part 4: `house` and `aspect` | done 2026-12-20 (d3e2f87) |
 | M6 part 1: `event` and `phase` | done 2026-12-20 (e4cd047) |
 | M6 part 2: `transit` | done 2026-12-20 (7df8e5c) |
-| M6 part 3: `phenomena` | done 2026-12-20, not yet committed |
-| M6, the rest: `riseset`, `eclipse` | — |
+| M6 part 3: `phenomena` | done 2026-12-20 (d9b5468) |
+| M6 part 4: `riseset` | done 2026-12-20, not yet committed |
+| M6, the rest: `eclipse` | — |
 | M7, M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M6 part 4, 2026-12-20
+
+- **`src/riseset.cyr`**: when any body rises, culminates and sets on a day of UT. The part of the port that moves the most values: apparent places every six hours of
+  the day itself, the polynomial through the five, and the altitude from the body's own parallax (A2, A5), where 1.1.0 has geometric places at three midnights and one
+  mean altitude for the Moon.
+- **It holds to its own places**: over February 2024 at Greenwich each of the Moon's rises and sets is within 2e-6° of the horizon and each transit within 3e-6° of the
+  meridian, by her place at that very moment. 1.1.0's tests ask 0.03° and 0.13°; the port's ask 1e-5°.
+- **An event that does not happen is a flag of 0** (ADR 002 row 6): `has_rise`, `has_transit` and `has_set`, each before its time.
+- 1.1.0's event of a day that has to be looked through, at trace, is tested with its fields. The Moon's mean altitude has no twin (`gen.py`'s `REPLACED`).
+- **The bits gate**: 43,567 rows, 198 of them `riseset`'s and 7 constants. **Tests**: 1.1.0's 11, and what is refused. **Bench**: `sun_rise_set` takes 193 µs, ten
+  times 1.1.0's 20: it is five apparent places with their nutation, where 1.1.0's is three geometric ones. P6's floor is 172 µs.
 
 ### M6 part 3, 2026-12-20
 
@@ -379,13 +392,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 45 files in `[lib]`, through M6 part 3: 6,347 lines by hand, and 28,872 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 46 files in `[lib]`, through M6 part 4: 6,639 lines by hand, and 28,895 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-31 suites, 801 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 322 are ported, and 46
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 43,362 rows, bit for bit, and the sky gate 11,318 places.
+32 suites, 830 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 333 are ported, and 47
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 43,567 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -399,7 +412,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M6 part 4**: `riseset`, the rise, set and transit of any body (A2, A5). Then `eclipse`, which ends M6.
+**M6 part 5**: `eclipse`, solar and lunar, by Meeus's chapter 54, which ends M6. Then M7, the JPL kernels.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

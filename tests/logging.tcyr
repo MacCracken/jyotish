@@ -41,9 +41,11 @@ include "src/moon.cyr"
 include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
 include "src/apparent.cyr"
+include "src/parallax.cyr"
 include "src/house.cyr"
 include "src/aspect.cyr"
 include "src/event.cyr"
+include "src/riseset.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
@@ -268,6 +270,30 @@ fn season_spans() {
     return 0;
 }
 
+# rise_set_transit's event at trace: a day that is looked through ten minutes at a time, with a guess that failed or
+# with none, for the rise and for the set.
+fn scan_events() {
+    test_group("the events of a day that is looked through");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var r: JyotishRiseSetTransit;
+    var one = "5:jyotish::riseset: rise/set Newton refinement fell back to scanning rising=";
+    forget(SK_TRACE);
+    jyotish_rise_set_transit(&r, JYOTISH_PLANET_SUN, 2024, 6, 21, 78.2, 15.6, 0);
+    var n = strlen(one);
+    var enter = strlen("10:jyotish::riseset::rise_set_transit ");
+    assert(seen == 4 && memeq(&trail + enter, one, n) == 1, "two at trace inside the span, for Svalbard in June");
+    assert_eq(memeq(&trail + enter + n, "true guess=None 5:", 18), 1, "the rise's first, without a guess");
+    forget(SK_TRACE);
+    jyotish_rise_set_transit(&r, JYOTISH_PLANET_SUN, 2000, 1, 1, 51.5, -0.1, 0);
+    assert_eq(seen, 2, "none for London in January");
+    forget(SK_DEBUG);
+    jyotish_rise_set_transit(&r, JYOTISH_PLANET_SUN, 2024, 6, 21, 78.2, 15.6, 0);
+    assert_eq(seen, 2, "and none at debug");
+    assert_eq(fl_live_count(), live, "every event's text was freed");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -279,6 +305,7 @@ fn main(): i64 {
     kepler_event();
     house_span();
     season_spans();
+    scan_events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

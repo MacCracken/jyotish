@@ -1,6 +1,6 @@
 # parity_events.cyr — the dispatchers of the golden modules `event`, `synodic`, `phase`, `transit`, `station`,
-# `phenomena` and `stations` for tests/parity.tcyr. A refusal is its variant and its Display text. Each row leaves no
-# block behind.
+# `phenomena`, `stations` and `riseset` for tests/parity.tcyr. A refusal is its variant and its Display text. Each row
+# leaves no block behind.
 
 # The names a season, a phase, a motion and a phenomenon have, and their angles: 1, or 0 for another function.
 fn _par_event_names(fp, n, out: *JyotishBuf): i64 {
@@ -158,7 +158,31 @@ fn _par_phenomena(fp, n, err: *JyotishError): i64 {
     return e;
 }
 
-# event, phase, transit and phenomena, with the enums that are theirs.
+# Records a time, or that there is none.
+fn _par_got_time(has, jd: f64): i64 {
+    if (has == 1) { return _par_got_f(jd); }
+    return _par_got(110, 0);
+}
+
+# What riseset has, recorded if it is there: its code, or -1 for another function.
+fn _par_riseset(fp, n, err: *JyotishError): i64 {
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    if (_par_eq(fp, n, "riseset::normalize_m") == 1) { return _par_got_f(_jyotish_normalize_m(_par_f(0))); }
+    if (_par_eq(fp, n, "riseset::standard_altitude") == 1) {
+        return _par_got_f(_jyotish_standard_altitude(planet, _par_f(1)));
+    }
+    if (_par_eq(fp, n, "riseset::rise_set_transit") == 0) { return 0 - 1; }
+    var r: JyotishRiseSetTransit;
+    var e = jyotish_rise_set_transit(&r, planet, _par_i(1), _par_i(2), _par_i(3), _par_f(4), _par_f(5), err);
+    if (e == JYOTISH_ERR_NONE) {
+        _par_got_time(r.has_rise, r.rise);
+        _par_got_time(r.has_transit, r.transit);
+        _par_got_time(r.has_set, r.set);
+    }
+    return e;
+}
+
+# event, phase, transit, phenomena and riseset, with the enums that are theirs.
 fn _par_events(fp, n): i64 {
     var live = fl_live_count();
     var out: JyotishBuf;
@@ -175,6 +199,8 @@ fn _par_events(fp, n): i64 {
         e = _par_transit(fp, n, &err);
     } elif (n > 11 && memeq(fp, "phenomena::", 11) == 1) {
         e = _par_phenomena(fp, n, &err);
+    } elif (n > 9 && memeq(fp, "riseset::", 9) == 1) {
+        e = _par_riseset(fp, n, &err);
     } else {
         known = _par_event_names(fp, n, &out);
     }

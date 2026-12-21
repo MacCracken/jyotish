@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**322 of 404 tests, 0 of 114 documentation examples, 46 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**333 of 404 tests, 0 of 114 documentation examples, 47 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -14,7 +14,7 @@
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
 | M5 | 102 of 102 |  | 10 of 10 |
-| M6 | 65 of 92 |  | 8 of 11 |
+| M6 | 76 of 92 |  | 9 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
 | held | 0 of 13 | 0 of 5 |  |
@@ -305,17 +305,17 @@
 | `src/refraction.rs` | `refraction_monotonically_decreasing` | M5 | `tests/refraction.tcyr:94` |
 | `src/refraction.rs` | `conversions_are_continuous_and_monotonic` | M5 | `tests/refraction.tcyr:94` |
 | `src/refraction.rs` | `nan_propagates` | M5 | `tests/refraction.tcyr:38` |
-| `src/riseset.rs` | `sun_rise_set_london_j2000` | M6 | — |
-| `src/riseset.rs` | `sun_rise_set_equator` | M6 | — |
-| `src/riseset.rs` | `moon_rise_set` | M6 | — |
-| `src/riseset.rs` | `mars_rise_set` | M6 | — |
-| `src/riseset.rs` | `normalize_m_range` | M6 | — |
-| `src/riseset.rs` | `meeus_15a_venus_boston_east_positive` | M6 | — |
-| `src/riseset.rs` | `moon_transit_is_refined` | M6 | — |
-| `src/riseset.rs` | `events_fall_inside_the_requested_day_and_on_the_horizon` | M6 | — |
-| `src/riseset.rs` | `no_moonrise_day_returns_none` | M6 | — |
-| `src/riseset.rs` | `polar_day_and_night` | M6 | — |
-| `src/riseset.rs` | `invalid_observer_rejected` | M6 | — |
+| `src/riseset.rs` | `sun_rise_set_london_j2000` | M6 | `tests/riseset.tcyr:45` |
+| `src/riseset.rs` | `sun_rise_set_equator` | M6 | `tests/riseset.tcyr:45` |
+| `src/riseset.rs` | `moon_rise_set` | M6 | `tests/riseset.tcyr:45` |
+| `src/riseset.rs` | `mars_rise_set` | M6 | `tests/riseset.tcyr:45` |
+| `src/riseset.rs` | `normalize_m_range` | M6 | `tests/riseset.tcyr:66` |
+| `src/riseset.rs` | `meeus_15a_venus_boston_east_positive` | M6 | `tests/riseset.tcyr:81` |
+| `src/riseset.rs` | `moon_transit_is_refined` | M6 | `tests/riseset.tcyr:105` |
+| `src/riseset.rs` | `events_fall_inside_the_requested_day_and_on_the_horizon` | M6 | `tests/riseset.tcyr:148` |
+| `src/riseset.rs` | `no_moonrise_day_returns_none` | M6 | `tests/riseset.tcyr:105` |
+| `src/riseset.rs` | `polar_day_and_night` | M6 | `tests/riseset.tcyr:148` |
+| `src/riseset.rs` | `invalid_observer_rejected` | M6 | `tests/riseset.tcyr:167` |
 | `src/star.rs` | `catalog_has_58_stars` | M5 | `tests/star.tcyr:34` |
 | `src/star.rs` | `sirius_position_at_j2000` | M5 | `tests/star.tcyr:54` |
 | `src/star.rs` | `sirius_proper_motion_over_100_years` | M5 | `tests/star.tcyr:54` |
@@ -568,7 +568,7 @@
 | `benches/benchmarks.rs` | `light_time_correction` | M4 | `tests/aberration.bcyr:2` |
 | `benches/benchmarks.rs` | `placidus_houses` | M5 | `tests/house.bcyr:2` |
 | `benches/benchmarks.rs` | `whole_sign_houses` | M5 | `tests/house.bcyr:2` |
-| `benches/benchmarks.rs` | `sun_rise_set` | M6 | — |
+| `benches/benchmarks.rs` | `sun_rise_set` | M6 | `tests/riseset.bcyr:2` |
 | `benches/benchmarks.rs` | `next_vernal_equinox` | M6 | `tests/event.bcyr:2` |
 | `benches/benchmarks.rs` | `lunar_phase_angle` | M6 | `tests/phase.bcyr:2` |
 | `benches/benchmarks.rs` | `next_full_moon` | M6 | `tests/phase.bcyr:2` |

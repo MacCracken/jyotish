@@ -38,7 +38,7 @@ gated.
 | `light_time_correction` | 133.76 µs | 469 µs |
 | `placidus_houses` | 3.77 µs | 3.62 µs |
 | `whole_sign_houses` | 283.5 ns | 750 ns |
-| `sun_rise_set` | 20.19 µs | — |
+| `sun_rise_set` | 20.19 µs | 193 µs |
 | `next_vernal_equinox` | 122.63 µs | 287 µs |
 | `lunar_phase_angle` | 58.46 µs | 90.7 µs |
 | `next_full_moon` | 1.21 ms | 1.20 ms |
@@ -103,3 +103,5 @@ gated.
   nine. P6's floors for them are 501 µs and 2.3 ms: Mars's series are the longest of the inner planets', and each term is a correctly rounded cosine.
 - **M6 part 3, 2026-12-20** (`tests/phenomena.bcyr`; the least window, load average 1.2): P6's floors are 116 µs, 13.8 ms and 30.4 ms. The greatest elongation steps a
   day at a time to the top and then finds the zero of the rate, four elongations a pass (A15).
+- **M6 part 4, 2026-12-20** (`tests/riseset.bcyr`; the least window, load average 1.1): `sun_rise_set` is five apparent places of the Sun, each with an IAU 2000B
+  nutation, where 1.1.0 has three geometric ones and none (A5). P6's floor for that is 172 µs.

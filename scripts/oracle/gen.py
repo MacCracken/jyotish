@@ -86,6 +86,7 @@ def port_constants():
     from model import nutation as NU
     from model import parallax as PA
     from model import physical as PH
+    from model import riseset as RI
     from model import transit as TR
     meeus = [(f"MEEUS_{n.upper()}_{k + 1}", float(NU.OTHER[n][k]), f"Meeus 21.3's {sym} in arcseconds, its coefficient of T^{k + 1}: 1.1.0 has it in degrees, to seven "
               "places (ADR 002 A8, C2).") for n, sym in (("zeta", "ζ"), ("z", "z"), ("theta", "θ")) for k in range(3)]
@@ -98,6 +99,8 @@ def port_constants():
         "nutation.rs": meeus,
         "parallax.rs": [("POLAR_RATIO", PA.POLAR_RATIO, "The Earth's polar radius over its equatorial one, 1 − f, of WGS-84. 1.1.0 has it to eight places (ADR 002 A8, C3).")],
         "physical.rs": [("ARCSEC_PER_RAD", PH.ARCSEC_PER_RAD, "The arcseconds in a radian. 1.1.0 has 206265 (ADR 002 A8, F4).")],
+        "riseset.rs": [("MOON_FACTOR", RI.MOON_FACTOR, "What the Moon's parallax counts for in the altitude she rises at, her radius taken off (Meeus, ch. 15; ADR 002 A2)."),
+                       ("NODES", RI.NODES, "How many parts of a day a body's places are taken at the ends of (ADR 002 A2).")],
         "transit.rs": [("RATE_STEP", TR.RATE_STEP, "Days between the longitudes a rate is taken from, a power of two, so that no date is rounded (ADR 002 A1).")],
         "aberration.rs": [(f"PERIHELION_{k}", AB.SUN["perihelion"][k], f"The longitude of the Earth's perihelion in degrees, its coefficient of T^{k} (Meeus, ch. 23). 1.1.0 "
                            "has the first alone (ADR 002 A7).") for k in range(3)],
@@ -115,7 +118,8 @@ KEPT = {("apparent.rs", "moon_light_time_corrected.MEAN_TAU"): "as 1.1.0 divides
 # Lengths of a module's own tables: its tables' file has them.
 TABLED = {("elp2000/mod.rs", "POW_LEN")}
 # Constants of a method the port has another for.
-REPLACED = {("phenomena.rs", "BISECT_ITERS"): "the passes of the golden-section search, for which the port has the zero of the rate (ADR 002 A15)"}
+REPLACED = {("phenomena.rs", "BISECT_ITERS"): "the passes of the golden-section search, for which the port has the zero of the rate (ADR 002 A15)",
+            ("riseset.rs", "MOON_RISE_SET_ALTITUDE"): "the Moon's mean altitude, for which the port has the one of her parallax (ADR 002 A2)"}
 
 
 def module_stem(file):
@@ -631,10 +635,10 @@ MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_row
            EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
            EO.emit_physical, ECH.emit_zodiac, ECH.emit_house, ECH.emit_aspect,
            EEV.emit_event, EEV.emit_synodic, EEV.emit_phase, EEV.emit_transit, EEV.emit_station,
-           EEV.emit_phenomena, EEV.emit_stations)
+           EEV.emit_phenomena, EEV.emit_stations, EEV.emit_riseset)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
             "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical", "zodiac", "house", "aspect", "event",
-            "synodic", "phase", "transit", "station", "phenomena", "stations")   # tests/golden/modules.txt
+            "synodic", "phase", "transit", "station", "phenomena", "stations", "riseset")   # tests/golden/modules.txt
 
 
 def committed():

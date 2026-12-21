@@ -1,5 +1,5 @@
 """The golden modules `event`, `synodic`, which is event's conjunctions and oppositions, `phase`, `transit`, `station`, which is transit's
-stations, `phenomena` and `stations`, which is phenomena's, by their models, which the truth gate holds to the exact values. The seasons and
+stations, `phenomena`, `stations`, which is phenomena's, and `riseset`, by their models, which the truth gate holds to the exact values. The seasons and
 phases, with the angles 1.1.0 documents for each, and the refusals are class A; a search's window, class B; an elongation, a motion and what
 is read off them, class C; what a search finds, class D. The searches that take the model seconds are asked for some weeks before what they
 find.
@@ -15,6 +15,7 @@ from emit.calendar import outcome
 from model import event as EV
 from model import phase as PH
 from model import phenomena as PN
+from model import riseset as RI
 from model import transit as TR
 from model.num import JyotishError
 
@@ -235,4 +236,31 @@ def emit_stations():
         m.row("phenomena::next_station", "D", body(b, first[2] + 3.0), happening(PN.next_station(b, first[2] + 3.0)))
     back()
     back_pair()
+    return m
+
+
+def emit_riseset():
+    m = G.Module("riseset")
+    rng = random.Random(15)
+    for x in [0.0, -0.0, 0.5, -0.3, 1.3, 1.0, -1.0, 7.25, -1e-20, math.nan, math.inf, *(rng.uniform(-3.0, 3.0) for _ in range(40))]:
+        m.row("riseset::normalize_m", "B", f(x), f(RI.normalize_m(x)))
+    for b, d in [("Moon", 0.00257), ("Moon", 0.0024), ("Sun", 0.983), ("Sun", 1.017), ("Venus", 0.27), ("Mars", 0.5), ("Pluto", 34.0), ("Moon", math.nan)]:
+        m.row("riseset::standard_altitude", "C", [G.e("Planet", b), G.f(d)], f(RI.standard_altitude(b, d)))
+    # 1.1.0's tests' places; the Moon's month with a day without a rise; the poles and their circles; every body at random.
+    asked = [("Sun", 2000, 1, 1, 51.5, -0.1), ("Sun", 2000, 3, 20, 0.0, 0.0), ("Moon", 2000, 1, 1, 51.5, -0.1), ("Mars", 2000, 1, 1, 51.5, -0.1), ("Venus", 1988, 3, 20, 42.3333, -71.0833),
+             ("Sun", 2024, 5, 17, 69.65, 18.96), ("Sun", 2024, 5, 18, 69.65, 18.96), ("Sun", 2024, 7, 25, 69.65, 18.96), ("Moon", 2024, 6, 10, -45.0, 170.0), ("Sun", 2024, 6, 21, 78.2, 15.6),
+             ("Sun", 2024, 12, 21, 78.2, 15.6), ("Sun", 2024, 6, 21, 90.0, 0.0), ("Sun", 2024, 3, 20, 90.0, 0.0), ("Sun", 2024, 3, 20, -90.0, 0.0), ("Moon", 2024, 6, 10, 90.0, 0.0), ("Sun", 2024, 6, 21, 66.0, 0.0),
+             ("Sun", 1600, 2, 29, 45.0, 540.0), ("Moon", -1000, 7, 4, 30.0, -500.0), ("Sun", 5000, 7, 4, -30.0, 100.0)]
+    asked += [("Moon", 2024, 2, d, 51.48, 0.0) for d in range(1, 30)]
+    asked += [(b, rng.randrange(1500, 2500), rng.randrange(1, 13), rng.randrange(1, 29), rng.uniform(-72.0, 72.0), rng.uniform(-180.0, 180.0))
+              for b, n in (("Sun", 25), ("Moon", 25), *((p, 4) for p in BODIES[2:])) for _ in range(n)]
+    asked += [("Sun", 2024, 1, 1, 91.0, 0.0), ("Sun", 2024, 1, 1, -90.5, 0.0), ("Sun", 2024, 1, 1, 0.0, math.nan), ("Sun", 2024, 1, 1, math.nan, 0.0), ("Moon", 2024, 1, 1, 0.0, math.inf),
+              ("Sun", 2023, 2, 29, 51.5, 0.0), ("Moon", 2024, 13, 1, 51.5, 0.0), ("Mars", 2024, 4, 31, 51.5, 0.0), ("Sun", 2024, 1, 0, 51.5, 0.0)]
+    none = 0
+    for b, y, mo, d, lat, lon in asked:
+        kind, out = found(lambda got: [t for x in got for t in (["n:"] if x is None else f(x))], RI.rise_set_transit, b, y, mo, d, lat, lon)
+        none += out.count("n:")
+        m.row("riseset::rise_set_transit", kind, [G.e("Planet", b), G.i(y), G.i(mo), G.i(d), *f(lat, lon)], out)
+    if none < 15:
+        raise ValueError(f"events.py: only {none} events that do not happen")
     return m
