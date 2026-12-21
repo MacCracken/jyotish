@@ -31,6 +31,49 @@ fn _jyotish_json_put_f64(out: *JyotishBuf, x: f64): i64 {
     return _jyotish_buf_append(out, &text, bayan_f64_to_json_serde(load64(&x), &text), 1);
 }
 
+# Appends the `n` bytes at `p`, UTF-8 as a Rust String is, as a JSON string: the two-letter escapes, `\u00xx` for the
+# other control characters, everything else as it is.
+#must_use
+fn _jyotish_json_put_text(out: *JyotishBuf, p, n): i64 {
+    var e = _jyotish_buf_cstr(out, "\"");
+    var from = 0;
+    var k = 0;
+    while (k < n) {
+        var c = load8(p + k);
+        if (c < 32 || c == 34 || c == 92) {
+            e = e | _jyotish_buf_append(out, p + from, k - from, 1) | _jyotish_json_put_escape(out, c);
+            from = k + 1;
+        }
+        k = k + 1;
+    }
+    return e | _jyotish_buf_append(out, p + from, n - from, 1) | _jyotish_buf_cstr(out, "\"");
+}
+
+# Appends the escape of the byte c, which is below 32, a quote or a backslash.
+#must_use
+fn _jyotish_json_put_escape(out: *JyotishBuf, c): i64 {
+    var short = 0;
+    if (c == 34 || c == 92) { short = c; }
+    if (c == 8) { short = 98; }
+    if (c == 9) { short = 116; }
+    if (c == 10) { short = 110; }
+    if (c == 12) { short = 102; }
+    if (c == 13) { short = 114; }
+    var text[8];
+    store8(&text, 92);
+    if (short != 0) {
+        store8(&text + 1, short);
+        return _jyotish_buf_append(out, &text, 2, 1);
+    }
+    var hex = "0123456789abcdef";
+    store8(&text + 1, 117);
+    store8(&text + 2, 48);
+    store8(&text + 3, 48);
+    store8(&text + 4, 48 + (c >> 4));
+    store8(&text + 5, load8(hex + (c & 15)));
+    return _jyotish_buf_append(out, &text, 6, 1);
+}
+
 # ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 # bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
 # every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
@@ -150,6 +193,22 @@ fn _jyotish_json_int(r: *JyotishJson, v, low, high): i64 {
 fn _jyotish_json_text(r: *JyotishJson, v): i64 {
     if (bayan_json_v_is_str(v)) { return bayan_json_v_str(v); }
     return _jyotish_json_not(r, v, "expected a string");
+}
+
+# Fails the read for want of memory, unless it has failed already. Returns 0.
+fn _jyotish_json_no_room(r: *JyotishJson): i64 {
+    if (r.code != JYOTISH_ERR_NONE) { return 0; }
+    r.code = JYOTISH_ERR_OUT_OF_MEMORY;
+    jyotish_error_set(r.err, r.code, r.name, strlen(r.name));
+    return 0;
+}
+
+# Appends the text of the node `v` to `b`.
+fn _jyotish_json_text_into(r: *JyotishJson, v, b: *JyotishBuf): i64 {
+    var s = _jyotish_json_text(r, v);
+    if (s == 0) { return 0; }
+    if (_jyotish_buf_append(b, str_data(s), str_len(s), 1) != JYOTISH_ERR_NONE) { return _jyotish_json_no_room(r); }
+    return 0;
 }
 
 # The node `v` as a unit variant, `"Name"` or `{"Name":null}`: the k in 0 to `count` - 1 whose name, `name(k)`, it is.

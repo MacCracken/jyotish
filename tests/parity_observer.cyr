@@ -1,0 +1,83 @@
+# parity_observer.cyr — the dispatchers of the golden modules `star` and `refraction` for tests/parity.tcyr. A star is
+# its number in the catalogue. Each row leaves no block behind.
+
+# Records a star's place at the JD `jd`.
+fn _par_got_star_at(s: *JyotishStar, jd: f64): i64 {
+    var ra, dec = jyotish_star_position_at(s, jd);
+    return _par_got_f2(ra, dec);
+}
+
+# A star of the catalogue: 1, or 0 for another function.
+fn _par_catalogue(fp, n, out: *JyotishBuf): i64 {
+    var s: JyotishStar;
+    var e = jyotish_navigational_star(&s, _par_i(0));
+    if (_par_eq(fp, n, "star::NAVIGATIONAL_STARS") == 1) {
+        if (e != JYOTISH_ERR_NONE) { return 1; }
+        _par_got_bytes(115, s.name.ptr, s.name.len);
+        _par_got_bytes(115, s.bayer.ptr, s.bayer.len);
+        _par_got_f2(s.ra_j2000, s.dec_j2000);
+        _par_got_f3(s.pm_ra, s.pm_dec, s.magnitude);
+    } elif (_par_eq(fp, n, "Star::to_string") == 1) {
+        if (e == JYOTISH_ERR_NONE && jyotish_star_display(&s, out) == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+    } elif (_par_eq(fp, n, "Star::position_at") == 1) {
+        if (e == JYOTISH_ERR_NONE) { _par_got_star_at(&s, _par_f(1)); }
+    } else {
+        return 0;
+    }
+    jyotish_star_drop(&s);
+    return 1;
+}
+
+# star: 1, or 0 for another function.
+fn _par_star(fp, n): i64 {
+    var live = fl_live_count();
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    var known = 1;
+    if (_par_eq(fp, n, "star::find_star") == 1) {
+        var len = 0;
+        var p = _par_in_text(0, &len);
+        var found, k = jyotish_find_star(p, len);
+        if (found == 1) { _par_got(105, k); } else { _par_got(110, 0); }
+    } elif (_par_eq(fp, n, "star::brightest_stars") == 1) {
+        if (jyotish_brightest_stars(&out, _par_i(0)) == JYOTISH_ERR_NONE) {
+            _par_got(105, out.len);
+            for (var j = 0; j < out.len; j += 1) { _par_got(105, load64(out.ptr + 8 * j)); }
+        }
+    } elif (_par_eq(fp, n, "Star::position_at<numbers>") == 1) {
+        var s: JyotishStar;
+        jyotish_star_init(&s, 0);
+        s.ra_j2000 = _par_f(0);
+        s.dec_j2000 = _par_f(1);
+        s.pm_ra = _par_f(2);
+        s.pm_dec = _par_f(3);
+        _par_got_star_at(&s, _par_f(4));
+    } else {
+        known = _par_catalogue(fp, n, &out);
+    }
+    jyotish_buf_drop(&out);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known;
+}
+
+# refraction: 1, or 0 for another function.
+fn _par_refraction(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    if (_par_eq(fp, n, "refraction::refraction_bennett") == 1) { return 1 + _par_got_f(jyotish_refraction_bennett(x)); }
+    if (_par_eq(fp, n, "refraction::refraction_saemundsson") == 1) {
+        return 1 + _par_got_f(jyotish_refraction_saemundsson(x));
+    }
+    if (_par_eq(fp, n, "refraction::apparent_to_true") == 1) { return 1 + _par_got_f(jyotish_apparent_to_true(x)); }
+    if (_par_eq(fp, n, "refraction::true_to_apparent") == 1) { return 1 + _par_got_f(jyotish_true_to_apparent(x)); }
+    if (_par_eq(fp, n, "refraction::refraction_with_conditions") == 1) {
+        return 1 + _par_got_f(jyotish_refraction_with_conditions(x, _par_f(1), _par_f(2)));
+    }
+    return 0;
+}
+
+# star and refraction.
+fn _par_observer(fp, n): i64 {
+    if (n > 6 && (memeq(fp, "star::", 6) == 1 || memeq(fp, "Star::", 6) == 1)) { return _par_star(fp, n); }
+    if (n > 12 && memeq(fp, "refraction::", 12) == 1) { return _par_refraction(fp, n); }
+    return 0;
+}

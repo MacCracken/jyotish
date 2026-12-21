@@ -1,0 +1,191 @@
+# star.tcyr — the navigational stars: 1.1.0's tests, and what a star's memory does. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/star_tables.cyr"
+include "src/star.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The number of the star named `name`, or -1.
+fn find(name: cstring): i64 {
+    var found, k = jyotish_find_star(name, strlen(name));
+    if (found == 1) { return k; }
+    return 0 - 1;
+}
+
+# 1 when the star's name is `name`.
+fn is_named(s: *JyotishStar, name: cstring): i64 {
+    if (s.name.len != strlen(name)) { return 0; }
+    return memeq(s.name.ptr, name, s.name.len);
+}
+
+# rust src/star.rs: catalog_has_58_stars, all_stars_have_valid_coordinates
+fn catalogue() {
+    test_group("the catalogue");
+    assert_eq(JYOTISH_NAVIGATIONAL_STARS, 58, "57 navigational stars and Polaris");
+    var ok = 0;
+    for (var k = 0; k < JYOTISH_NAVIGATIONAL_STARS; k += 1) {
+        var s: JyotishStar;
+        var e = jyotish_navigational_star(&s, k);
+        var there = s.ra_j2000 >= 0.0 && s.ra_j2000 < 360.0 && s.dec_j2000 >= -90.0 && s.dec_j2000 <= 90.0;
+        if (e == JYOTISH_ERR_NONE && there && s.name.len > 0 && s.bayer.len > 0) { ok += 1; }
+    }
+    assert_eq(ok, 58, "each with a place and both its names");
+    var none: JyotishStar;
+    none.magnitude = 77.0;
+    var e58 = jyotish_navigational_star(&none, 58);
+    var e_1 = jyotish_navigational_star(&none, -1);
+    assert(e58 == JYOTISH_ERR_INVALID_PARAMETER && e_1 == e58 && none.magnitude == 77.0,
+      "a number that is none is refused");
+}
+
+# rust src/star.rs: sirius_position_at_j2000, sirius_proper_motion_over_100_years, polaris_near_pole_position
+fn places() {
+    test_group("places");
+    var s: JyotishStar;
+    assert_eq(jyotish_navigational_star(&s, find("Sirius")), JYOTISH_ERR_NONE, "Sirius");
+    var ra, dec = jyotish_star_position_at(&s, J2000);
+    assert_eq(close(ra, s.ra_j2000, 0.0000000001) + close(dec, s.dec_j2000, 0.0000000001), 2,
+      "at J2000.0 is where it is given");
+    assert_eq(close(ra, 101.2872, 0.0001) + close(dec, -16.7161, 0.0001), 2,
+      "and that is 1.1.0's place, to its digits (A3)");
+    var ra1, dec1 = jyotish_star_position_at(&s, J2000 + 36525.0);
+    var moved_ra: f64 = ra1 - ra;
+    var moved_dec: f64 = dec1 - dec;
+    assert(f64_abs(moved_ra) > 0.01 && f64_abs(moved_dec) > 0.01, "a century moves it by over 0.01° each way");
+    assert_eq(jyotish_navigational_star(&s, find("Polaris")), JYOTISH_ERR_NONE, "Polaris");
+    var pra, pdec = jyotish_star_position_at(&s, J2000 + 18262.5);
+    assert(pdec > 89.0 && pdec <= 90.0 && pra >= 0.0 && pra < 360.0,
+      "stays by the pole, its right ascension in [0°, 360°)");
+}
+
+# rust src/star.rs: find_star_case_insensitive, find_star_nonexistent
+fn finding() {
+    test_group("finding one");
+    var k = find("Sirius");
+    assert(k >= 0 && find("sirius") == k && find("SIRIUS") == k && find("sIrIuS") == k,
+      "capitals and small letters are alike");
+    assert(find("nonexistent") == -1 && find("") == -1 && find("Siri") == -1, "no star of another name");
+}
+
+# rust src/star.rs: brightest_stars_top3, brightest_stars_sorted, brightest_stars_exceeding_catalog
+fn brightest() {
+    test_group("the brightest");
+    var top: JyotishBuf;
+    var s: JyotishStar;
+    jyotish_buf_init(&top, 0);
+    var e = jyotish_brightest_stars(&top, 3);
+    assert(e == JYOTISH_ERR_NONE && top.len == 3, "three of them");
+    var names = 0;
+    e = jyotish_navigational_star(&s, load64(top.ptr));
+    names += is_named(&s, "Sirius");
+    e = e | jyotish_navigational_star(&s, load64(top.ptr + 8));
+    names += is_named(&s, "Canopus");
+    e = e | jyotish_navigational_star(&s, load64(top.ptr + 16));
+    names += is_named(&s, "Arcturus");
+    assert(e == JYOTISH_ERR_NONE && names == 3, "are Sirius, Canopus and Arcturus");
+    assert_eq(jyotish_brightest_stars(&top, 1000), JYOTISH_ERR_NONE, "a thousand");
+    assert_eq(top.len, 58, "are all there are");
+    var last: f64 = -100.0;
+    var sorted = 0;
+    for (var k = 0; k < top.len; k += 1) {
+        e = jyotish_navigational_star(&s, load64(top.ptr + 8 * k));
+        if (e == JYOTISH_ERR_NONE && s.magnitude >= last) { sorted += 1; }
+        last = s.magnitude;
+    }
+    assert_eq(sorted, 58, "none before a brighter one");
+    assert_eq(jyotish_brightest_stars(&top, -1), JYOTISH_ERR_INVALID_PARAMETER, "fewer than none is refused");
+    assert_eq(top.len, 58, "with the array as it was");
+    jyotish_buf_drop(&top);
+}
+
+# rust src/star.rs: display_format
+fn display() {
+    test_group("Star's Display");
+    var s: JyotishStar;
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_navigational_star(&s, find("Sirius"));
+    e = e | jyotish_star_display(&s, &text);
+    var want = "Sirius (α CMa, mag -1.46)";
+    assert(e == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1,
+      "Sirius (α CMa, mag -1.46)");
+    jyotish_buf_drop(&text);
+}
+
+# The memory of a star: borrowed from the program, copied, read, and refused at every point.
+fn memory() {
+    test_group("a star's memory");
+    var live = fl_live_count();
+    var a: JyotishStar;
+    var b: JyotishStar;
+    assert_eq(jyotish_navigational_star(&a, find("Vega")), JYOTISH_ERR_NONE, "a star of the catalogue");
+    assert_eq(fl_live_count(), live, "takes no memory");
+    assert_eq(jyotish_star_clone(&b, &a), JYOTISH_ERR_NONE, "its copy");
+    assert(fl_live_count() == live + 2 && b.name.ptr != a.name.ptr && is_named(&b, "Vega") == 1, "has its own");
+    jyotish_star_drop(&a);
+    assert(fl_live_count() == live + 2 && is_named(&b, "Vega") == 1, "dropping the first frees nothing");
+    jyotish_star_drop(&b);
+    assert_eq(fl_live_count(), live, "dropping the copy frees both texts");
+
+    # Memory refused at every point of a read, and of a copy.
+    var doc = "[\"a \\\"star\\\" of its own\",\"\\u03b1 Xyz\",1,2,3,4,5]";
+    jyotish_star_init(&a, 0);
+    a.magnitude = 9.0;
+    var n = 0;
+    var bad = 0;
+    var code = JYOTISH_ERR_OUT_OF_MEMORY;
+    while (code == JYOTISH_ERR_OUT_OF_MEMORY && n < 100) {
+        fl_fail_after(n);
+        code = jyotish_star_from_json(&a, doc, strlen(doc), 0);
+        fl_fail_after(-1);
+        var kept = a.magnitude == 9.0 && a.name.ptr == 0 && fl_live_count() == live;
+        if (code != JYOTISH_ERR_NONE && kept == 0) { bad += 1; }
+        n += 1;
+    }
+    assert(code == JYOTISH_ERR_NONE && n > 2 && bad == 0,
+      "a read without the memory it needs changes nothing and leaves nothing");
+    var bayer = a.bayer.len == 6 && a.magnitude == 5.0;
+    assert(is_named(&a, "a \"star\" of its own") == 1 && bayer, "with it, it reads, escapes and all (ADR 002 row 18)");
+    assert_eq(jyotish_star_from_json(&a, doc, strlen(doc), 0), JYOTISH_ERR_NONE, "a star read into again");
+    assert_eq(fl_live_count(), live + 2, "frees what it held");
+    for (n = 0; n < 2; n += 1) {
+        fl_fail_after(n);
+        code = jyotish_star_clone(&b, &a);
+        fl_fail_after(-1);
+        if (code != JYOTISH_ERR_OUT_OF_MEMORY || b.name.ptr != 0 || b.bayer.ptr != 0) { bad += 1; }
+    }
+    assert(bad == 0 && fl_live_count() == live + 2, "a copy without memory for both texts is refused, and left empty");
+    jyotish_star_drop(&a);
+    assert_eq(fl_live_count(), live, "nothing is left");
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    catalogue();
+    places();
+    finding();
+    brightest();
+    display();
+    memory();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -70,6 +70,9 @@ release milestone.
 - **The sky gate** (`scripts/oracle/sky.py`, ADR 003): 11,318 apparent places of ten bodies against JPL's DE440, within bounds fixed from what the port gives. Over
   1950–2050 it is 0.036″ rms for the Sun, 0.018″ for the Moon, 0.037″ to 0.051″ for Mercury to Mars, 0.008″ to 0.012″ for Saturn and Jupiter, 0.192″ for Uranus and
   0.062″ for Neptune, and 0.297″ for Pluto over 1992–2026.
+- **M5 part 1, the stars and refraction**: `src/star.cyr`, with the 58 navigational stars from the new Hipparcos reduction (ADR 002 A3), and `src/refraction.cyr`
+  (A8). `jyotish_find_star` gives a star's number in the catalogue and `jyotish_navigational_star` the star, which borrows its names. 1,603 golden rows replay bit for
+  bit; 1.1.0's 29 tests of the two modules and their six benches are ported.
 
 ### Changed
 

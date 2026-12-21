@@ -43,6 +43,13 @@ fn _par_json_read(fp, n, err: *JyotishError, out: *JyotishBuf): i64 {
         e = jyotish_position_type_from_json(&kind, p, len, err);
         if (e == JYOTISH_ERR_NONE) { e = jyotish_position_type_to_json(kind, out); }
         if (e == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+    } elif (_par_eq(ty, tn, "Star") == 1) {
+        var star: JyotishStar;
+        jyotish_star_init(&star, 0);
+        e = jyotish_star_from_json(&star, p, len, err);
+        if (e == JYOTISH_ERR_NONE) { e = jyotish_star_to_json(&star, out); }
+        if (e == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+        jyotish_star_drop(&star);
     } elif (_par_eq(ty, tn, "PlanetaryPosition") == 1) {
         var pos: JyotishPlanetaryPosition;
         e = jyotish_planetary_position_from_json(&pos, p, len, err);

@@ -32,10 +32,25 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M4 part 1: `sun` and `moon` | done 2026-12-20 (e8ddc1b) |
 | M4 part 2: `planetary` | done 2026-12-20 (9740f00) |
 | M4 part 3: `aberration` | done 2026-12-20 (6ad55d6) |
-| M4 part 4: `apparent`, the sky gate | done 2026-12-20, not yet committed |
-| M5–M8 | — |
+| M4 part 4: `apparent`, the sky gate | done 2026-12-20 (75e9c56) |
+| M5 part 1: `star` and `refraction` | done 2026-12-20, not yet committed |
+| M5, the rest: `parallax`, `physical`, `zodiac`, `house`, `aspect` | — |
+| M6–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M5 part 1, 2026-12-20
+
+- **`src/star.cyr`**: the 58 navigational stars, a star's place with its proper motion, its Display and its JSON. The catalogue is generated in
+  `src/star_tables.cyr`, places and motions from the new Hipparcos reduction (A3): Diphda is where it is, 3.8° from 1.1.0's.
+- **A reference into the catalogue is a star's number**: `jyotish_find_star` gives a flag and the number (row 6), `jyotish_brightest_stars` an owned array of them
+  (row 7), and `jyotish_navigational_star` the star. That one takes no memory: its texts are borrowed from the program, which a `JyotishBuf` with a capacity of 0
+  and a pointer now means. Dropping it frees nothing, and `jyotish_star_clone` gives a star that owns its texts.
+- **`JyotishStar` is the first type here with text in it**, so `json` has serde's string escapes now. It reads from any text, escapes and all (row 18).
+- **`src/refraction.cyr`**: Bennett's and Saemundsson's formulas, the altitudes where they turn in full (A8).
+- **The bits gate**: 36,814 rows, 428 of them `star`'s, 1,004 `refraction`'s and 171 `Star`'s JSON. **Tests**: 1.1.0's 11 and 18, and a star's memory, refused at every
+  point of a read and a copy; the JSON fuzzer reads stars too. **Benches**: six twins; `find_star` takes 603 ns and `brightest_stars_10` 65 ns, where 1.1.0's record
+  has 2.4 µs for each.
 
 ### M4 part 4, 2026-12-20
 
@@ -285,13 +300,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 33 files in `[lib]`, through M4: 3,864 lines by hand, and 28,545 generated (the constants, ΔT's observations, the nutation series,
-  VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon and JPL's mean elements). `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 36 files in `[lib]`, through M5 part 1: 4,194 lines by hand, and 28,824 generated (the constants, ΔT's observations, the nutation series,
+  VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-20 suites, 510 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 155 are ported, and 28
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 35,208 rows, bit for bit, and the sky gate 11,318 places.
+22 suites, 567 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 184 are ported, and 34
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 36,814 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -305,8 +320,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M5 part 1**: `star`, with the navigational stars repaired from Hipparcos (A3), and `refraction` (A8); then `parallax`, `physical`, `zodiac`, `house` (A14) and
-`aspect`: 102 unit tests in all. M5 and M7 need only M4, so either could come first.
+**M5 part 2**: `parallax`, the Moon's by the observer's place, and `physical`: sizes, phases and magnitudes (A8, A16). Then `zodiac`, `house` (A14) and `aspect`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

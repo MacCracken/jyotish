@@ -1,0 +1,55 @@
+# refraction.cyr — how far the atmosphere lifts a body: Bennett's and Saemundsson's formulas.
+# spec: refraction.rs
+#
+# Both are Meeus's chapter 16, for the sea's level at 1010 mbar and 10 °C: Bennett's takes the altitude a body is seen
+# at and Saemundsson's its true one, so each nearly undoes the other. Altitudes and refractions are in degrees. A few
+# degrees under the horizon each formula turns over, which the air does not, so there its greatest value is held; the
+# altitudes where they turn are the formulas' own, in full (ADR 002 A8). A NaN gives a NaN.
+
+# The refraction at the apparent altitude `apparent_alt_deg`, to take off it for the true one (Bennett; Meeus 16.3):
+# 1 / tan(h + 7.31 / (h + 4.4)) in arcminutes. About 0.575° at the horizon and 0 at the zenith; under −1.70° it stays at
+# 56.8′.
+#must_use
+fn jyotish_refraction_bennett(apparent_alt_deg: f64): f64 {
+    var h: f64 = apparent_alt_deg;
+    if (h < _JYOTISH_REFRACTION_BENNETT_MIN_ALT) { h = _JYOTISH_REFRACTION_BENNETT_MIN_ALT; }
+    var arg: f64 = h + 7.31 / (h + 4.4);                    # at least 1.008°, so the tangent is not 0
+    var tangent: f64 = _jyotish_tan(jyotish_deg_to_rad(arg));
+    return 1.0 / tangent / 60.0;
+}
+
+# The refraction at the true altitude `true_alt_deg`, to add to it for the apparent one (Saemundsson; Meeus 16.4):
+# 1.02 / tan(h + 10.3 / (h + 5.11)) in arcminutes. About 0.483° at the horizon; under −1.90° it stays at 44.9′.
+#must_use
+fn jyotish_refraction_saemundsson(true_alt_deg: f64): f64 {
+    var h: f64 = true_alt_deg;
+    if (h < _JYOTISH_REFRACTION_SAEMUNDSSON_MIN_ALT) { h = _JYOTISH_REFRACTION_SAEMUNDSSON_MIN_ALT; }
+    var arg: f64 = h + 10.3 / (h + 5.11);                   # at least 1.30°
+    var tangent: f64 = _jyotish_tan(jyotish_deg_to_rad(arg));
+    return 1.02 / tangent / 60.0;
+}
+
+# The true altitude in degrees of a body seen at `apparent_alt_deg`, by Bennett's refraction.
+#must_use
+fn jyotish_apparent_to_true(apparent_alt_deg: f64): f64 {
+    var r: f64 = jyotish_refraction_bennett(apparent_alt_deg);
+    return apparent_alt_deg - r;
+}
+
+# The altitude in degrees at which a body truly at `true_alt_deg` is seen, by Saemundsson's refraction.
+#must_use
+fn jyotish_true_to_apparent(true_alt_deg: f64): f64 {
+    var r: f64 = jyotish_refraction_saemundsson(true_alt_deg);
+    return true_alt_deg + r;
+}
+
+# Bennett's refraction at the apparent altitude `alt_deg` for a pressure of `pressure_mbar` and a temperature of
+# `temp_celsius`: times (P / 1010) (283 / (273 + T)). 0 for no pressure, or at −273 °C and under, where that is no
+# number.
+#must_use
+fn jyotish_refraction_with_conditions(alt_deg: f64, pressure_mbar: f64, temp_celsius: f64): f64 {
+    var base: f64 = jyotish_refraction_bennett(alt_deg);
+    if (pressure_mbar <= 0.0 || temp_celsius <= -273.0) { return 0.0; }
+    var factor: f64 = (pressure_mbar / _JYOTISH_REFRACTION_STANDARD_PRESSURE_MBAR) * (283.0 / (273.0 + temp_celsius));
+    return base * factor;
+}

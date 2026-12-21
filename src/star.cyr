@@ -1,0 +1,207 @@
+# star.cyr — the navigational stars, with their proper motions.
+# spec: star.rs
+#
+# The catalogue is the 57 stars of celestial navigation and Polaris: names, Bayer letters and magnitudes as 1.1.0 has
+# them, places and motions from the new Hipparcos reduction (ADR 002 A3). A reference into it is a star's number, 0 to
+# JYOTISH_NAVIGATIONAL_STARS − 1, in the traditional order.
+
+# ── a star ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A fixed star: 1.1.0's `Star`. `name` is its common name, "Sirius", and `bayer` its Bayer letter, "α CMa", in UTF-8.
+# The place is ICRS at J2000.0 in degrees, the right ascension in [0, 360). The motions are in arcseconds a year, that
+# in right ascension with cos δ in it. `magnitude` is the apparent visual one. The two texts are the star's own memory:
+# call jyotish_star_init on a new record before anything else, and jyotish_star_drop when done with it. A star that
+# jyotish_navigational_star gives borrows them from the program instead, which dropping it knows.
+struct JyotishStar {
+    name: JyotishBuf;
+    bayer: JyotishBuf;
+    ra_j2000: f64;
+    dec_j2000: f64;
+    pm_ra: f64;
+    pm_dec: f64;
+    magnitude: f64;
+}
+
+# The buffer of the star's name.
+#must_use
+fn _jyotish_star_name(s: *JyotishStar): *JyotishBuf {
+    var p = s;
+    return p + offsetof(JyotishStar, name);
+}
+
+# The buffer of the star's Bayer letter.
+#must_use
+fn _jyotish_star_bayer(s: *JyotishStar): *JyotishBuf {
+    var p = s;
+    return p + offsetof(JyotishStar, bayer);
+}
+
+# Makes `s` a star with no names and zeros for its numbers, its memory to come from the Allocator `owner` (0: the
+# freelist). It frees nothing: use it on a new record. Returns JYOTISH_ERR_NONE.
+fn jyotish_star_init(s: *JyotishStar, owner): i64 {
+    jyotish_buf_init(_jyotish_star_name(s), owner);
+    jyotish_buf_init(_jyotish_star_bayer(s), owner);
+    s.ra_j2000 = 0.0;           # lit: an empty star
+    s.dec_j2000 = 0.0;          # lit: likewise
+    s.pm_ra = 0.0;              # lit: likewise
+    s.pm_dec = 0.0;             # lit: likewise
+    s.magnitude = 0.0;          # lit: likewise
+    return JYOTISH_ERR_NONE;
+}
+
+# Frees the star's texts and leaves it empty, with the same owner.
+fn jyotish_star_drop(s: *JyotishStar): i64 {
+    jyotish_buf_drop(_jyotish_star_name(s));
+    return jyotish_buf_drop(_jyotish_star_bayer(s));
+}
+
+# Makes `dst`, a new record, a copy of `src` with texts of its own, from the same owner. JYOTISH_ERR_OUT_OF_MEMORY
+# leaves `dst` empty.
+fn jyotish_star_clone(dst: *JyotishStar, src: *JyotishStar): i64 {
+    jyotish_star_init(dst, src.name.owner);
+    var e = _jyotish_buf_clone(_jyotish_star_name(dst), _jyotish_star_name(src), 1);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_buf_clone(_jyotish_star_bayer(dst), _jyotish_star_bayer(src), 1); }
+    if (e != JYOTISH_ERR_NONE) {
+        jyotish_star_drop(dst);
+        return e;
+    }
+    dst.ra_j2000 = src.ra_j2000;
+    dst.dec_j2000 = src.dec_j2000;
+    dst.pm_ra = src.pm_ra;
+    dst.pm_dec = src.pm_dec;
+    dst.magnitude = src.magnitude;
+    return JYOTISH_ERR_NONE;
+}
+
+# Appends the star to `out` as Rust's `{}` writes it: "Sirius (α CMa, mag -1.46)". JYOTISH_ERR_OUT_OF_MEMORY leaves
+# `out` as it was.
+fn jyotish_star_display(s: *JyotishStar, out: *JyotishBuf): i64 {
+    var before = out.len;
+    var e = _jyotish_buf_append(out, s.name.ptr, s.name.len, 1) | _jyotish_buf_cstr(out, " (");
+    e = e | _jyotish_buf_append(out, s.bayer.ptr, s.bayer.len, 1) | _jyotish_buf_cstr(out, ", mag ");
+    e = e | _jyotish_buf_fixed(out, s.magnitude, 2) | _jyotish_buf_cstr(out, ")");
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Appends the star as serde_json writes it: its fields in order, a non-finite f64 as `null`. JYOTISH_ERR_OUT_OF_MEMORY
+# leaves `out` as it was.
+fn jyotish_star_to_json(s: *JyotishStar, out: *JyotishBuf): i64 {
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, "{");
+    e = e | _jyotish_json_put_key(out, "name") | _jyotish_json_put_text(out, s.name.ptr, s.name.len);
+    e = e | _jyotish_json_put_key(out, "bayer") | _jyotish_json_put_text(out, s.bayer.ptr, s.bayer.len);
+    e = e | _jyotish_json_put_key(out, "ra_j2000") | _jyotish_json_put_f64(out, s.ra_j2000);
+    e = e | _jyotish_json_put_key(out, "dec_j2000") | _jyotish_json_put_f64(out, s.dec_j2000);
+    e = e | _jyotish_json_put_key(out, "pm_ra") | _jyotish_json_put_f64(out, s.pm_ra);
+    e = e | _jyotish_json_put_key(out, "pm_dec") | _jyotish_json_put_f64(out, s.pm_dec);
+    e = e | _jyotish_json_put_key(out, "magnitude") | _jyotish_json_put_f64(out, s.magnitude);
+    e = e | _jyotish_buf_cstr(out, "}");
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as serde_json reads a Star, from any text and with escapes in its names (ADR 002 row 18),
+# into `out`, a star that jyotish_star_init has made: what it held is freed, and its texts are copied to its owner's
+# memory. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE or JYOTISH_ERR_OUT_OF_MEMORY with the reason in `err`,
+# which may be 0, and `out` as it was.
+fn jyotish_star_from_json(out: *JyotishStar, p, n, err: *JyotishError): i64 {
+    var r: JyotishJson;
+    var s: JyotishStar;
+    jyotish_star_init(&s, out.name.owner);
+    var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 7);
+    _jyotish_json_text_into(&r, _jyotish_json_field(&r, v, 0, "name"), _jyotish_star_name(&s));
+    _jyotish_json_text_into(&r, _jyotish_json_field(&r, v, 1, "bayer"), _jyotish_star_bayer(&s));
+    s.ra_j2000 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 2, "ra_j2000"));
+    s.dec_j2000 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 3, "dec_j2000"));
+    s.pm_ra = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 4, "pm_ra"));
+    s.pm_dec = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 5, "pm_dec"));
+    s.magnitude = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 6, "magnitude"));
+    var e = _jyotish_json_close(&r);
+    if (e != JYOTISH_ERR_NONE) {
+        jyotish_star_drop(&s);
+        return e;
+    }
+    jyotish_star_drop(out);
+    memcpy(out, &s, sizeof(JyotishStar));
+    return JYOTISH_ERR_NONE;
+}
+
+# (right ascension in [0, 360), declination) of the star in degrees at the JD `jd`, on the ICRS: its place at J2000.0
+# and its proper motion, on a straight line, good for some centuries either side. No precession, nutation or aberration.
+# At a pole, where a motion in right ascension means nothing, the right ascension stays J2000.0's.
+#must_use
+fn jyotish_star_position_at(s: *JyotishStar, jd: f64): (f64, f64) {
+    var years: f64 = (jd - JYOTISH_J2000_0) / 365.25;
+    var cos_dec: f64 = _jyotish_cos(jyotish_deg_to_rad(s.dec_j2000));
+    var ra: f64 = s.ra_j2000;
+    if (f64_abs(cos_dec) > 0.000000000001) { ra = s.ra_j2000 + s.pm_ra * years / 3600.0 / cos_dec; }
+    var dec: f64 = s.dec_j2000 + s.pm_dec * years / 3600.0;
+    return (jyotish_normalize_degrees(ra), _jyotish_clamp(dec, -90.0, 90.0));
+}
+
+# ── the catalogue ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out`, a new record, the navigational star `k`: 1.1.0's `&NAVIGATIONAL_STARS[k]`. It takes no memory: the
+# texts are the program's own, and jyotish_star_clone makes a copy that owns them. JYOTISH_ERR_INVALID_PARAMETER, with
+# `out` as it was, for a number that is no star's.
+fn jyotish_navigational_star(out: *JyotishStar, k): i64 {
+    if (k < 0 || k >= JYOTISH_NAVIGATIONAL_STARS) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    jyotish_star_init(out, 0);
+    _jyotish_buf_borrow(_jyotish_star_name(out), _jyotish_star_text(2 * k));
+    _jyotish_buf_borrow(_jyotish_star_bayer(out), _jyotish_star_text(2 * k + 1));
+    var numbers: *f64 = &_jyotish_stars;
+    var row: *f64 = numbers + 5 * k;
+    out.ra_j2000 = row[0];
+    out.dec_j2000 = row[1];
+    out.pm_ra = row[2];
+    out.pm_dec = row[3];
+    out.magnitude = row[4];
+    return JYOTISH_ERR_NONE;
+}
+
+# The catalogue's text `k`, a C string: star k / 2's name, or its Bayer letter for an odd k.
+#must_use
+fn _jyotish_star_text(k): cstring {
+    return &_jyotish_star_texts + _jyotish_star_text_at[k];
+}
+
+# The byte `c` in lower case, if it is an ASCII capital: Rust's to_ascii_lowercase.
+#must_use
+fn _jyotish_ascii_lower(c): i64 {
+    if (c >= 65 && c <= 90) { return c + 32; }
+    return c;
+}
+
+# 1 when the C string `name` is the `n` bytes at `p`, capitals and small letters alike.
+#must_use
+fn _jyotish_same_name(name: cstring, p, n): i64 {
+    if (strlen(name) != n) { return 0; }
+    for (var j = 0; j < n; j += 1) {
+        if (_jyotish_ascii_lower(load8(name + j)) != _jyotish_ascii_lower(load8(p + j))) { return 0; }
+    }
+    return 1;
+}
+
+# (1, its number) of the navigational star whose common name is the `n` bytes at `p`, capitals and small letters alike,
+# or (0, 0) when none is: Rust's `find_star`.
+#must_use
+fn jyotish_find_star(p, n): (i64, i64) {
+    for (var k = 0; k < JYOTISH_NAVIGATIONAL_STARS; k += 1) {
+        if (_jyotish_same_name(_jyotish_star_text(2 * k), p, n) == 1) { return (1, k); }
+    }
+    return (0, 0);
+}
+
+# Puts in `out`, an array that jyotish_buf_init has made, the numbers of the `n` brightest navigational stars, the
+# brightest first, or of all when there are fewer: Rust's `brightest_stars`. An element is a word. What `out` held is
+# replaced. JYOTISH_ERR_INVALID_PARAMETER for a negative `n` and JYOTISH_ERR_OUT_OF_MEMORY leave it as it was.
+fn jyotish_brightest_stars(out: *JyotishBuf, n): i64 {
+    if (n < 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    if (n > JYOTISH_NAVIGATIONAL_STARS) { n = JYOTISH_NAVIGATIONAL_STARS; }
+    var e = _jyotish_buf_reserve(out, n, 8);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var k = 0; k < n; k += 1) { store64(out.ptr + 8 * k, _jyotish_stars_by_magnitude[k]); }
+    out.len = n;
+    return JYOTISH_ERR_NONE;
+}

@@ -263,6 +263,16 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M5 part 1 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `star` | 428 | the 58 stars, texts and numbers, their Display and their places at three dates, −2000 to 6000, NaN and the infinities; stars at the poles; 109 names looked for, in capitals and small letters, 9 of them no star's; the brightest 0, 1, 3, 10, 57, 58 and more |
+| `refraction` | 1,004 | both formulas, both conversions and the one with pressure and temperature at 199 altitudes, the turning points with the numbers beside them among them; no air, no heat, NaN and the infinities |
+| `json` | +171 | `Star` as serde_json writes it, and as the port reads it, from any text (ADR 002 row 18) |
+
+**The catalogue** is `constants.py`'s, which P3 checked star by star (A3).
+
 ## M4 part 4 (2026-12-20)
 
 | Module | Rows | What |

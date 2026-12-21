@@ -39,6 +39,9 @@ include "src/moon.cyr"
 include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
 include "src/apparent.cyr"
+include "src/star_tables.cyr"
+include "src/star.cyr"
+include "src/refraction.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_json.cyr"
@@ -47,6 +50,7 @@ include "tests/parity_nutation.cyr"
 include "tests/parity_frames.cyr"
 include "tests/parity_theories.cyr"
 include "tests/parity_positions.cyr"
+include "tests/parity_observer.cyr"
 
 # Records an f64 output.
 fn _par_got_f(x: f64): i64 {
@@ -273,6 +277,7 @@ fn _par_dispatch(fp, n): i64 {
     if (_par_frames(fp, n) == 1) { return 1; }
     if (_par_theories(fp, n) == 1) { return 1; }
     if (_par_positions(fp, n) == 1) { return 1; }
+    if (_par_observer(fp, n) == 1) { return 1; }
     return _par_planet(fp, n);
 }
 

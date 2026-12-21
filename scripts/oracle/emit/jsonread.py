@@ -279,7 +279,7 @@ class Reader:
             return getattr(self, ty)()
         if ty in J.INTS:
             return self.integer(ty)
-        if ty == "String":
+        if ty in J.TEXTS:                                        # a `&'static str` too: the port reads it from any text (ADR 002 row 18)
             if self.blank() != '"':
                 raise Refused("not a string")
             return self.string()

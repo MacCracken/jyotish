@@ -185,6 +185,17 @@ const _JYOTISH_NUTATION_MEEUS_THETA_3 = -0.041833;
 # 1.1.0's U01MUAS_TO_AS: units.
 const _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS = 0.0000001;
 
+# ── refraction.rs ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's BENNETT_MIN_ALT: √7.31 − 4.4: where Bennett's formula turns.
+const _JYOTISH_REFRACTION_BENNETT_MIN_ALT = -1.696298833080845;
+
+# 1.1.0's SAEMUNDSSON_MIN_ALT: √10.3 − 5.11.
+const _JYOTISH_REFRACTION_SAEMUNDSSON_MIN_ALT = -1.9006386928237575;
+
+# 1.1.0's STANDARD_PRESSURE_MBAR: Meeus, ch. 16.
+const _JYOTISH_REFRACTION_STANDARD_PRESSURE_MBAR = 1010.0;
+
 # ── top2013/mod.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's MAX_POWER: TOP2013's README.

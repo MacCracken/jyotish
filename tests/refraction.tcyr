@@ -1,0 +1,135 @@
+# refraction.tcyr — the atmosphere's refraction: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/refraction.cyr"
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/refraction.rs: bennett_at_horizon, bennett_at_zenith, bennett_at_10_degrees, bennett_at_45_degrees
+fn bennett() {
+    test_group("Bennett's");
+    assert_eq(close(jyotish_refraction_bennett(0.0), 34.5 / 60.0, 0.02), 1, "about 34.5′ at the horizon");
+    var zenith: f64 = jyotish_refraction_bennett(90.0);
+    assert(f64_abs(zenith) < 0.001, "none at the zenith");
+    assert_eq(close(jyotish_refraction_bennett(10.0), 5.3 / 60.0, 0.3 / 60.0), 1, "about 5.3′ at 10°");
+    assert_eq(close(jyotish_refraction_bennett(45.0), 1.0 / 60.0, 0.1 / 60.0), 1, "and 1′ at 45°");
+}
+
+# rust src/refraction.rs: bennett_below_horizon, saemundsson_below_horizon
+fn below() {
+    test_group("under the horizon");
+    var peak: f64 = jyotish_refraction_bennett(_JYOTISH_REFRACTION_BENNETT_MIN_ALT);
+    assert_eq(close(peak, 56.8 / 60.0, 0.1 / 60.0), 1, "Bennett's grows to 56.8′");
+    assert(jyotish_refraction_bennett(-1.0) > jyotish_refraction_bennett(-0.5), "... all the way");
+    assert(jyotish_refraction_bennett(-10.0) == peak, "... and stays there");
+    var a: f64 = jyotish_refraction_bennett(-0.574);
+    assert_eq(close(jyotish_refraction_bennett(-0.576), a, 0.001), 1, "... with no jump at −0.575°");
+    var top: f64 = jyotish_refraction_saemundsson(_JYOTISH_REFRACTION_SAEMUNDSSON_MIN_ALT);
+    assert(jyotish_refraction_saemundsson(-1.0) > jyotish_refraction_saemundsson(-0.5), "Saemundsson's grows too");
+    assert(jyotish_refraction_saemundsson(-5.0) == top, "... and stays at its greatest");
+}
+
+# rust src/refraction.rs: saemundsson_at_horizon, saemundsson_at_zenith, nan_propagates
+fn saemundsson() {
+    test_group("Saemundsson's");
+    assert_eq(close(jyotish_refraction_saemundsson(0.0), 29.0 / 60.0, 1.0 / 60.0), 1, "about 29′ at the horizon");
+    var zenith: f64 = jyotish_refraction_saemundsson(90.0);
+    assert(f64_abs(zenith) < 0.001, "none at the zenith");
+    var nans = _jyotish_is_nan(jyotish_refraction_bennett(F64_NAN));
+    nans += _jyotish_is_nan(jyotish_refraction_saemundsson(F64_NAN));
+    assert_eq(nans, 2, "a NaN gives a NaN, in both");
+}
+
+var ALTITUDES: f64[8] = { 0.5, 1.0, 5.0, 10.0, 30.0, 45.0, 60.0, 89.0 };
+
+# rust src/refraction.rs: roundtrip_true_to_apparent_to_true, apparent_to_true_lowers_altitude
+# rust src/refraction.rs: true_to_apparent_raises_altitude
+fn conversions() {
+    test_group("true and apparent altitudes");
+    var back = 0;
+    var lower = 0;
+    var higher = 0;
+    for (var k = 0; k < 8; k += 1) {
+        var h: f64 = ALTITUDES[k];
+        var up: f64 = jyotish_true_to_apparent(h);
+        var down: f64 = jyotish_apparent_to_true(h);
+        back += close(jyotish_apparent_to_true(up), h, 0.01);
+        lower += down <= h;
+        higher += up >= h;
+    }
+    assert_eq(back, 8, "one undoes the other to 0.01°");
+    assert(lower == 8 && jyotish_apparent_to_true(0.0) <= 0.0, "a true altitude is the lower");
+    assert(higher == 8 && jyotish_true_to_apparent(0.0) >= 0.0, "and an apparent one the higher");
+}
+
+# rust src/refraction.rs: conditions_standard_matches_base, conditions_higher_pressure_increases_refraction
+# rust src/refraction.rs: conditions_higher_temperature_decreases_refraction, conditions_below_horizon
+fn conditions() {
+    test_group("pressure and temperature");
+    var same = 0;
+    for (var k = 0; k < 4; k += 1) {
+        var h: f64 = 30.0 * f64_from(k);
+        same += close(jyotish_refraction_with_conditions(h, 1010.0, 10.0), jyotish_refraction_bennett(h),
+          0.000000000001);
+    }
+    assert_eq(same, 4, "at 1010 mbar and 10 °C it is Bennett's");
+    var standard: f64 = jyotish_refraction_with_conditions(10.0, 1010.0, 10.0);
+    assert(jyotish_refraction_with_conditions(10.0, 1050.0, 10.0) > standard, "more pressure, more refraction");
+    var cool: f64 = jyotish_refraction_with_conditions(10.0, 1010.0, 0.0);
+    var warm: f64 = jyotish_refraction_with_conditions(10.0, 1010.0, 30.0);
+    assert(cool > warm, "more heat, less");
+    assert(jyotish_refraction_with_conditions(-1.0, 1013.0, 15.0) > 0.0, "some under the horizon");
+    var cold: f64 = jyotish_refraction_with_conditions(10.0, 1010.0, -273.0);
+    var colder: f64 = jyotish_refraction_with_conditions(10.0, 1010.0, -273.1);
+    var none: f64 = jyotish_refraction_with_conditions(10.0, 0.0, 10.0);
+    assert(cold == 0.0 && colder == 0.0 && none == 0.0, "none at −273 °C and under, or with no air");
+}
+
+# rust src/refraction.rs: refraction_monotonically_decreasing, conversions_are_continuous_and_monotonic
+fn smoothness() {
+    test_group("how they go");
+    var falling = 0;
+    var last: f64 = jyotish_refraction_bennett(0.0);
+    for (var h = 1; h <= 90; h += 1) {
+        var r: f64 = jyotish_refraction_bennett(f64_from(h));
+        if (r <= last + 0.000000000001) { falling += 1; }
+        last = r;
+    }
+    assert_eq(falling, 90, "refraction falls from the horizon to the zenith");
+    var rising = 0;
+    var steps = 0;
+    var t0: f64 = jyotish_apparent_to_true(-3.0);
+    var a0: f64 = jyotish_true_to_apparent(-3.0);
+    for (var i = 1; i <= 1200; i += 1) {
+        var x: f64 = -3.0 + f64_from(i) * 0.005;
+        var t: f64 = jyotish_apparent_to_true(x);
+        var a: f64 = jyotish_true_to_apparent(x);
+        rising += t > t0 && a > a0;
+        steps += t - t0 < 0.01 && a - a0 < 0.01;
+        t0 = t;
+        a0 = a;
+    }
+    assert(rising == 1200 && steps == 1200, "and both conversions rise from −3° to 3°, with no jump");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    bennett();
+    below();
+    saemundsson();
+    conversions();
+    conditions();
+    smoothness();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

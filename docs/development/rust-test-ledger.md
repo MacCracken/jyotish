@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**155 of 404 tests, 0 of 114 documentation examples, 28 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**184 of 404 tests, 0 of 114 documentation examples, 34 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -13,7 +13,7 @@
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
-| M5 | 0 of 102 |  | 0 of 10 |
+| M5 | 29 of 102 |  | 6 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
@@ -287,24 +287,24 @@
 | `src/planetary.rs` | `sun_moon_rejected` | M4 | `tests/planetary.tcyr:151` |
 | `src/planetary.rs` | `positions_vary_over_time` | M4 | `tests/planetary.tcyr:77` |
 | `src/planetary.rs` | `outer_planets_reasonable_distances` | M4 | `tests/planetary.tcyr:62` |
-| `src/refraction.rs` | `bennett_at_horizon` | M5 | — |
-| `src/refraction.rs` | `bennett_at_zenith` | M5 | — |
-| `src/refraction.rs` | `bennett_at_10_degrees` | M5 | — |
-| `src/refraction.rs` | `bennett_at_45_degrees` | M5 | — |
-| `src/refraction.rs` | `bennett_below_horizon` | M5 | — |
-| `src/refraction.rs` | `saemundsson_at_horizon` | M5 | — |
-| `src/refraction.rs` | `saemundsson_at_zenith` | M5 | — |
-| `src/refraction.rs` | `saemundsson_below_horizon` | M5 | — |
-| `src/refraction.rs` | `roundtrip_true_to_apparent_to_true` | M5 | — |
-| `src/refraction.rs` | `apparent_to_true_lowers_altitude` | M5 | — |
-| `src/refraction.rs` | `true_to_apparent_raises_altitude` | M5 | — |
-| `src/refraction.rs` | `conditions_standard_matches_base` | M5 | — |
-| `src/refraction.rs` | `conditions_higher_pressure_increases_refraction` | M5 | — |
-| `src/refraction.rs` | `conditions_higher_temperature_decreases_refraction` | M5 | — |
-| `src/refraction.rs` | `conditions_below_horizon` | M5 | — |
-| `src/refraction.rs` | `refraction_monotonically_decreasing` | M5 | — |
-| `src/refraction.rs` | `conversions_are_continuous_and_monotonic` | M5 | — |
-| `src/refraction.rs` | `nan_propagates` | M5 | — |
+| `src/refraction.rs` | `bennett_at_horizon` | M5 | `tests/refraction.tcyr:14` |
+| `src/refraction.rs` | `bennett_at_zenith` | M5 | `tests/refraction.tcyr:14` |
+| `src/refraction.rs` | `bennett_at_10_degrees` | M5 | `tests/refraction.tcyr:14` |
+| `src/refraction.rs` | `bennett_at_45_degrees` | M5 | `tests/refraction.tcyr:14` |
+| `src/refraction.rs` | `bennett_below_horizon` | M5 | `tests/refraction.tcyr:24` |
+| `src/refraction.rs` | `saemundsson_at_horizon` | M5 | `tests/refraction.tcyr:38` |
+| `src/refraction.rs` | `saemundsson_at_zenith` | M5 | `tests/refraction.tcyr:38` |
+| `src/refraction.rs` | `saemundsson_below_horizon` | M5 | `tests/refraction.tcyr:24` |
+| `src/refraction.rs` | `roundtrip_true_to_apparent_to_true` | M5 | `tests/refraction.tcyr:51` |
+| `src/refraction.rs` | `apparent_to_true_lowers_altitude` | M5 | `tests/refraction.tcyr:51` |
+| `src/refraction.rs` | `true_to_apparent_raises_altitude` | M5 | `tests/refraction.tcyr:52` |
+| `src/refraction.rs` | `conditions_standard_matches_base` | M5 | `tests/refraction.tcyr:71` |
+| `src/refraction.rs` | `conditions_higher_pressure_increases_refraction` | M5 | `tests/refraction.tcyr:71` |
+| `src/refraction.rs` | `conditions_higher_temperature_decreases_refraction` | M5 | `tests/refraction.tcyr:72` |
+| `src/refraction.rs` | `conditions_below_horizon` | M5 | `tests/refraction.tcyr:72` |
+| `src/refraction.rs` | `refraction_monotonically_decreasing` | M5 | `tests/refraction.tcyr:94` |
+| `src/refraction.rs` | `conversions_are_continuous_and_monotonic` | M5 | `tests/refraction.tcyr:94` |
+| `src/refraction.rs` | `nan_propagates` | M5 | `tests/refraction.tcyr:38` |
 | `src/riseset.rs` | `sun_rise_set_london_j2000` | M6 | — |
 | `src/riseset.rs` | `sun_rise_set_equator` | M6 | — |
 | `src/riseset.rs` | `moon_rise_set` | M6 | — |
@@ -316,17 +316,17 @@
 | `src/riseset.rs` | `no_moonrise_day_returns_none` | M6 | — |
 | `src/riseset.rs` | `polar_day_and_night` | M6 | — |
 | `src/riseset.rs` | `invalid_observer_rejected` | M6 | — |
-| `src/star.rs` | `catalog_has_58_stars` | M5 | — |
-| `src/star.rs` | `sirius_position_at_j2000` | M5 | — |
-| `src/star.rs` | `sirius_proper_motion_over_100_years` | M5 | — |
-| `src/star.rs` | `find_star_case_insensitive` | M5 | — |
-| `src/star.rs` | `find_star_nonexistent` | M5 | — |
-| `src/star.rs` | `brightest_stars_top3` | M5 | — |
-| `src/star.rs` | `brightest_stars_sorted` | M5 | — |
-| `src/star.rs` | `brightest_stars_exceeding_catalog` | M5 | — |
-| `src/star.rs` | `all_stars_have_valid_coordinates` | M5 | — |
-| `src/star.rs` | `display_format` | M5 | — |
-| `src/star.rs` | `polaris_near_pole_position` | M5 | — |
+| `src/star.rs` | `catalog_has_58_stars` | M5 | `tests/star.tcyr:34` |
+| `src/star.rs` | `sirius_position_at_j2000` | M5 | `tests/star.tcyr:54` |
+| `src/star.rs` | `sirius_proper_motion_over_100_years` | M5 | `tests/star.tcyr:54` |
+| `src/star.rs` | `find_star_case_insensitive` | M5 | `tests/star.tcyr:74` |
+| `src/star.rs` | `find_star_nonexistent` | M5 | `tests/star.tcyr:74` |
+| `src/star.rs` | `brightest_stars_top3` | M5 | `tests/star.tcyr:83` |
+| `src/star.rs` | `brightest_stars_sorted` | M5 | `tests/star.tcyr:83` |
+| `src/star.rs` | `brightest_stars_exceeding_catalog` | M5 | `tests/star.tcyr:83` |
+| `src/star.rs` | `all_stars_have_valid_coordinates` | M5 | `tests/star.tcyr:34` |
+| `src/star.rs` | `display_format` | M5 | `tests/star.tcyr:114` |
+| `src/star.rs` | `polaris_near_pole_position` | M5 | `tests/star.tcyr:54` |
 | `src/sun.rs` | `solar_longitude_j2000` | M4 | `tests/sun.tcyr:32` |
 | `src/sun.rs` | `solar_longitude_meeus_25a_epoch` | M4 | `tests/sun.tcyr:32` |
 | `src/sun.rs` | `solar_distance_meeus_25a` | M4 | `tests/sun.tcyr:33` |
@@ -577,12 +577,12 @@
 | `benches/benchmarks.rs` | `elongation_from_sun` | M6 | — |
 | `benches/benchmarks.rs` | `next_greatest_elongation_mercury` | M6 | — |
 | `benches/benchmarks.rs` | `next_opposition_mars` | M6 | — |
-| `benches/benchmarks.rs` | `refraction_bennett` | M5 | — |
-| `benches/benchmarks.rs` | `refraction_saemundsson` | M5 | — |
-| `benches/benchmarks.rs` | `refraction_with_conditions` | M5 | — |
-| `benches/benchmarks.rs` | `find_star` | M5 | — |
-| `benches/benchmarks.rs` | `brightest_stars_10` | M5 | — |
-| `benches/benchmarks.rs` | `star_position_at` | M5 | — |
+| `benches/benchmarks.rs` | `refraction_bennett` | M5 | `tests/refraction.bcyr:2` |
+| `benches/benchmarks.rs` | `refraction_saemundsson` | M5 | `tests/refraction.bcyr:2` |
+| `benches/benchmarks.rs` | `refraction_with_conditions` | M5 | `tests/refraction.bcyr:2` |
+| `benches/benchmarks.rs` | `find_star` | M5 | `tests/star.bcyr:2` |
+| `benches/benchmarks.rs` | `brightest_stars_10` | M5 | `tests/star.bcyr:2` |
+| `benches/benchmarks.rs` | `star_position_at` | M5 | `tests/star.bcyr:2` |
 | `benches/benchmarks.rs` | `icrs_to_mean_ecliptic_matrix` | M2 | `tests/frames.bcyr:2` |
 | `benches/benchmarks.rs` | `sidereal_sign` | M5 | — |
 | `benches/benchmarks.rs` | `find_all_aspects` | M5 | — |

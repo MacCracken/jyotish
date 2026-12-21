@@ -1,0 +1,64 @@
+# refraction.bcyr — the twins of 1.1.0's benches of refraction.
+# rust benches/benchmarks.rs: refraction_bennett, refraction_saemundsson, refraction_with_conditions
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/refraction.cyr"
+
+const CALLS = 65536;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var alt_in: f64 = 10.0;
+var pressure_in: f64 = 990.0;
+var heat_in: f64 = 5.0;
+var sink = 0;
+
+# `refraction::refraction_bennett(10.0)`.
+fn b_refraction_bennett(x): i64 {
+    var r: f64 = jyotish_refraction_bennett(alt_in);
+    return load64(&r);
+}
+
+# `refraction::refraction_saemundsson(10.0)`.
+fn b_refraction_saemundsson(x): i64 {
+    var r: f64 = jyotish_refraction_saemundsson(alt_in);
+    return load64(&r);
+}
+
+# `refraction::refraction_with_conditions(10.0, 990.0, 5.0)`.
+fn b_refraction_with_conditions(x): i64 {
+    var r: f64 = jyotish_refraction_with_conditions(alt_in, pressure_in, heat_in);
+    return load64(&r);
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the three.
+fn main(): i64 {
+    alloc_init();
+    measure("refraction_bennett", &b_refraction_bennett, CALLS);
+    measure("refraction_saemundsson", &b_refraction_saemundsson, CALLS);
+    measure("refraction_with_conditions", &b_refraction_with_conditions, CALLS);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

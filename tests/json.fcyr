@@ -10,6 +10,9 @@ include "src/owned.cyr"
 include "src/error.cyr"
 include "src/json.cyr"
 include "src/planet.cyr"
+include "src/coords.cyr"
+include "src/star_tables.cyr"
+include "src/star.cyr"
 
 const ROUNDS = 60000;
 const ROOM = 256;
@@ -49,10 +52,15 @@ fn want(ok, what, doc, n): i64 {
 # random bytes. Returns its length.
 fn damaged(doc): i64 {
     var good = "{\"planet\":\"Mars\",\"longitude_deg\":145.3,\"latitude_deg\":-1e-3,\"distance_au\":2,\"timestamp\":9}";
-    var pick = below(4);
+    var pick = below(6);
     if (pick == 1) { good = "[\"Neptune\",5e-324,-0.0,30.1,-9223372036854775808]"; }
     if (pick == 2) { good = "{\"Pluto\":null}"; }
     if (pick == 3) { good = " \"Sun\" "; }
+    if (pick == 4) {
+        good =
+        "{\"name\":\"\\n\",\"bayer\":\"b\",\"pm_ra\":4,\"pm_dec\":5,\"dec_j2000\":3,\"ra_j2000\":2,\"magnitude\":6}";
+    }
+    if (pick == 5) { good = "[\"\",\"α \\\"x\\\"\",1,2,3,4,5]"; }
     var n = strlen(good);
     memcpy(doc, good, n);
     if (below(16) == 0) {
@@ -88,7 +96,33 @@ fn damaged(doc): i64 {
     return n;
 }
 
-# One damaged document through both readers.
+# The document as a star, whose texts are its own memory.
+fn one_star(doc, n, why: *JyotishError, out: *JyotishBuf) {
+    var s: JyotishStar;
+    var again: JyotishStar;
+    jyotish_star_init(&s, 0);
+    jyotish_star_init(&again, 0);
+    s.magnitude = 7.0;
+    var e = jyotish_star_from_json(&s, doc, n, why);
+    if (e != JYOTISH_ERR_NONE) {
+        want(s.magnitude == 7.0 && s.name.ptr == 0 && s.bayer.ptr == 0, "a refused star changed its output", doc, n);
+        want(why.code == e && why.msg.len > 0, "a refused star gave no reason", doc, n);
+    } else {
+        read_ok = read_ok + 1;
+        out.len = 0;
+        want(jyotish_star_to_json(&s, out) == JYOTISH_ERR_NONE, "a star read cannot be written", doc, n);
+        var e2 = jyotish_star_from_json(&again, out.ptr, out.len, why);
+        var x: f64 = again.magnitude;
+        var y: f64 = s.magnitude;
+        var same = again.name.len == s.name.len && again.bayer.len == s.bayer.len && load64(&x) == load64(&y);
+        if (same == 1 && s.name.len > 0) { same = memeq(again.name.ptr, s.name.ptr, s.name.len); }
+        want(e2 == JYOTISH_ERR_NONE && same == 1, "a star written back reads as itself", doc, n);
+    }
+    jyotish_star_drop(&s);
+    jyotish_star_drop(&again);
+}
+
+# One damaged document through the three readers.
 fn one(doc, n) {
     var live = fl_live_count();
     var why: JyotishError;
@@ -120,6 +154,7 @@ fn one(doc, n) {
         read_ok = read_ok + 1;
         want(_jyotish_planet_valid(planet) == 1, "a body read is a body", doc, n);
     }
+    one_star(doc, n, &why, &out);
     jyotish_error_drop(&why);
     jyotish_buf_drop(&out);
     want(fl_live_count() == live, "a read left a block behind", doc, n);

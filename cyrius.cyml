@@ -31,7 +31,8 @@ stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "gan
 # sum and the root finder, angles, a number's text, owned memory, the errors, the log level and spans, the parts of JSON, the bodies;
 # since M2, dates, sidereal time, ΔT, nutation, precession and the frames;
 # since M3, VSOP87D, TOP2013 and ELP/MPP02; since M4, the Sun, the Moon,
-# the planets, light-time and aberration, and the apparent places.
+# the planets, light-time and aberration, and the apparent places; since M5,
+# the stars and refraction.
 [lib]
 modules = [
     "src/constants.cyr",
@@ -67,6 +68,9 @@ modules = [
     "src/planetary_tables.cyr",
     "src/planetary.cyr",
     "src/apparent.cyr",
+    "src/star_tables.cyr",
+    "src/star.cyr",
+    "src/refraction.cyr",
 ]
 #
 # [features]: none. A Cyrius feature must select an optional dependency, so `orbital` (falak) stays a reserved name until

@@ -54,6 +54,7 @@ from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
 from emit import frames as EF  # noqa: E402
 from emit import nutation as EN  # noqa: E402
+from emit import observer as EO  # noqa: E402
 from emit import positions as EPO  # noqa: E402
 from emit import top2013 as ET  # noqa: E402
 from emit import vsop87 as EV  # noqa: E402
@@ -574,15 +575,52 @@ def planetary_tables_file():
     return "\n".join(lines + ["};"]) + "\n"
 
 
+def star_tables_file():
+    """src/star_tables.cyr: the navigational stars (constants.port_stars, ADR 002 A3): the texts, the numbers and the order of brightness."""
+    from model import star as ST
+    cat, lines = K.port_stars(), []
+    if any("\0" in s[0] + s[1] or not s[0].isascii() for s in cat):
+        raise ValueError("a star's name that is no plain text")
+    about = ("The 57 navigational stars and Polaris, in 1.1.0's order: common names, Bayer letters and visual magnitudes as 1.1.0 has them, and each place and "
+             "motion from the new reduction of Hipparcos (van Leeuwen 2007), as the catalogue published.py pins has it: moved along a straight line from J1991.25 to "
+             "J2000.0 and given to 1e-7 degree, the motions to 1e-5 arcseconds a year (ADR 002 A3).")
+    lines = [MARK, "#", *(f"# {x}" for x in textwrap.wrap(about, 116, break_on_hyphens=False)), "", "# How many stars the catalogue has.",
+             f"const JYOTISH_NAVIGATIONAL_STARS = {len(cat)};", ""]
+    texts, at = [], []
+    for s in cat:
+        for t in s[:2]:
+            at.append(sum(len(x) for x in texts))
+            texts.append(t.encode() + b"\0")
+    lines += ["# Each star's name and then its Bayer letter, in UTF-8, with a NUL after each.", f"var _jyotish_star_texts: u8[{sum(map(len, texts))}] = {{"]
+    for k, s in enumerate(cat):
+        lines += [f"    # {s[0]}, {s[1]}", "    " + ", ".join(str(b) for b in texts[2 * k] + texts[2 * k + 1]) + ("," if k + 1 < len(cat) else "")]
+    lines += ["};", "", "# Where each of those texts starts.", f"var _jyotish_star_text_at: u16[{len(at)}] = {{"]
+    rows = [", ".join(map(str, at[i:i + 20])) for i in range(0, len(at), 20)]
+    lines += [f"    {r}," for r in rows[:-1]] + [f"    {rows[-1]}", "};", ""]
+    lines += [f"# {x}" for x in textwrap.wrap("Each star's right ascension and declination in degrees, its motions in arcseconds a year, that in right ascension with cos δ "
+              "in it, and its magnitude: the bits of their binary64s (ADR 006), and above them the decimals.", 116)]
+    lines += [f"var _jyotish_stars: i64[{5 * len(cat)}] = {{"]
+    for k, s in enumerate(cat):
+        lines += [f"    # {s[0]}: {', '.join(positional(repr(x)) for x in s[2:])}",
+                  "    " + ", ".join(f"0x{M.bits(x):016X}" for x in s[2:]) + ("," if k + 1 < len(cat) else "")]
+    order = [next(k for k, s in enumerate(cat) if s[0] == b[0]) for b in ST.brightest_stars(len(cat))]
+    rows = [", ".join(map(str, order[i:i + 20])) for i in range(0, len(order), 20)]
+    lines += ["};", "", "# The stars' numbers by magnitude, the brightest first and equal ones in the catalogue's order: Rust's stable sort by",
+              "# total_cmp.",
+              f"var _jyotish_stars_by_magnitude: u8[{len(order)}] = {{", *(f"    {r}," for r in rows[:-1]), f"    {rows[-1]}", "};"]
+    return "\n".join(lines) + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
              "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file,
              "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file, "src/planetary_tables.cyr": planetary_tables_file,
+             "src/star_tables.cyr": star_tables_file,
              **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
-           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent)
+           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
-            "sun", "moon", "planetary", "aberration", "apparent")   # tests/golden/modules.txt
+            "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction")   # tests/golden/modules.txt
 
 
 def committed():

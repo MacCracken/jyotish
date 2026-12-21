@@ -47,12 +47,12 @@ gated.
 | `elongation_from_sun` | 39.93 µs | — |
 | `next_greatest_elongation_mercury` | 5.25 ms | — |
 | `next_opposition_mars` | 9.13 ms | — |
-| `refraction_bennett` | 43.5 ns | — |
-| `refraction_saemundsson` | 47.7 ns | — |
-| `refraction_with_conditions` | 55.5 ns | — |
-| `find_star` | 2.39 µs | — |
-| `brightest_stars_10` | 2.39 µs | — |
-| `star_position_at` | 41.8 ns | — |
+| `refraction_bennett` | 43.5 ns | 146 ns |
+| `refraction_saemundsson` | 47.7 ns | 146 ns |
+| `refraction_with_conditions` | 55.5 ns | 152 ns |
+| `find_star` | 2.39 µs | 603 ns |
+| `brightest_stars_10` | 2.39 µs | 65 ns |
+| `star_position_at` | 41.8 ns | 89 ns |
 | `sidereal_sign` | 3.59 µs | — |
 | `find_all_aspects` | 79.0 ns | — |
 | `daily_motion_mars` | 119.44 µs | — |
@@ -88,3 +88,6 @@ gated.
   the Earth's, once.
 - **M4 part 4, 2026-12-20** (`tests/apparent.bcyr`; the least window, load average 4.2, another program's work beside it): `apparent_mars`, `apparent_sun` and
   `apparent_moon`. P6's floors are 250.5, 33.3 and 54.9 µs. Mars's light-time goes to 1e-9 day (A13), a pass or two more than 1.1.0's.
+- **M5 part 1, 2026-12-20** (`tests/refraction.bcyr`, `tests/star.bcyr`; the least window, load average 2 to 3): refraction is a correctly rounded tangent, 123 ns by
+  P6, and a little arithmetic; a star's place a cosine, 63 ns. `find_star` compares names where 1.1.0 makes a lower-case copy of each, and `brightest_stars_10` copies
+  from an order that is generated, where 1.1.0 sorts the 58 at each call.

@@ -1,0 +1,77 @@
+# star.bcyr — the twins of 1.1.0's benches of the stars.
+# rust benches/benchmarks.rs: find_star, brightest_stars_10, star_position_at
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/json.cyr"
+include "src/star_tables.cyr"
+include "src/star.cyr"
+
+const CALLS = 16384;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var name_in = "Vega";
+var count_in = 10;
+var jd_in: f64 = 2460000.5;
+var sirius = 0;            # the star, made once
+var sink = 0;
+
+# `star::find_star("Vega")`.
+fn b_find_star(x): i64 {
+    var found, k = jyotish_find_star(name_in, 4);
+    return found + k;
+}
+
+# `star::brightest_stars(10)`, the array made and freed as Rust's Vec is.
+fn b_brightest_stars_10(x): i64 {
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    jyotish_brightest_stars(&out, count_in);
+    var n = out.len;
+    jyotish_buf_drop(&out);
+    return n;
+}
+
+# `sirius.position_at(2_460_000.5)`.
+fn b_star_position_at(x): i64 {
+    var ra, dec = jyotish_star_position_at(sirius, jd_in);
+    return load64(&ra) + load64(&dec);
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the three.
+fn main(): i64 {
+    alloc_init();
+    sirius = alloc(sizeof(JyotishStar));
+    var found, k = jyotish_find_star("Sirius", 6);
+    jyotish_navigational_star(sirius, k);
+    measure("find_star", &b_find_star, CALLS);
+    measure("brightest_stars_10", &b_brightest_stars_10, CALLS);
+    measure("star_position_at", &b_star_position_at, CALLS);
+    return found - 1;
+}
+
+var r = main();
+sys_exit_group(r);

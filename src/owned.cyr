@@ -6,9 +6,10 @@
 # that is the freelist (lib/freelist.cyr), whose blocks are freed one by one. A refused allocation is
 # JYOTISH_ERR_OUT_OF_MEMORY with the buffer as it was, where Rust aborts the process.
 
-# `ptr` is 0 while nothing is allocated; `len` and `cap` count elements; `owner` is an Allocator, or 0 for the
-# freelist. Call jyotish_buf_init on a new record before anything else: a struct local starts with whatever the stack
-# held.
+# `ptr` is 0 while the buffer is empty and new; `len` and `cap` count elements; `owner` is an Allocator, or 0 for the
+# freelist. A `cap` of 0 with a `ptr` is text the buffer borrows (_jyotish_buf_borrow): dropping it frees nothing, and
+# appending to it or cloning it copies it first. Call jyotish_buf_init on a new record before anything else: a struct
+# local starts with whatever the stack held.
 struct JyotishBuf { ptr; len; cap; owner; }
 
 # The most bytes one buffer may hold: past any path or message, and small enough that no size computed here overflows.
@@ -26,8 +27,16 @@ fn jyotish_buf_init(b: *JyotishBuf, owner): i64 {
 
 # Frees what `b` holds and leaves it empty, with the same owner. Dropping an empty buffer does nothing.
 fn jyotish_buf_drop(b: *JyotishBuf): i64 {
-    if (b.ptr != 0) { free_via(_jyotish_buf_owner(b), b.ptr); }
+    if (b.cap > 0) { free_via(_jyotish_buf_owner(b), b.ptr); }
     return jyotish_buf_init(b, b.owner);
+}
+
+# Makes `b`, which must hold no memory, the C string `s` without its NUL, borrowed: `s` must outlive `b`.
+fn _jyotish_buf_borrow(b: *JyotishBuf, s: cstring): i64 {
+    b.ptr = s;
+    b.len = strlen(s);
+    b.cap = 0;
+    return JYOTISH_ERR_NONE;
 }
 
 # The Allocator `b` draws from.
@@ -54,7 +63,7 @@ fn _jyotish_buf_reserve(b: *JyotishBuf, need, esize): i64 {
     var p = alloc_via(a, cap * esize);
     if (p == 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
     if (b.len > 0) { memcpy(p, b.ptr, b.len * esize); }
-    if (b.ptr != 0) { free_via(a, b.ptr); }
+    if (b.cap > 0) { free_via(a, b.ptr); }
     b.ptr = p;
     b.cap = cap;
     return JYOTISH_ERR_NONE;
