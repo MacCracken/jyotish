@@ -84,8 +84,8 @@ fn jyotish_vsop87_earth_heliocentric(jd: f64): (f64, f64, f64) {
 
 # Puts at `out`, three f64s, the heliocentric place of `planet` at the JD `jd` of TT, on the mean ecliptic and equinox
 # of date: its longitude in degrees in [0, 360), its latitude in degrees and its distance in au. The Sun, the Moon and
-# Pluto, which VSOP87 has not, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`,
-# which may be 0, and `out` as it was.
+# Pluto, which VSOP87 has not, a number that is no body and a JD that is not finite are JYOTISH_ERR_INVALID_PARAMETER,
+# and a JD past what an f64 holds is JYOTISH_ERR_MATH, with the reason in `err`, which may be 0, and `out` as it was.
 fn jyotish_vsop87_planet_heliocentric(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     var terms: *f64 = 0;
     var counts: *u16 = 0;
@@ -108,8 +108,12 @@ fn jyotish_vsop87_planet_heliocentric(out: *f64, planet, jd: f64, err: *JyotishE
     var l: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 0, tau);
     var b: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 1, tau);
     var r: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 2, tau);
-    out[0] = jyotish_normalize_degrees(jyotish_rad_to_deg(l));
-    out[1] = jyotish_rad_to_deg(b);
-    out[2] = r;
+    var v: f64[3];
+    v[0] = jyotish_normalize_degrees(jyotish_rad_to_deg(l));
+    v[1] = jyotish_rad_to_deg(b);
+    v[2] = r;
+    var bad = _jyotish_check_result(&v, 3, jd, err);
+    if (bad != JYOTISH_ERR_NONE) { return bad; }
+    for (var k = 0; k < 3; k += 1) { out[k] = v[k]; }
     return JYOTISH_ERR_NONE;
 }

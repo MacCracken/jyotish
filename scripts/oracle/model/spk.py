@@ -8,7 +8,7 @@ from .calendar import J2000_0
 from .coords import normalize_degrees
 from .delta_t import tt_to_unix
 from .frames import icrs_to_mean_ecliptic_matrix, mat_vec, to_spherical
-from .num import abs_, ephemeris_error, fixed, floor, invalid, max_, min_, shown, sin, sqrt, to_radians
+from .num import abs_, div, ephemeris_error, finite_at, fixed, floor, invalid, max_, min_, shown, sin, sqrt, to_radians
 from .nutation import nutation_longitude
 from .summing import Kahan
 
@@ -135,7 +135,10 @@ class SpkFile:
             raise format_error("corrupt Chebyshev record (RADIUS ≤ 0)")
         s = (et - mid) / radius
         got = [chebyshev(rec[2 + i * n:2 + (i + 1) * n], s) for i in range(lay.components)]
-        return [p for p, _ in got] if lay.components == 6 else [p for p, _ in got] + [d / radius for _, d in got]
+        state = [p for p, _ in got] if lay.components == 6 else [p for p, _ in got] + [d / radius for _, d in got]
+        if not all(map(math.isfinite, state)):
+            raise format_error("corrupt Chebyshev record (no finite state)")
+        return state
 
     def planet_id(self, planet):
         n = NAIF[planet]
@@ -206,7 +209,7 @@ class SpkFile:
             if done:
                 break
         dist = norm(rho)
-        p = scale(rho, 1.0 / dist)
+        p = scale(rho, div(1.0, dist))
         sun_to_earth = sub(earth, sun)
         em_km = norm(sun_to_earth)
         em = em_km / AU_KM
@@ -215,7 +218,10 @@ class SpkFile:
             p = deflect_by_sun(p, scale(q, 1.0 / norm(q)), scale(sun_to_earth, 1.0 / em_km), em)
         p = aberrate(p, [v / C_KM_S for v in earth[3:]], em)
         lon, lat, _ = to_spherical(mat_vec(icrs_to_mean_ecliptic_matrix(jd_tt), p))
-        return planet, normalize_degrees(lon + nutation_longitude(jd_tt)), lat, dist / AU_KM, tt_to_unix(jd_tt)
+        lon = normalize_degrees(lon + nutation_longitude(jd_tt))
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            raise ephemeris_error(f"SPK kernel has no direction from the Earth to {body} at JD {shown(jd_tt)}")
+        return finite_at(jd_tt, planet, lon, lat, dist / AU_KM, tt_to_unix(jd_tt))
 
 
 def start_jd(s):

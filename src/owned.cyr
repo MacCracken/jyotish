@@ -6,9 +6,10 @@
 # that is the freelist (lib/freelist.cyr), whose blocks are freed one by one. A refused allocation is
 # JYOTISH_ERR_OUT_OF_MEMORY with the buffer as it was, where Rust aborts the process.
 
-# `ptr` is 0 while the buffer is empty and new; `len` and `cap` count elements; `owner` is an Allocator, or 0 for the
-# freelist. A `cap` of 0 with a `ptr` is text the buffer borrows (_jyotish_buf_borrow): dropping it frees nothing, and
-# appending to it or cloning it copies it first. Call jyotish_buf_init on a new record before anything else: a struct
+# `ptr` is 0 while the buffer is empty and new; `len` counts elements, and `cap` the bytes of the block, since a buffer
+# may be used for one kind of element after another; `owner` is an Allocator, or 0 for the freelist. A `cap` of 0 with a
+# `ptr` is text the buffer borrows (_jyotish_buf_borrow): dropping it frees nothing, and appending to it or cloning it
+# copies it first. Call jyotish_buf_init on a new record before anything else: a struct
 # local starts with whatever the stack held.
 struct JyotishBuf { ptr; len; cap; owner; }
 
@@ -46,23 +47,27 @@ fn _jyotish_buf_owner(b: *JyotishBuf): i64 {
     return fl_allocator();
 }
 
-# Makes room for `need` elements of `esize` bytes: at least twice the capacity, so appending one at a time costs a
+# Makes room for `need` elements of `esize` bytes: at least twice what there was, so appending one at a time costs a
 # constant number of copies an element. The contents and the length stay. JYOTISH_ERR_OUT_OF_MEMORY leaves `b` as it
 # was.
 #must_use
 fn _jyotish_buf_reserve(b: *JyotishBuf, need, esize): i64 {
-    if (need <= b.cap) { return JYOTISH_ERR_NONE; }
-    var most = _JYOTISH_BUF_MAX / esize;
-    if (need > most) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    if (need > _JYOTISH_BUF_MAX / esize) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    var want = need * esize;
+    if (want <= b.cap) { return JYOTISH_ERR_NONE; }
     var cap = 2 * b.cap;
-    if (cap < 4) { cap = 4; }
-    if (cap * esize < 32) { cap = 32 / esize; }
-    if (cap > most) { cap = most; }
-    if (cap < need) { cap = need; }
+    if (cap < 32) { cap = 32; }
+    if (cap > _JYOTISH_BUF_MAX) { cap = _JYOTISH_BUF_MAX; }
+    if (cap < want) { cap = want; }
     var a = _jyotish_buf_owner(b);
-    var p = alloc_via(a, cap * esize);
+    var p = alloc_via(a, cap);
     if (p == 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
-    if (b.len > 0) { memcpy(p, b.ptr, b.len * esize); }
+    # What is there: the length may count elements of another size, and never more than the block has. A text that is
+    # borrowed has no block, and is of bytes.
+    var held = b.cap;
+    if (held == 0) { held = b.len; }
+    if (held > b.len * esize) { held = b.len * esize; }
+    if (held > 0) { memcpy(p, b.ptr, held); }
     if (b.cap > 0) { free_via(a, b.ptr); }
     b.ptr = p;
     b.cap = cap;
@@ -96,7 +101,7 @@ fn _jyotish_buf_name(b: *JyotishBuf, name: cstring): i64 {
     return _jyotish_buf_cstr(b, name);
 }
 
-# Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, its capacity src's length.
+# Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, no more than it needs.
 # JYOTISH_ERR_OUT_OF_MEMORY leaves `dst` empty.
 #must_use
 fn _jyotish_buf_clone(dst: *JyotishBuf, src: *JyotishBuf, esize): i64 {
@@ -107,7 +112,7 @@ fn _jyotish_buf_clone(dst: *JyotishBuf, src: *JyotishBuf, esize): i64 {
     memcpy(p, src.ptr, src.len * esize);
     dst.ptr = p;
     dst.len = src.len;
-    dst.cap = src.len;
+    dst.cap = src.len * esize;
     return JYOTISH_ERR_NONE;
 }
 

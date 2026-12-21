@@ -1,0 +1,54 @@
+# DRAFT of zugot's marketplace/jyotish.cyml. It replaces the recipe there, which still builds the Rust crate 1.0.0, when 2.1.0 is released
+# (the maintainer's word, 2026-12-21). Until then it stays here. At 2.1.0: set the three versions and the sha256, which is the source
+# tarball's line in the release's SHA256SUMS, name any bridge bundle in the head, and take these four lines out.
+#
+# Jyotish — Astronomical computation engine for AGNOS
+# Positions of the Sun, Moon and planets, calendars, celestial events, houses and aspects, JPL kernels.
+#
+# Name: Jyotish (Sanskrit: science of light/celestial bodies)
+# Lib: dist/jyotish.cyr. Consumers take it as a [deps.jyotish] git dep; it has no program of its own.
+# Lang: Cyrius (toolchain pin 6.7.24; was a Rust crate through 1.1.0; 2.x is the port)
+#
+# Status: Released — v2.0.0.
+
+[package]
+name = "jyotish"
+version = "2.0.0"
+description = "Jyotish — astronomical computation engine"
+license = "GPL-3.0-only"
+groups = ["library", "science", "cyrius"]
+release = 1
+arch = "any"
+
+[source]
+url = "https://github.com/MacCracken/jyotish/releases/download/2.0.0/jyotish-2.0.0.tar.gz"
+sha256 = "6f0c967af41024d3733a92786fc9a5c03094d857972cb8d89c8a1a624c1bd879"
+
+[depends]
+runtime = []
+build = ["cyrius"]
+
+[marketplace]
+category = "library"
+runtime = "native-binary"
+publisher = "AGNOS"
+tags = ["astronomy", "ephemeris", "celestial", "computation", "science", "cyrius"]
+min_agnos_version = "2026.3.24"
+
+[marketplace.sandbox]
+seccomp_mode = "basic"
+network_access = false
+
+[build]
+# Runs offline: lib/ in the tarball holds the pinned stdlib. `distlib` regenerates dist/jyotish.cyr from src/, and `--check` holds it there.
+make = "cyrius deps && cyrius distlib"
+check = "cyrius deps --verify && cyrius distlib --check"
+install = '''
+mkdir -p $PKG/usr/lib/jyotish/dist
+install -m644 dist/* $PKG/usr/lib/jyotish/dist/
+install -m644 cyrius.cyml cyrius.lock VERSION $PKG/usr/lib/jyotish/
+cp -r src $PKG/usr/lib/jyotish/
+'''
+
+[security]
+hardening = ["pie", "fullrelro", "fortify", "stackprotector", "bindnow"]

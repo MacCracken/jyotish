@@ -86,6 +86,9 @@ jyotish_error_drop(&why);
 would end the process, a function returns `JYOTISH_ERR_OUT_OF_MEMORY`. A year past an `i32`, or a month, day or hour past a `u32`, is
 `JYOTISH_ERR_INVALID_PARAMETER`.
 
+**A success is finite numbers** (row 22, since 2.0.1). Where 1.1.0 returned `Ok` with a NaN or an infinity, a date that is not finite is
+`JYOTISH_ERR_INVALID_PARAMETER`, one past what the theories can follow `JYOTISH_ERR_EPHEMERIS` or `JYOTISH_ERR_MATH`.
+
 ## Arguments and results (rows 1, 4, 6)
 
 - **A struct** goes in by pointer, and one that comes out fills your record: `compute_houses(system, lst, lat, eps)?` becomes
@@ -151,8 +154,13 @@ a number that is no variant. A function that returns a code refuses one, and the
 ## Vectors, strings and what owns memory (rows 7, 18)
 
 A `Vec` or a `String` is a `JyotishBuf`, whose `ptr` and `len` you may read. These records own memory: `JyotishError`, `JyotishStar`,
-`JyotishSpkSegment`, `JyotishSpkFile`, and any `JyotishBuf` a function fills. Make one with its `_init`, and free it with its `_drop`. Every other
-function replaces what such a record holds or, when it fails, leaves it as it was.
+`JyotishSpkSegment`, `JyotishSpkFile`, and any `JyotishBuf` a function fills. Make one with its `_init`, and free it with its `_drop`. When a function
+fails, such a record is as it was. When it succeeds, there are three sorts:
+
+- **A list replaces** what the buffer held: `jyotish_eclipses_in_year`, `jyotish_brightest_stars` and `jyotish_find_all_aspects`. So do
+  `jyotish_star_from_json` and `jyotish_spk_file_open` with what their record held.
+- **A text is added** to what the buffer holds: every `_to_json` and `_display`. Set `len` to 0 to start again, after a list too.
+- **`_clone` and `jyotish_navigational_star` want a new record**, or one that has been dropped. They do not free what it holds.
 
 ```cyrius
 var year: JyotishBuf;
@@ -171,11 +179,12 @@ if (first < 2461041.5) { return 1; }
 `SpkFile` is a record that holds an open file, so it has to be dropped. It belongs to one thread: 1.1.0 had it behind a lock, and 2.0.0 has none.
 Open one for each thread. The [example](../examples/jpl_kernel.cyr) is 1.1.0's.
 
-## JSON (rows 15, 16)
+## JSON (rows 15, 16, 23)
 
-Every type that 1.1.0 wrote as JSON has `_to_json` and `_from_json`. They write 1.1.0's bytes and read its documents. Two things differ:
+Every type that 1.1.0 wrote as JSON has `_to_json` and `_from_json`. They write 1.1.0's bytes and read its documents. Three things differ:
 
 - A float reads back to the bit. 1.1.0 read some of its own floats one unit in the last place off.
+- A document nested past 128 levels, or with half a surrogate pair in a string, is refused even in a field jyotish does not have.
 - `Debug` text is gone. JSON is the text form.
 
 ```cyrius
@@ -199,7 +208,7 @@ jyotish_buf_drop(&text);
 **The last digits of everything** (row 10). 2.0.0 rounds every transcendental function correctly, where 1.1.0 took its platform's. Results are
 the same on every target, and differ from 1.1.0's in the last digits.
 
-**Past the last digits, every difference is a correction.** ADR 002 has them as its rows A1 to A16, each with what it moves. If you pinned a
+**Past the last digits, every difference is a correction.** ADR 002 has them as its rows A1 to A18, each with what it moves. If you pinned a
 number of 1.1.0's, look for its function here:
 
 | What | Moves by | Rows |
@@ -212,7 +221,8 @@ number of 1.1.0's, look for its function here:
 | Greatest elongations | up to 3.4 s | A15 |
 | Far from J2000.0: `vsop87d_to_iau2006`, sidereal time, aberration | 0.24″ at ten centuries, 0.02″ at five, 0.05″ in 1500 | A6, A7, A8 |
 | Angles beside 0°, 180° and the poles | 0.004″, and only there | A16 |
-| The Moon's series, Placidus's cusps, rounded constants | digits that no use will show | A8, A9, A14 |
+| The Moon from a place on the Earth: `correct_lunar_position` | up to 0.12″, since 2.0.1 | A17 |
+| The Moon's series, Placidus's cusps, rounded constants, small separations | digits that no use will show | A8, A9, A14, A18 |
 
 **1.1.0's documentation gave some accuracies as better than they are** (A11): the Moon of Meeus's chapter 47 is within 17″ at worst, not 6″, and
 six bodies' worst places were found on 40 dates, which is too few. The [README](../../README.md#accuracy) has what 2.0.0 was measured to do.

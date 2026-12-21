@@ -49,11 +49,12 @@ fn jyotish_position_type_from_json(out, p, n, err: *JyotishError): i64 {
 # A place, and which corrections it has: 1.1.0's `TypedPosition`.
 struct JyotishTypedPosition { position: JyotishPlanetaryPosition; position_type; }
 
-# Puts at `out` the place of `planet` at `jd`, tagged `position_type`. Its timestamp is civil time, ΔT taken off.
-fn _jyotish_typed_position(out: *JyotishTypedPosition, position_type, planet, lon: f64, lat: f64, r: f64,
-  jd: f64): i64 {
+# Puts at `out` the place of `planet` at `jd`, tagged `position_type`. Its timestamp is civil time, ΔT taken off. A
+# place that is not finite is refused, with `out` as it was.
+fn _jyotish_typed_position(out: *JyotishTypedPosition, position_type, planet, lon: f64, lat: f64, r: f64, jd: f64,
+  err: *JyotishError): i64 {
     var p: JyotishPlanetaryPosition;
-    var e = jyotish_planetary_position_new(&p, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    var e = _jyotish_position_at(&p, planet, lon, lat, r, jd, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     out.position = p;
     out.position_type = position_type;
@@ -197,12 +198,13 @@ fn _jyotish_apparent(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishE
     if (e != JYOTISH_ERR_NONE) { return e; }
     var dpsi: f64 = jyotish_nutation_longitude(jd);
     var lon: f64 = jyotish_normalize_degrees(v[0] + dpsi);
-    return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, v[1], v[2], jd);
+    return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, v[1], v[2], jd, err);
 }
 
 # Puts at `out` the apparent place of a planet, Mercury to Pluto, on the true ecliptic and equinox of date; its distance
-# is the one its light came. The Sun, the Moon, a number that is no body, and from Jupiter on a JD that is not finite
-# are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was.
+# is the one its light came. The Sun, the Moon, a number that is no body and a JD that is not finite are
+# JYOTISH_ERR_INVALID_PARAMETER; a JD past what TOP2013 has an orbit for is JYOTISH_ERR_EPHEMERIS, and one past what an
+# f64 holds JYOTISH_ERR_MATH. The reason is in `err`, which may be 0, and `out` is as it was.
 fn jyotish_apparent_position(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
     if (planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON) {
         return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "use apparent_sun() or apparent_moon() for Sun/Moon",
@@ -211,24 +213,25 @@ fn jyotish_apparent_position(out: *JyotishTypedPosition, planet, jd: f64, err: *
     return _jyotish_apparent(out, planet, jd, err);
 }
 
-# Puts at `out` the Sun's apparent place on the true equinox of date.
+# Puts at `out` the Sun's apparent place on the true equinox of date. A JD that is not finite is
+# JYOTISH_ERR_INVALID_PARAMETER, and one past what an f64 holds JYOTISH_ERR_MATH, with `out` as it was.
 fn jyotish_apparent_sun(out: *JyotishTypedPosition, jd: f64): i64 {
     return _jyotish_apparent(out, JYOTISH_PLANET_SUN, jd, 0);
 }
 
-# Puts at `out` the Moon's apparent place on the true equinox of date.
+# Puts at `out` the Moon's apparent place on the true equinox of date. Refuses as jyotish_apparent_sun does.
 fn jyotish_apparent_moon(out: *JyotishTypedPosition, jd: f64): i64 {
     return _jyotish_apparent(out, JYOTISH_PLANET_MOON, jd, 0);
 }
 
 # Puts at `out` the geometric place of any body, tagged so: jyotish_sun_position's, jyotish_moon_position's or
-# jyotish_compute_position's. Refuses as the last does, but for the Sun and Moon.
+# jyotish_compute_position's, and refuses as they do.
 fn jyotish_geometric_position(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
     var p: JyotishPlanetaryPosition;
     var e = JYOTISH_ERR_NONE;
     match planet {
-        JYOTISH_PLANET_SUN => { e = jyotish_sun_position(&p, jd); }
-        JYOTISH_PLANET_MOON => { e = jyotish_moon_position(&p, jd); }
+        JYOTISH_PLANET_SUN => { e = _jyotish_sun_position(&p, jd, err); }
+        JYOTISH_PLANET_MOON => { e = _jyotish_moon_position(&p, jd, err); }
         _ => { e = jyotish_compute_position(&p, planet, jd, err); }
     }
     if (e != JYOTISH_ERR_NONE) { return e; }

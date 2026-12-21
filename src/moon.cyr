@@ -31,12 +31,18 @@ fn jyotish_moon_distance_au(jd: f64): f64 {
     return jyotish_elp2000_distance_au(jd);
 }
 
-# Puts at `out` the Moon's geocentric place at the JD `jd` of TT, from one evaluation of the theory. Its timestamp is
-# civil time, ΔT taken off.
-fn jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+# jyotish_moon_position with a reason in `err`, which may be 0.
+fn _jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64, err: *JyotishError): i64 {
     var lon, lat, km = jyotish_elp2000_coordinates(jd);
-    return jyotish_planetary_position_new(out, JYOTISH_PLANET_MOON, lon, lat, km / 149597870.7,
-      _jyotish_tt_to_unix(jd));
+    var r: f64 = km / 149597870.7;                          # lit: lunar_position's
+    return _jyotish_position_at(out, JYOTISH_PLANET_MOON, lon, lat, r, jd, err);
+}
+
+# Puts at `out` the Moon's geocentric place at the JD `jd` of TT, from one evaluation of the theory. Its timestamp is
+# civil time, ΔT taken off. A JD that is not finite is JYOTISH_ERR_INVALID_PARAMETER, and one past what an f64 holds
+# JYOTISH_ERR_MATH, with `out` as it was.
+fn jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+    return _jyotish_moon_position(out, jd, 0);
 }
 
 # ── Meeus's chapter 47: the arguments ───────────────────────────────────────────────────────────────────────────────

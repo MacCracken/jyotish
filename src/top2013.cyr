@@ -189,8 +189,9 @@ fn _jyotish_top2013_to_j2000_ecliptic(out: *JyotishMatrix3): i64 {
 
 # ── the places ──────────────────────────────────────────────────────────────────────────────────────────────────────
 # Each of these puts its result at `out` and returns JYOTISH_ERR_NONE. A JD that is not finite, a body TOP2013 has not,
-# which is any before Jupiter, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`,
-# which may be 0, and `out` as it was. `jd` is a JD of TDB; TT serves.
+# which is any before Jupiter, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, and a JD so far off that
+# the theory has no orbit there JYOTISH_ERR_EPHEMERIS, with the reason in `err`, which may be 0, and `out` as it was.
+# `jd` is a JD of TDB; TT serves.
 
 # Puts at `out`, six f64s, the elliptic variables of `planet` at the JD `jd`, on TOP2013's own frame: a in au, λ in
 # radians in [0, 2π), k = e cos ϖ, h = e sin ϖ, q = sin(i/2) cos Ω and p = sin(i/2) sin Ω.
@@ -200,29 +201,30 @@ fn jyotish_top2013_elliptic_elements(out: *f64, planet, jd: f64, err: *JyotishEr
           load64(&jd), 0);
     }
     var t: f64 = (jd - JYOTISH_J2000_0) / _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM;
+    var el: f64[6];
     match planet {
         JYOTISH_PLANET_JUPITER => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_JUPITER_FREQ, &_jyotish_top2013_jupiter_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_JUPITER_FREQ, &_jyotish_top2013_jupiter_k,
               &_jyotish_top2013_jupiter_n, _JYOTISH_TOP2013_JUPITER_ARGS, &_jyotish_top2013_jupiter_slot,
               &_jyotish_top2013_jupiter, t);
         }
         JYOTISH_PLANET_SATURN => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_SATURN_FREQ, &_jyotish_top2013_saturn_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_SATURN_FREQ, &_jyotish_top2013_saturn_k,
               &_jyotish_top2013_saturn_n, _JYOTISH_TOP2013_SATURN_ARGS, &_jyotish_top2013_saturn_slot,
               &_jyotish_top2013_saturn, t);
         }
         JYOTISH_PLANET_URANUS => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_URANUS_FREQ, &_jyotish_top2013_uranus_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_URANUS_FREQ, &_jyotish_top2013_uranus_k,
               &_jyotish_top2013_uranus_n, _JYOTISH_TOP2013_URANUS_ARGS, &_jyotish_top2013_uranus_slot,
               &_jyotish_top2013_uranus, t);
         }
         JYOTISH_PLANET_NEPTUNE => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_NEPTUNE_FREQ, &_jyotish_top2013_neptune_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_NEPTUNE_FREQ, &_jyotish_top2013_neptune_k,
               &_jyotish_top2013_neptune_n, _JYOTISH_TOP2013_NEPTUNE_ARGS, &_jyotish_top2013_neptune_slot,
               &_jyotish_top2013_neptune, t);
         }
         JYOTISH_PLANET_PLUTO => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_PLUTO_FREQ, &_jyotish_top2013_pluto_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_PLUTO_FREQ, &_jyotish_top2013_pluto_k,
               &_jyotish_top2013_pluto_n, _JYOTISH_TOP2013_PLUTO_ARGS, &_jyotish_top2013_pluto_slot,
               &_jyotish_top2013_pluto, t);
         }
@@ -233,6 +235,14 @@ fn jyotish_top2013_elliptic_elements(out: *f64, planet, jd: f64, err: *JyotishEr
               "{s} is not covered by TOP2013 (Jupiter–Pluto only)", _jyotish_planet_name(planet), 0);
         }
     }
+    # Some 13,000 years off for Pluto, and 24,000 or more for the others, the polynomials leave no ellipse: e is past 1.
+    var ok = el[2] * el[2] + el[3] * el[3] < 1.0;
+    for (var v = 0; v < 6; v += 1) { ok = ok && _jyotish_is_finite(el[v]) == 1; }
+    if (ok == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "TOP2013 has no orbit for {s} at JD {}",
+          _jyotish_planet_name(planet), load64(&jd));
+    }
+    for (var v = 0; v < 6; v += 1) { out[v] = el[v]; }
     return JYOTISH_ERR_NONE;
 }
 

@@ -6,13 +6,13 @@ from .calendar import julian_centuries
 from .coords import deg_to_rad, normalize_degrees, normalize_radians
 from .delta_t import tt_to_unix
 from .elp2000 import lunar_coordinates, lunar_distance_au, lunar_distance_km, lunar_latitude, lunar_longitude  # noqa: F401
-from .num import cos, sin
+from .num import cos, finite_at, sin
 from .summing import Kahan
 
 
 def lunar_position(jd):
     lon, lat, d = elp2000.lunar_coordinates(jd)
-    return "Moon", lon, lat, d / 149597870.7, tt_to_unix(jd)
+    return finite_at(jd, "Moon", lon, lat, d / 149597870.7, tt_to_unix(jd))
 
 
 def _num(x):

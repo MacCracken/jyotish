@@ -1,0 +1,172 @@
+# finite.tcyr — a success holds finite numbers, on the bundle (ADR 002 row 22; the audit of 2.0.0). Every function that
+# returns a code and gives numbers of a date is asked for dates that are none, that pass an f64's range, and that are
+# past what TOP2013 has an orbit for. It either gives finite numbers or refuses, says why, and writes nothing.
+
+include "dist/jyotish.cyr"
+
+const ROOM = 64;             # words, more than any of the results takes
+const MARK = 7.0;            # what they hold before
+
+var out: *f64 = 0;
+var err: *JyotishError = 0;
+var london: *JyotishObserver = 0;
+
+# Asks function `f` for `planet` at the JD `jd`. Returns its code.
+fn ask(f, planet, jd: f64): i64 {
+    match f {
+        0 => { return jyotish_vsop87_planet_heliocentric(out, planet, jd, err); }
+        1 => { return jyotish_top2013_elliptic_elements(out, planet, jd, err); }
+        2 => { return jyotish_top2013_planet_heliocentric(out, planet, jd, err); }
+        3 => { return jyotish_top2013_planet_heliocentric_j2000(out, planet, jd, err); }
+        4 => { return jyotish_top2013_planet_heliocentric_icrs(out, planet, jd, err); }
+        5 => { return jyotish_physical_apparent_diameter(out, planet, jd, err); }
+        6 => { return jyotish_physical_elongation(out, planet, jd, err); }
+        7 => { return jyotish_physical_phase_angle(out, planet, jd, err); }
+        8 => { return jyotish_physical_illuminated_fraction(out, planet, jd, err); }
+        9 => { return jyotish_daily_motion(out, planet, jd, err); }
+        10 => { return jyotish_phenomena_elongation_from_sun(out, planet, jd, err); }
+        _ => { return place(f, planet, jd); }
+    }
+    return 0;
+}
+
+# The same for a function that gives a position: its three numbers go to `out`.
+fn place(f, planet, jd: f64): i64 {
+    var p: JyotishPlanetaryPosition;
+    var t: JyotishTypedPosition;
+    var c: JyotishTopocentricCorrection;
+    var e = 0;
+    p.longitude_deg = MARK;
+    p.latitude_deg = MARK;
+    p.distance_au = MARK;
+    t.position = p;
+    c.longitude_deg = MARK;
+    c.latitude_deg = MARK;
+    match f {
+        11 => { e = jyotish_compute_position(&p, planet, jd, err); }
+        12 => { e = jyotish_compute_position_meeus(&p, planet, jd, err); }
+        13 => { e = jyotish_apparent_position(&t, planet, jd, err); }
+        14 => { e = jyotish_geometric_position(&t, planet, jd, err); }
+        15 => { e = jyotish_sun_position(&p, jd); }
+        16 => { e = jyotish_moon_position(&p, jd); }
+        17 => { e = jyotish_apparent_sun(&t, jd); }
+        18 => { e = jyotish_apparent_moon(&t, jd); }
+        _ => {
+            e = jyotish_correct_lunar_position(&c, jd, london, err);
+            p.longitude_deg = c.longitude_deg;
+            p.latitude_deg = c.latitude_deg;
+        }
+    }
+    if (f == 13 || f == 14 || f == 17 || f == 18) { p = t.position; }
+    out[0] = p.longitude_deg;
+    out[1] = p.latitude_deg;
+    out[2] = p.distance_au;
+    return e;
+}
+
+# 1 when what the call `f` gives is sound: finite numbers for a success, and for a refusal its reason, if the function
+# takes an error, and nothing written.
+fn is_sound(f, planet, jd: f64): i64 {
+    for (var k = 0; k < ROOM; k += 1) { out[k] = MARK; }
+    jyotish_error_init(err, 0);
+    var e = ask(f, planet, jd);
+    var ok = 1;
+    for (var k = 0; k < ROOM; k += 1) {
+        var x: f64 = out[k];
+        ok = ok && f64_is_finite(x) == 1 && (e == JYOTISH_ERR_NONE || x == MARK);
+    }
+    var silent = f >= 15 && f <= 18;                 # these take no error
+    if (e != JYOTISH_ERR_NONE && silent == 0) { ok = ok && err.code == e && err.msg.len > 0; }
+    jyotish_error_drop(err);
+    return ok;
+}
+
+# Every function for every body, and a number that is none, at each date.
+fn every_date() {
+    test_group("a success holds finite numbers");
+    var dates: f64[16];
+    dates[0] = F64_NAN;
+    dates[1] = F64_INFINITY;
+    dates[2] = F64_NEG_INFINITY;
+    dates[3] = 1000000000000000.0;
+    dates[4] = -dates[3];
+    var huge: f64 = 1.0;
+    for (var k = 0; k < 300; k += 1) { huge = huge * 10.0; }
+    dates[5] = huge;
+    dates[6] = -huge;
+    dates[7] = 10000000.0;
+    dates[8] = -10000000.0;
+    dates[9] = 2451545.0;
+    dates[10] = 0.0;
+    dates[11] = 100000000.0;
+    dates[12] = 10000000000000000.0;
+    dates[13] = f64_sqrt(huge);
+    dates[14] = -dates[13];
+    dates[15] = 7455470.0;
+    var sound = 0;
+    for (var f = 0; f < 20; f += 1) {
+        for (var planet = -1; planet <= 10; planet += 1) {
+            for (var d = 0; d < 16; d += 1) { sound += is_sound(f, planet, dates[d]); }
+        }
+    }
+    assert_eq(sound, 20 * 12 * 16, "of a place, a size, an angle or a motion, at sixteen dates");
+    var p: JyotishPlanetaryPosition;
+    var pluto = JYOTISH_PLANET_PLUTO;
+    assert_eq(jyotish_compute_position(&p, pluto, dates[7], 0), JYOTISH_ERR_EPHEMERIS, "Pluto has no orbit in 22,666");
+    var t: JyotishTypedPosition;
+    assert_eq(jyotish_apparent_position(&t, pluto, dates[7], 0), JYOTISH_ERR_EPHEMERIS, "nor an apparent place");
+    assert_eq(jyotish_sun_position(&p, F64_NAN), JYOTISH_ERR_INVALID_PARAMETER, "a NaN is no date");
+    assert_eq(jyotish_sun_position(&p, huge), JYOTISH_ERR_MATH, "and 1e300 past what an f64 can follow");
+}
+
+# What takes angles and distances.
+fn angles() {
+    test_group("angles and distances that are none");
+    var h: JyotishHouseCusps;
+    h.ascendant = MARK;
+    var refused = 0;
+    for (var s = JYOTISH_HOUSE_SYSTEM_PLACIDUS; s <= JYOTISH_HOUSE_SYSTEM_PORPHYRY; s += 1) {
+        refused += jyotish_compute_houses(&h, s, F64_NAN, 51.5, 23.44, 0) == JYOTISH_ERR_MATH;
+        refused += jyotish_compute_houses(&h, s, 10.0, F64_NAN, 23.44, 0) == JYOTISH_ERR_MATH;
+        refused += jyotish_compute_houses(&h, s, F64_INFINITY, 51.5, 23.44, 0) == JYOTISH_ERR_MATH;
+    }
+    assert(refused == 12 && h.ascendant == MARK, "have no houses");
+    var c: JyotishTopocentricCorrection;
+    c.longitude_deg = MARK;
+    var bad = JYOTISH_ERR_INVALID_PARAMETER;
+    var none = jyotish_topocentric_moon(&c, 133.0, -3.0, 0.0, 197.0, 23.44, london) == bad;
+    none = none && jyotish_topocentric_moon(&c, 133.0, -3.0, -384400.0, 197.0, 23.44, london) == bad;
+    none = none && jyotish_topocentric_moon(&c, 133.0, -3.0, F64_NAN, 197.0, 23.44, london) == bad;
+    assert(none == 1 && c.longitude_deg == MARK, "nor a Moon at no distance a place");
+    var apart: f64 = jyotish_angular_separation(1.4588417790708874, 1.698921601480361);
+    var back: f64 = jyotish_angular_separation(1.698921601480361, 1.4588417790708874);
+    assert(apart == back && apart == 1.698921601480361 - 1.4588417790708874,
+      "two longitudes are as far apart either way round, to the bit");
+}
+
+#ifdef JYOTISH_LOGGING
+# sakshi's hook: drops the events of the solvers, which these dates raise by the hundred.
+fn quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&quiet);
+    #endif
+    var room: f64[ROOM];
+    var why: JyotishError;
+    var seat: JyotishObserver;
+    out = &room;
+    err = &why;
+    london = &seat;
+    jyotish_observer_new(london, 51.5, -0.1, 0.0);
+    every_date();
+    angles();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

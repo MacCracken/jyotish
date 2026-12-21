@@ -9,7 +9,7 @@ import re
 
 import golden as G
 import rustsrc as R
-from emit.calendar import outcome
+from emit.calendar import given, outcome
 from model import aspect as AS
 from model import house as HO
 from model import zodiac as ZO
@@ -57,7 +57,7 @@ def emit_zodiac():
     lons = [y for x in cusps for y in (math.nextafter(x, -math.inf), x, math.nextafter(x, math.inf))]
     lons += [-1e-15, -0.0, 5e-324, 45.0, 359.99, 1e16, 1e300, -1e300, *SPECIAL] + [rng.uniform(-720.0, 1080.0) for _ in range(150)]
     for x in lons:
-        m.row("zodiac::tropical_sign", "B", f(x), sign_at(ZO.tropical_sign(x)))
+        m.row("zodiac::tropical_sign", "B", f(x), given(sign_at, ZO.tropical_sign, x))
     dates = [2451545.0, 2435553.5, 2460310.5, 2488070.0, 1e300, *SPECIAL] + [rng.uniform(990557.5, 3912515.5) for _ in range(60)]
     for jd in dates:
         m.row("zodiac::lahiri_ayanamsa", "B", f(jd), f(ZO.lahiri_ayanamsa(jd)))
@@ -67,7 +67,7 @@ def emit_zodiac():
     for x, jd in pairs:
         m.row("zodiac::tropical_to_sidereal", "C", f(x, jd), f(ZO.tropical_to_sidereal(x, jd)))
         m.row("zodiac::sidereal_to_tropical", "C", f(x, jd), f(ZO.sidereal_to_tropical(x, jd)))
-        m.row("zodiac::sidereal_sign", "C", f(x, jd), sign_at(ZO.sidereal_sign(x, jd)))
+        m.row("zodiac::sidereal_sign", "C", f(x, jd), given(sign_at, ZO.sidereal_sign, x, jd))
     return m
 
 

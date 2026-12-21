@@ -9,6 +9,17 @@ fn _par_got_position(p: *JyotishPlanetaryPosition): i64 {
     return _par_got(105, p.timestamp);
 }
 
+# Records the position at `p` for the code `e` of success, and otherwise the refusal in `err`, which it drops. Returns
+# 1.
+fn _par_position_or_not(p: *JyotishPlanetaryPosition, e, err: *JyotishError): i64 {
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    if (e == JYOTISH_ERR_NONE) { _par_got_position(p); } else { _par_got_error(e, err, &text); }
+    jyotish_buf_drop(&text);
+    jyotish_error_drop(err);
+    return 1;
+}
+
 # sun: 1, or 0 for another function.
 fn _par_sun(fp, n, jd: f64): i64 {
     if (_par_eq(fp, n, "sun::solar_longitude") == 1) { return 1 + _par_got_f(jyotish_sun_longitude(jd)); }
@@ -21,8 +32,9 @@ fn _par_sun(fp, n, jd: f64): i64 {
     }
     if (_par_eq(fp, n, "sun::solar_position") == 0) { return 0; }
     var p: JyotishPlanetaryPosition;
-    jyotish_sun_position(&p, jd);
-    return 1 + _par_got_position(&p);
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    return _par_position_or_not(&p, _jyotish_sun_position(&p, jd, &err), &err);
 }
 
 # moon: 1, or 0 for another function.
@@ -38,8 +50,9 @@ fn _par_moon(fp, n, jd: f64): i64 {
     }
     if (_par_eq(fp, n, "moon::lunar_position") == 0) { return 0; }
     var p: JyotishPlanetaryPosition;
-    jyotish_moon_position(&p, jd);
-    return 1 + _par_got_position(&p);
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    return _par_position_or_not(&p, _jyotish_moon_position(&p, jd, &err), &err);
 }
 
 # What cannot refuse in planetary: 1, or 0 for another function.
@@ -146,8 +159,20 @@ fn _par_aberration(fp, n): i64 {
     if (_par_eq(fp, n, "aberration::light_time_correction") == 1) {
         for (var j = 0; j < 13; j += 1) { row[j] = _par_f(j); }
         var c: *f64 = &row;
-        jyotish_light_time_correction(&v, x, &_par_orbit, c + 1, &_par_orbit, c + 7, 0);
-        return 1 + _par_got_vector(&v) + _par_got_f(v[3]);
+        var err: JyotishError;
+        var text: JyotishBuf;
+        jyotish_error_init(&err, 0);
+        jyotish_buf_init(&text, 0);
+        var e = jyotish_light_time_correction(&v, x, &_par_orbit, c + 1, &_par_orbit, c + 7, &err);
+        if (e == JYOTISH_ERR_NONE) {
+            _par_got_vector(&v);
+            _par_got_f(v[3]);
+        } else {
+            _par_got_error(e, &err, &text);
+        }
+        jyotish_error_drop(&err);
+        jyotish_buf_drop(&text);
+        return 1;
     }
     return 0;
 }
@@ -167,10 +192,10 @@ fn _par_apparent_place(fp, n, err: *JyotishError): i64 {
     var v: f64[2];
     var e = 0;
     if (_par_eq(fp, n, "apparent::apparent_sun") == 1) {
-        e = jyotish_apparent_sun(&p, _par_f(0));
+        e = _jyotish_apparent(&p, JYOTISH_PLANET_SUN, _par_f(0), err);
         if (e == JYOTISH_ERR_NONE) { _par_got_typed(&p); }
     } elif (_par_eq(fp, n, "apparent::apparent_moon") == 1) {
-        e = jyotish_apparent_moon(&p, _par_f(0));
+        e = _jyotish_apparent(&p, JYOTISH_PLANET_MOON, _par_f(0), err);
         if (e == JYOTISH_ERR_NONE) { _par_got_typed(&p); }
     } elif (_par_eq(fp, n, "apparent::apparent_position") == 1) {
         e = jyotish_apparent_position(&p, planet, jd, err);

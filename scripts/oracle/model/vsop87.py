@@ -5,7 +5,7 @@ import theories as T
 
 from .calendar import julian_centuries
 from .coords import normalize_degrees, rad_to_deg
-from .num import cos, invalid
+from .num import cos, finite_at, invalid
 from .summing import Kahan
 
 ABBR = {name.capitalize(): abbr for abbr, name in T.VSOP.items()}
@@ -55,4 +55,4 @@ def planet_heliocentric(planet, jd):
     if planet in ("Sun", "Moon", "Pluto"):
         raise invalid(f"{planet} is not supported by VSOP87")
     l, b, r = (evaluate_series(s, tau) for s in series(planet))  # noqa: E741
-    return normalize_degrees(rad_to_deg(l)), rad_to_deg(b), r
+    return finite_at(jd, normalize_degrees(rad_to_deg(l)), rad_to_deg(b), r)

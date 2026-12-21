@@ -1,8 +1,8 @@
 """transit.rs: motion in longitude, sign ingresses, retrograde stations at the zero of the rate (A1)."""
 from .apparent import apparent_longitude
-from .num import abs_, invalid, rem_euclid, shown
+from .num import abs_, finite_at, invalid, rem_euclid, shown
 from .summing import find_root
-from .zodiac import SIGNS, tropical_sign
+from .zodiac import SIGNS, sign_of
 
 THRESHOLD = {"Mercury": 0.10, "Venus": 0.06, "Mars": 0.04, "Jupiter": 0.012, "Saturn": 0.007, "Uranus": 0.003, "Neptune": 0.002, "Pluto": 0.002,
              "Sun": 0.0, "Moon": 0.0}
@@ -17,7 +17,7 @@ def half_turn(diff):
 def daily_motion(planet, jd):
     h = 0.1 if planet == "Moon" else 1.0
     before, after = apparent_longitude(planet, jd - h), apparent_longitude(planet, jd + h)
-    return half_turn(after - before) / (2.0 * h)
+    return finite_at(jd, half_turn(after - before) / (2.0 * h))
 
 
 RATE_STEP = 0.125                                                         # days, a power of two, so that jd ± h is exact
@@ -41,13 +41,13 @@ def motion_state(planet, jd):
 
 
 def next_ingress(planet, jd):
-    start = tropical_sign(apparent_longitude(planet, jd))[0]
+    start = sign_of(apparent_longitude(planet, jd))[0]
     step, window = SPAN[planet]
     jd_a = jd_b = jd
     entered = None
     while jd_b - jd < window:
         jd_b = jd_a + step
-        sign = tropical_sign(apparent_longitude(planet, jd_b))[0]
+        sign = sign_of(apparent_longitude(planet, jd_b))[0]
         if sign != start:
             entered = sign
             break

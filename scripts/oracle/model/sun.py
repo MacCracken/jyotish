@@ -7,7 +7,7 @@ from .calendar import julian_centuries
 from .coords import deg_to_rad, mean_obliquity, normalize_degrees, rad_to_deg
 from .delta_t import tt_to_unix
 from .frames import vsop87d_to_iau2006
-from .num import cos, sin, tan
+from .num import cos, finite_at, sin, tan
 
 C = SUN["C"]
 
@@ -27,7 +27,7 @@ def solar_latitude(jd):
 def solar_position(jd):
     from .planetary import earth_heliocentric
     e_lon, e_lat, r = earth_heliocentric(jd)
-    return "Sun", normalize_degrees(e_lon + 180.0), -e_lat, r, tt_to_unix(jd)
+    return finite_at(jd, "Sun", normalize_degrees(e_lon + 180.0), -e_lat, r, tt_to_unix(jd))
 
 
 def eccentricity(t):

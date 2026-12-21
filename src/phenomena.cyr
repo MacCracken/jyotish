@@ -147,8 +147,7 @@ fn jyotish_phenomena_elongation_from_sun(out: *f64, planet, jd: f64, err: *Jyoti
     var psi: f64 = _jyotish_to_degrees(_jyotish_separation(v[0], v[1], s_lon, s_lat));
     var lead: f64 = jyotish_normalize_degrees(v[0] - s_lon);
     if (lead > 180.0) { psi = -psi; }
-    out[0] = psi;
-    return JYOTISH_ERR_NONE;
+    return _jyotish_give(out, psi, jd, err);
 }
 
 # Puts at `out` the size of the elongation `h` days from `jd`.

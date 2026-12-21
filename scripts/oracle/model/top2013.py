@@ -8,7 +8,7 @@ import theories as T
 from .calendar import J2000_0, julian_centuries
 from .coords import mean_obliquity
 from .frames import equator_to_ecliptic_matrix, frame_bias_matrix, mat_mul, mat_vec, to_spherical
-from .num import TAU, atan2, fmod, hypot, invalid, rem_euclid, shown, sin, sin_cos, sqrt, to_radians
+from .num import TAU, atan2, ephemeris_error, fmod, hypot, invalid, rem_euclid, shown, sin, sin_cos, sqrt, to_radians
 from .summing import Kahan
 
 MAX_POWER, DAYS_PER_MILLENNIUM = 12, 365250.0
@@ -120,7 +120,10 @@ def elliptic_elements(planet, jd):
     t = millennia(jd)
     if planet not in NUMBER:
         raise invalid(f"{planet} is not covered by TOP2013 (Jupiter–Pluto only)")
-    return evaluate(planet, t)
+    el = evaluate(planet, t)
+    if not (el[2] * el[2] + el[3] * el[3] < 1.0 and all(map(math.isfinite, el))):
+        raise ephemeris_error(f"TOP2013 has no orbit for {planet} at JD {shown(jd)}")
+    return el
 
 
 def rectangular_top2013(planet, jd):

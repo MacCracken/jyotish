@@ -45,9 +45,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M7: `jpl` | done 2026-12-21 (ea6d9c4) |
 | M8 part 1: the integration tests, the documentation examples, the completeness checks | done 2026-12-21 (d4845fb) |
 | M8 part 2: the documents, the release workflow and its rehearsal | done 2026-12-21 (c122192). **M8 is complete**, and with it the port |
-| `VERSION` 2.0.0, by the maintainer's word | done 2026-12-21, to be committed and tagged. All 70 gate steps pass on this tree, none skipped |
+| `VERSION` 2.0.0, by the maintainer's word | done 2026-12-21 (c0000f1), tagged and released |
+| 2.0.1 part 1: the audit of 2.0.0, and the repairs of memory and of what is not finite | done 2026-12-21, not yet committed |
+| 2.0.1 part 2: the repairs of the searches and the houses | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### 2.0.1 part 1, 2026-12-21
+
+- **The release holds**: 2.0.0's files match their checksums, its bundle is the tag's and its tarball is the tag. The zugot recipe is drafted in
+  [`drafts/zugot-jyotish.cyml`](drafts/zugot-jyotish.cyml) and builds and installs offline from the published tarball. It goes to zugot with 2.1.0, by the maintainer's word.
+- **The [audit](../audit/2026-12-21-audit.md)** found sixteen things, each reproduced on the published bundle. The worst is a heap overflow, when one `JyotishBuf` is used for
+  one kind of element after another. Eight are repaired here; the other eight, in the searches and the houses, are part 2's.
+- **The buffers count bytes** now. `tests/buffers.tcyr` uses one buffer for everything in every order; on 2.0.0 it crashes.
+- **A success holds finite numbers** (ADR 002 row 22), by one check in `error.cyr` that every result for a date goes through. `tests/finite.tcyr` asks 20 functions for every
+  body at sixteen dates, 3,840 calls; on 2.0.0, 1,252 of them are not sound.
+- **Two accuracy rows**: A17, the Moon from a place on the Earth, up to 0.12″, where the truth gate's own formula had the slip too; and A18, the last digits of a small
+  separation. Rows 22, 23, A17 and A18 wait for the maintainer.
+- **falak and tara had the overflow's line too**, and are repaired in falak 2.1.1 and tara 2.1.2, both of 2026-12-21.
 
 ### M8 part 2, 2026-12-21
 
@@ -447,7 +462,7 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 48 files in `[lib]`, through M7: 8,027 lines by hand, and 28,962 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 48 files in `[lib]`: 8,166 lines by hand, and 28,959 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
@@ -468,10 +483,9 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**The tag `2.0.0`**, the maintainer's, on the commit of the version cut; the workflow then releases it.
+**2.0.1 part 2**: findings 9 to 16 of the audit, the searches and the houses. Then `VERSION` 2.0.1 on the maintainer's word.
 
-**After the tag**: the release's checksums against this tree, then the zugot recipe, which still names 1.0.0, and the agnosticos page. Then the audit of 2.0.0 and its repairs,
-and after them the bridges and the consumers.
+**2.1.0**: bridges, those alone whose library is in Cyrius already; one that waits for a port waits. The zugot recipe and the agnosticos page follow 2.1.0.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

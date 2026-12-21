@@ -18,7 +18,7 @@ fn _jyotish_earth_heliocentric(jd: f64): (f64, f64, f64) {
 
 # ── the Sun ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The Sun's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT. The Earth's latitude, under 1″, enters it
+# The Sun's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT. The Earth's latitude, some 1″, enters it
 # only through tan β of the FK5 correction, so its longitude's series alone serves.
 #must_use
 fn jyotish_sun_longitude(jd: f64): f64 {
@@ -52,12 +52,31 @@ fn _jyotish_sun_direction(jd: f64): (f64, f64) {
     return (jyotish_normalize_degrees(lon + 180.0), -lat);
 }
 
-# Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
-# civil time, ΔT taken off.
-fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+# Puts at `out` the position of `planet` at the JD `jd` of TT, its timestamp civil time, ΔT taken off. A place that is
+# not finite is refused as _jyotish_check_result has it, with `out` as it was.
+fn _jyotish_position_at(out: *JyotishPlanetaryPosition, planet, lon: f64, lat: f64, r: f64, jd: f64,
+  err: *JyotishError): i64 {
+    var v: f64[3];
+    v[0] = lon;
+    v[1] = lat;
+    v[2] = r;
+    var e = _jyotish_check_result(&v, 3, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+}
+
+# jyotish_sun_position with a reason in `err`, which may be 0.
+fn _jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64, err: *JyotishError): i64 {
     var lon, lat, r = _jyotish_earth_heliocentric(jd);
-    return jyotish_planetary_position_new(out, JYOTISH_PLANET_SUN, jyotish_normalize_degrees(lon + 180.0), -lat, r,
-      _jyotish_tt_to_unix(jd));
+    var sun: f64 = jyotish_normalize_degrees(lon + 180.0);
+    return _jyotish_position_at(out, JYOTISH_PLANET_SUN, sun, -lat, r, jd, err);
+}
+
+# Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
+# civil time, ΔT taken off. A JD that is not finite is JYOTISH_ERR_INVALID_PARAMETER, and one past what an f64 holds
+# JYOTISH_ERR_MATH, with `out` as it was.
+fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+    return _jyotish_sun_position(out, jd, 0);
 }
 
 # ── the equation of time ────────────────────────────────────────────────────────────────────────────────────────────

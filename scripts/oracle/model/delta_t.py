@@ -73,8 +73,9 @@ def delta_t(year):
     if OBSERVED[-1][0] < year < LONG_TERM_JOIN:
         return predicted_delta_t(year)
     if year < OBSERVED[0][0]:
-        d = year - 1955.0
-        return historic_delta_t(year) - CORRECTION * d * d
+        d, printed = year - 1955.0, historic_delta_t(year)
+        got = printed - CORRECTION * d * d
+        return printed if got != got else got                                   # past f64's range: ∞ − ∞
     return long_term_parabola(year)
 
 

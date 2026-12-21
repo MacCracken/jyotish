@@ -90,6 +90,7 @@ EXPECTED = {
     **{("riseset", "rise_set_transit", x): START for x in ("1.0",)},
     **{("spk", "SpkFile.apparent_position", x): START for x in ("1e-7",)},
     **{("summing", "find_root", x): START for x in ("0.5",)},
+    ("top2013", "elliptic_elements", "1.0"): GUARD, ("aspect", "angular_separation", "180.0"): GUARD, ("parallax", "correct_lunar_position", "3600.0"): SMALL,
     **{("top2013", "ellxyz", x): START for x in ("0.125", "0.5", "2.0", "0.375", "3.0", "1.0")},
     **{("top2013", "ellxyz", x): GUARD for x in ("1e-15",)},
     **{("transit", "module", x): START for x in ("0.007", "0.003", "0.002", "0.25", "5.0", "1.0", "40.0", "800.0", "2.0", "1200.0", "3.0", "3000.0", "4500.0", "6500.0", "12500.0", "0.125")},

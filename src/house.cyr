@@ -181,8 +181,8 @@ fn _jyotish_placidus_houses(cusps: *f64, asc: f64, mc: f64, lst_deg: f64, lat_de
 # Puts at `out` the houses of the JYOTISH_HOUSE_SYSTEM_* `system` at the local sidereal time `lst_deg`, from the
 # geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
 # JYOTISH_ERR_INVALID_PARAMETER for a number that is no system, and for Placidus from 90° − ε of latitude on, where it
-# has no houses; JYOTISH_ERR_MATH for Placidus at a sidereal time or a latitude that is not finite. The reason is in
-# `err`, which may be 0, and `out` is as it was.
+# has no houses; JYOTISH_ERR_MATH for an angle that is not finite, or past what an f64 holds as radians. The reason is
+# in `err`, which may be 0, and `out` is as it was.
 fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg: f64, obliquity_deg: f64,
   err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
@@ -208,6 +208,12 @@ fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg
         }
     }
     if (e != JYOTISH_ERR_NONE) { return e; }
+    var finite = _jyotish_is_finite(asc) == 1 && _jyotish_is_finite(mc) == 1;
+    for (var i = 0; i < 12; i += 1) { finite = finite && _jyotish_is_finite(cusps[i]) == 1; }
+    if (finite == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_MATH, "no finite houses at sidereal time {}°, latitude {}°", lst_deg,
+          lat_deg);
+    }
     out.system = system;
     for (var i = 0; i < 12; i += 1) { out.cusps[i] = cusps[i]; }
     out.ascendant = asc;

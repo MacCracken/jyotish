@@ -729,6 +729,12 @@ fn _jyotish_spk_evaluate(out: *f64, spk: *JyotishSpkFile, k, et: f64, err: *Jyot
         out[i] = value;
         if (lay.components == 3) { out[i + 3] = deriv / radius; }
     }
+    for (var i = 0; i < 6; i += 1) {
+        if (_jyotish_is_finite(out[i]) == 0) {
+            return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK file: corrupt Chebyshev record (no finite state)", 0,
+              0);
+        }
+    }
     return JYOTISH_ERR_NONE;
 }
 
@@ -1002,6 +1008,11 @@ fn jyotish_spk_file_apparent_position(spk: *JyotishSpkFile, out: *JyotishTypedPo
     var mean_lon, lat, unit = jyotish_icrs_to_ecliptic_of_date(&p, jd_tt);
     var dpsi: f64 = jyotish_nutation_longitude(jd_tt);
     var lon: f64 = jyotish_normalize_degrees(mean_lon + dpsi);
+    # A sound kernel never has a body at the Earth's centre, nor the Earth faster than light.
+    if (_jyotish_is_finite(lon) == 0 || _jyotish_is_finite(lat) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK kernel has no direction from the Earth to {i} at JD {}",
+          body, load64(&jd_tt));
+    }
     return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, lat, dist_km / _JYOTISH_JPL_AU_KM,
-      jd_tt);
+      jd_tt, err);
 }

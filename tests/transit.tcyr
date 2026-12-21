@@ -91,9 +91,9 @@ fn stations() {
     }
     assert(refused == 2 && at[0] == 7.0, "the Sun and the Moon have none");
     var e = jyotish_next_retrograde_station(&at, JYOTISH_PLANET_VENUS, F64_NAN, &err);
-    var why = "retrograde station search did not converge";
+    var why = "Julian date must be finite, got NaN";
     assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.msg.len == strlen(why), "nor is there one after a NaN");
-    assert(memeq(err.msg.ptr, why, err.msg.len) == 1 && at[0] == 7.0, "which 1.1.0's message says");
+    assert(memeq(err.msg.ptr, why, err.msg.len) == 1 && at[0] == 7.0, "which the message says");
     jyotish_error_drop(&err);
     e = jyotish_next_retrograde_station(&at, JYOTISH_PLANET_MARS, J2000, 0);
     assert(e == JYOTISH_ERR_NONE && at[0] > J2000 && at[0] - J2000 < 900.0, "Mars has one within 900 days");

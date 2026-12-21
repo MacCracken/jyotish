@@ -132,7 +132,7 @@ fn jyotish_to_cartesian(out: *f64, lon_deg: f64, lat_deg: f64, r: f64): i64 {
 }
 
 # (longitude in [0°, 360°), latitude in degrees, distance) of the Cartesian vector at `v`. Both angles are taken by
-# atan2, so each keeps its digits everywhere; the zero vector is at 0°, 0°.
+# atan2, so each keeps its digits everywhere, for a vector longer than 1e-150; the zero vector is at 0°, 0°.
 #must_use
 fn jyotish_to_spherical(v: *f64): (f64, f64, f64) {
     var rxy: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1]);
@@ -258,7 +258,8 @@ fn jyotish_icrs_to_fk5(ra_deg: f64, dec_deg: f64): (f64, f64) {
 
 # The ecliptic place (longitude in [0°, 360°), latitude) in degrees on FK5 of a VSOP87 place `lon_deg`, `lat_deg` on the
 # mean ecliptic and equinox of the JD `jd` of TT, by Meeus 32.3: λ′ = L − 1.397° T − 0.00031° T², then
-# Δλ = −0.09033″ + 0.03916″ (cos λ′ + sin λ′) tan β and Δβ = 0.03916″ (cos λ′ − sin λ′).
+# Δλ = −0.09033″ + 0.03916″ (cos λ′ + sin λ′) tan β and Δβ = 0.03916″ (cos λ′ − sin λ′). It is of the first order, for
+# the planets it is made for: a latitude beside ±90° can come out past it.
 #must_use
 fn jyotish_vsop87_to_fk5(lon_deg: f64, lat_deg: f64, jd: f64): (f64, f64) {
     var t: f64 = jyotish_julian_centuries(jd);

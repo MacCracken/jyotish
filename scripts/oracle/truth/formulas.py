@@ -335,7 +335,10 @@ def topocentric(lon, lat, km, lst, eps, obs_lat, obs_lon, height):
 def correct_lunar_position(jd, obs_lat, obs_lon, height):
     t = S.cent(jd)
     lon, lat, km = S.elp(t)
-    return topocentric(lon / S.deg(), lat / S.deg(), km, S.gmst(R.held(tt_to_ut1(jd))) + obs_lon, true_obliquity(t) / S.deg(), obs_lat, obs_lon, height)
+    dpsi, eps = S.nutation_b(t)[0] * S.arcsec() / S.deg(), true_obliquity(t)
+    gast = S.gmst(R.held(tt_to_ut1(jd))) + dpsi * cos(eps)
+    seen = topocentric(lon / S.deg() + dpsi, lat / S.deg(), km, gast + obs_lon, eps / S.deg(), obs_lat, obs_lon, height)
+    return seen[0] - dpsi, seen[1]
 
 
 def _body(body, t):

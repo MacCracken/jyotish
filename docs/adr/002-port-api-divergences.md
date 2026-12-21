@@ -38,6 +38,8 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 19 | `JYOTISH_LOG` is a tracing-subscriber filter: levels by module, library, span and field, and `warn` when it is unset or does not parse | one level for the whole library, as sakshi has. An item is a level or `jyotish=<level>`. A `JYOTISH_LOG` that names anything else, such as one module's level, is refused with a warning, and `warn` holds | golden rows, class A |
 | 20 | `next_ingress` never returns at a JD so large that a step of its search leaves it as it is: 2.3e15 for the Moon, 9e15 for the Sun | `JYOTISH_ERR_INVALID_PARAMETER`, with the message for no ingress in the window. Found at M6 | tests |
 | 21 | `SpkFile::open` takes any `AsRef<Path>`; a kernel's text stands in a message as `{:?}` writes it, which escapes every character that does not print | the path is a C string, and a null one is `JYOTISH_ERR_INVALID_PARAMETER`; only ASCII's control characters, the quote and the backslash are escaped. NAIF's names are ASCII | golden rows, class A |
+| 22 | a function that returns a `Result` can return `Ok` with a NaN or an infinity: a place at a NaN date for Mercury to Mars, Pluto's past the year 16,000, a kernel's record with a NaN in it; and `tropical_sign(NaN)` is Aries, at a NaN | **a success holds finite numbers.** A date that is not finite is `JYOTISH_ERR_INVALID_PARAMETER`; one past what TOP2013 has an orbit for, and a kernel without a state there, `JYOTISH_ERR_EPHEMERIS`; and what passes an f64's range `JYOTISH_ERR_MATH`. So can `sun_position`, `moon_position`, `apparent_sun`, `apparent_moon`, `topocentric_moon`, `correct_lunar_position`, `tropical_sign` and `sidereal_sign` refuse, which 1.1.0's cannot. Found by the audit of 2.0.0 | golden rows, tests |
+| 23 | serde_json passes over a field it does not know however deep it nests, and with half a surrogate pair in its text | nesting past 128 levels, and half a pair, are `JYOTISH_ERR_DESERIALIZE` there too. Found by the audit of 2.0.0 | class A |
 
 **Names** (D6). `scripts/surface_parity.py --list` gives the Cyrius name of every item, and the gate asks for it when the item's module lands. A function is
 `jyotish_<name>`. Nine of 1.1.0's names stand in two modules each, so these modules keep theirs in front:
@@ -56,7 +58,8 @@ is added here when probe P3, P4 or P7 confirms its candidate**, with 1.1.0's val
 difference. The measurements are in [`port-parity.md`](../development/port-parity.md).
 
 **Every row is accepted.** A1 and A2 are D4's. P3 and P7 proposed A3 to A11, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). P4 and P5
-proposed A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 and 18, and the maintainer accepted them the same day ("accept").
+proposed A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 and 18, and the maintainer accepted them the same day ("accept"). **Rows 22, 23, A17 and
+A18 came of the audit of 2.0.0** ([2026-12-21](../audit/2026-12-21-audit.md)) and wait for the maintainer.
 
 | # | Where | 1.1.0 | 2.0.0 | What it moves |
 |---|---|---|---|---|
@@ -76,6 +79,8 @@ proposed A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 
 | A14 | `compute_houses`, Placidus | a fixed-point iteration to 1e-12 rad, in up to 70 passes | Newton's method on the same equation, to the last digit | 4e-7″ |
 | A15 | `next_greatest_elongation` | golden-section search on the elongation, which is flat at its top | the zero of its rate | up to 3.4 s for Venus and 1.9 s for Mercury, where about 0.1 s is documented |
 | A16 | `elongation`, `elongation_from_sun`, `phase_angle`, `ecliptic_to_equatorial`, `precess_ecliptic_from_j2000`, `topocentric_moon` (F1, F2, F3, F7) | `acos` beside 0° and 180°, `asin` beside ±90°, `tan β` at the ecliptic's poles | `atan2` of the same vectors | 4e-3″ at most, and only there |
+| A17 | `correct_lunar_position` | the mean equinox and mean sidereal time, with the true obliquity | all three true, and the nutation taken off the result | up to 0.12″ |
+| A18 | `angular_separation`, and the aspects by it | `lon1 − lon2` turned into the circle first, so a small arc one way round has the last digits of 360° | the difference's size, the same either way round | 3e-14°, the last digits |
 
 ## Consequences
 

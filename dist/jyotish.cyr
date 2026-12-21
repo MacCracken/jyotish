@@ -347,9 +347,6 @@ const _JYOTISH_RISESET_NODES = 4;
 # 1.1.0's MAX_POWER: TOP2013's README.
 const _JYOTISH_TOP2013_MAX_POWER = 12;
 
-# 1.1.0's MAX_ARG: the table's reach.
-const _JYOTISH_TOP2013_MAX_ARG = 524288;
-
 # 1.1.0's MU: theories.py.
 const _JYOTISH_TOP2013_MU = 0.35953622850493094;
 
@@ -738,9 +735,10 @@ fn _jyotish_display(x: f64, out): i64 {
 # that is the freelist (lib/freelist.cyr), whose blocks are freed one by one. A refused allocation is
 # JYOTISH_ERR_OUT_OF_MEMORY with the buffer as it was, where Rust aborts the process.
 
-# `ptr` is 0 while the buffer is empty and new; `len` and `cap` count elements; `owner` is an Allocator, or 0 for the
-# freelist. A `cap` of 0 with a `ptr` is text the buffer borrows (_jyotish_buf_borrow): dropping it frees nothing, and
-# appending to it or cloning it copies it first. Call jyotish_buf_init on a new record before anything else: a struct
+# `ptr` is 0 while the buffer is empty and new; `len` counts elements, and `cap` the bytes of the block, since a buffer
+# may be used for one kind of element after another; `owner` is an Allocator, or 0 for the freelist. A `cap` of 0 with a
+# `ptr` is text the buffer borrows (_jyotish_buf_borrow): dropping it frees nothing, and appending to it or cloning it
+# copies it first. Call jyotish_buf_init on a new record before anything else: a struct
 # local starts with whatever the stack held.
 struct JyotishBuf { ptr; len; cap; owner; }
 
@@ -778,23 +776,27 @@ fn _jyotish_buf_owner(b: *JyotishBuf): i64 {
     return fl_allocator();
 }
 
-# Makes room for `need` elements of `esize` bytes: at least twice the capacity, so appending one at a time costs a
+# Makes room for `need` elements of `esize` bytes: at least twice what there was, so appending one at a time costs a
 # constant number of copies an element. The contents and the length stay. JYOTISH_ERR_OUT_OF_MEMORY leaves `b` as it
 # was.
 #must_use
 fn _jyotish_buf_reserve(b: *JyotishBuf, need, esize): i64 {
-    if (need <= b.cap) { return JYOTISH_ERR_NONE; }
-    var most = _JYOTISH_BUF_MAX / esize;
-    if (need > most) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    if (need > _JYOTISH_BUF_MAX / esize) { return JYOTISH_ERR_OUT_OF_MEMORY; }
+    var want = need * esize;
+    if (want <= b.cap) { return JYOTISH_ERR_NONE; }
     var cap = 2 * b.cap;
-    if (cap < 4) { cap = 4; }
-    if (cap * esize < 32) { cap = 32 / esize; }
-    if (cap > most) { cap = most; }
-    if (cap < need) { cap = need; }
+    if (cap < 32) { cap = 32; }
+    if (cap > _JYOTISH_BUF_MAX) { cap = _JYOTISH_BUF_MAX; }
+    if (cap < want) { cap = want; }
     var a = _jyotish_buf_owner(b);
-    var p = alloc_via(a, cap * esize);
+    var p = alloc_via(a, cap);
     if (p == 0) { return JYOTISH_ERR_OUT_OF_MEMORY; }
-    if (b.len > 0) { memcpy(p, b.ptr, b.len * esize); }
+    # What is there: the length may count elements of another size, and never more than the block has. A text that is
+    # borrowed has no block, and is of bytes.
+    var held = b.cap;
+    if (held == 0) { held = b.len; }
+    if (held > b.len * esize) { held = b.len * esize; }
+    if (held > 0) { memcpy(p, b.ptr, held); }
     if (b.cap > 0) { free_via(a, b.ptr); }
     b.ptr = p;
     b.cap = cap;
@@ -828,7 +830,7 @@ fn _jyotish_buf_name(b: *JyotishBuf, name: cstring): i64 {
     return _jyotish_buf_cstr(b, name);
 }
 
-# Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, its capacity src's length.
+# Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, no more than it needs.
 # JYOTISH_ERR_OUT_OF_MEMORY leaves `dst` empty.
 #must_use
 fn _jyotish_buf_clone(dst: *JyotishBuf, src: *JyotishBuf, esize): i64 {
@@ -839,7 +841,7 @@ fn _jyotish_buf_clone(dst: *JyotishBuf, src: *JyotishBuf, esize): i64 {
     memcpy(p, src.ptr, src.len * esize);
     dst.ptr = p;
     dst.len = src.len;
-    dst.cap = src.len;
+    dst.cap = src.len * esize;
     return JYOTISH_ERR_NONE;
 }
 
@@ -1143,6 +1145,27 @@ fn _jyotish_fail(err: *JyotishError, code, text: cstring, a, b): i64 {
     return _jyotish_fail4(err, code, text, a, b, 0, 0);
 }
 
+# JYOTISH_ERR_NONE when the `n` f64s at `p`, a result for the JD `jd`, are all finite: a success never holds a NaN or an
+# infinity (ADR 002 row 22). Otherwise JYOTISH_ERR_INVALID_PARAMETER for a `jd` that is not finite itself, and
+# JYOTISH_ERR_MATH for one so far off that the formulas pass an f64's range, with the reason in `err`.
+#must_use
+fn _jyotish_check_result(p: *f64, n, jd: f64, err: *JyotishError): i64 {
+    var k = 0;
+    while (k < n && _jyotish_is_finite(p[k]) == 1) { k = k + 1; }
+    if (k == n) { return JYOTISH_ERR_NONE; }
+    if (_jyotish_is_finite(jd) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_MATH, "no finite result at JD {}", load64(&jd), 0);
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "Julian date must be finite, got {}", load64(&jd), 0);
+}
+
+# Puts `x`, a result for the JD `jd`, at `out`, or refuses it as _jyotish_check_result does, with `out` as it was.
+fn _jyotish_give(out: *f64, x: f64, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_check_result(&x, 1, jd, err);
+    if (e == JYOTISH_ERR_NONE) { out[0] = x; }
+    return e;
+}
+
 # --- logging.cyr ---
 
 # logging.cyr — jyotish's log level, and the spans that 1.1.0 traces (D8, ADR 002 rows 13 and 19), on lib/sakshi.cyr.
@@ -1306,8 +1329,9 @@ fn _jyotish_event(level, target: cstring, message: cstring, fields: cstring, a, 
 # own: serde's rules
 #
 # A `_to_json` function appends what serde_json writes for the same value of 1.1.0's type, byte for byte. A `_from_json`
-# function reads what serde_json reads. Both return JYOTISH_ERR_NONE or the code of what went wrong, and change their
-# output only when they succeed.
+# function reads what serde_json reads, but that nesting past 128 levels and half a surrogate pair are refused in a
+# field it does not know too, which serde_json passes over (ADR 002 row 23). Both return JYOTISH_ERR_NONE or the code of
+# what went wrong, and change their output only when they succeed.
 
 # ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 # Each appends to `out` and returns JYOTISH_ERR_NONE or JYOTISH_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a
@@ -1630,7 +1654,8 @@ fn jyotish_planet_to_json(planet, out: *JyotishBuf): i64 {
 }
 
 # Reads the `n` bytes at `p`, `"Mars"` or `{"Mars":null}` as serde_json reads a unit variant, into the word at `out`.
-# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE or JYOTISH_ERR_OUT_OF_MEMORY with the reason in `err`, which may
+# be 0, and `out` as it was.
 fn jyotish_planet_from_json(out, p, n, err: *JyotishError): i64 {
     return _jyotish_json_read_variant(out, p, n, err, &_jyotish_planet_name, _JYOTISH_PLANETS);
 }
@@ -1670,8 +1695,8 @@ fn jyotish_planetary_position_to_json(pos: *JyotishPlanetaryPosition, out: *Jyot
 }
 
 # Reads the `n` bytes at `p` as serde_json reads a PlanetaryPosition: an object of its fields by name, unknown ones
-# passed over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in
-# `err`, which may be 0, and `out` as it was.
+# passed over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE or
+# JYOTISH_ERR_OUT_OF_MEMORY with the reason in `err`, which may be 0, and `out` as it was.
 fn jyotish_planetary_position_from_json(out: *JyotishPlanetaryPosition, p, n, err: *JyotishError): i64 {
     var r: JyotishJson;
     var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 5);
@@ -1820,8 +1845,8 @@ fn jyotish_unix_to_jd(timestamp): f64 {
 }
 
 # The Unix time of the JD `jd`, its fraction of a second floored toward −∞. A value within 1 ms of a whole second goes
-# to it first, which absorbs the 40 µs a JD of now resolves, so jyotish_jd_to_unix(jyotish_unix_to_jd(t)) is t. A NaN
-# gives 0, and a value past an i64 the nearest one.
+# to it first, which absorbs the 40 µs a JD of now resolves, so jyotish_jd_to_unix(jyotish_unix_to_jd(t)) is t for some
+# 300,000 years either way, where a JD resolves that much. A NaN gives 0, and a value past an i64 the nearest one.
 #must_use
 fn jyotish_jd_to_unix(jd: f64): i64 {
     var s: f64 = (jd - JYOTISH_JD_UNIX_EPOCH) * 86400.0;
@@ -2788,7 +2813,9 @@ fn jyotish_delta_t(year: f64): f64 {
     if (year < first) {
         var printed: f64 = _jyotish_historic_delta_t(year);
         var d: f64 = year - _JYOTISH_DELTA_T_CORRECTION_ORIGIN;
-        return printed - _JYOTISH_DELTA_T_CORRECTION * d * d;
+        var dt: f64 = printed - _JYOTISH_DELTA_T_CORRECTION * d * d;
+        if (_jyotish_is_nan(dt) == 1) { return printed; }                    # ∞ − ∞, some 10¹⁵⁴ years ago
+        return dt;
     }
     return _jyotish_long_term_parabola(year);
 }
@@ -2806,8 +2833,9 @@ fn jyotish_delta_t_jd(jd: f64): f64 {
     return jyotish_delta_t(year);
 }
 
-# The TT of the JD `jd_ut1` of UT1: UT1 + ΔT. A round trip through jyotish_tt_to_ut1 is within a microsecond, ΔT being
-# taken at two dates a minute apart.
+# The TT of the JD `jd_ut1` of UT1: UT1 + ΔT. jyotish_tt_to_ut1 comes back to the 40 µs a JD resolves today; it takes
+# ΔT at a date that is ΔT away, so to 2 ms back to the year 500, 10 ms to −500 and 0.1 s before, and to a quarter of a
+# second beside a year where two of the polynomials meet.
 #must_use
 fn jyotish_ut1_to_tt(jd_ut1: f64): f64 {
     var dt: f64 = jyotish_delta_t_jd(jd_ut1);
@@ -6378,7 +6406,7 @@ fn jyotish_to_cartesian(out: *f64, lon_deg: f64, lat_deg: f64, r: f64): i64 {
 }
 
 # (longitude in [0°, 360°), latitude in degrees, distance) of the Cartesian vector at `v`. Both angles are taken by
-# atan2, so each keeps its digits everywhere; the zero vector is at 0°, 0°.
+# atan2, so each keeps its digits everywhere, for a vector longer than 1e-150; the zero vector is at 0°, 0°.
 #must_use
 fn jyotish_to_spherical(v: *f64): (f64, f64, f64) {
     var rxy: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1]);
@@ -6504,7 +6532,8 @@ fn jyotish_icrs_to_fk5(ra_deg: f64, dec_deg: f64): (f64, f64) {
 
 # The ecliptic place (longitude in [0°, 360°), latitude) in degrees on FK5 of a VSOP87 place `lon_deg`, `lat_deg` on the
 # mean ecliptic and equinox of the JD `jd` of TT, by Meeus 32.3: λ′ = L − 1.397° T − 0.00031° T², then
-# Δλ = −0.09033″ + 0.03916″ (cos λ′ + sin λ′) tan β and Δβ = 0.03916″ (cos λ′ − sin λ′).
+# Δλ = −0.09033″ + 0.03916″ (cos λ′ + sin λ′) tan β and Δβ = 0.03916″ (cos λ′ − sin λ′). It is of the first order, for
+# the planets it is made for: a latitude beside ±90° can come out past it.
 #must_use
 fn jyotish_vsop87_to_fk5(lon_deg: f64, lat_deg: f64, jd: f64): (f64, f64) {
     var t: f64 = jyotish_julian_centuries(jd);
@@ -12553,8 +12582,8 @@ fn jyotish_vsop87_earth_heliocentric(jd: f64): (f64, f64, f64) {
 
 # Puts at `out`, three f64s, the heliocentric place of `planet` at the JD `jd` of TT, on the mean ecliptic and equinox
 # of date: its longitude in degrees in [0, 360), its latitude in degrees and its distance in au. The Sun, the Moon and
-# Pluto, which VSOP87 has not, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`,
-# which may be 0, and `out` as it was.
+# Pluto, which VSOP87 has not, a number that is no body and a JD that is not finite are JYOTISH_ERR_INVALID_PARAMETER,
+# and a JD past what an f64 holds is JYOTISH_ERR_MATH, with the reason in `err`, which may be 0, and `out` as it was.
 fn jyotish_vsop87_planet_heliocentric(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     var terms: *f64 = 0;
     var counts: *u16 = 0;
@@ -12577,9 +12606,13 @@ fn jyotish_vsop87_planet_heliocentric(out: *f64, planet, jd: f64, err: *JyotishE
     var l: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 0, tau);
     var b: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 1, tau);
     var r: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 2, tau);
-    out[0] = jyotish_normalize_degrees(jyotish_rad_to_deg(l));
-    out[1] = jyotish_rad_to_deg(b);
-    out[2] = r;
+    var v: f64[3];
+    v[0] = jyotish_normalize_degrees(jyotish_rad_to_deg(l));
+    v[1] = jyotish_rad_to_deg(b);
+    v[2] = r;
+    var bad = _jyotish_check_result(&v, 3, jd, err);
+    if (bad != JYOTISH_ERR_NONE) { return bad; }
+    for (var k = 0; k < 3; k += 1) { out[k] = v[k]; }
     return JYOTISH_ERR_NONE;
 }
 
@@ -29141,8 +29174,9 @@ fn _jyotish_top2013_to_j2000_ecliptic(out: *JyotishMatrix3): i64 {
 
 # ── the places ──────────────────────────────────────────────────────────────────────────────────────────────────────
 # Each of these puts its result at `out` and returns JYOTISH_ERR_NONE. A JD that is not finite, a body TOP2013 has not,
-# which is any before Jupiter, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`,
-# which may be 0, and `out` as it was. `jd` is a JD of TDB; TT serves.
+# which is any before Jupiter, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, and a JD so far off that
+# the theory has no orbit there JYOTISH_ERR_EPHEMERIS, with the reason in `err`, which may be 0, and `out` as it was.
+# `jd` is a JD of TDB; TT serves.
 
 # Puts at `out`, six f64s, the elliptic variables of `planet` at the JD `jd`, on TOP2013's own frame: a in au, λ in
 # radians in [0, 2π), k = e cos ϖ, h = e sin ϖ, q = sin(i/2) cos Ω and p = sin(i/2) sin Ω.
@@ -29152,29 +29186,30 @@ fn jyotish_top2013_elliptic_elements(out: *f64, planet, jd: f64, err: *JyotishEr
           load64(&jd), 0);
     }
     var t: f64 = (jd - JYOTISH_J2000_0) / _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM;
+    var el: f64[6];
     match planet {
         JYOTISH_PLANET_JUPITER => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_JUPITER_FREQ, &_jyotish_top2013_jupiter_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_JUPITER_FREQ, &_jyotish_top2013_jupiter_k,
               &_jyotish_top2013_jupiter_n, _JYOTISH_TOP2013_JUPITER_ARGS, &_jyotish_top2013_jupiter_slot,
               &_jyotish_top2013_jupiter, t);
         }
         JYOTISH_PLANET_SATURN => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_SATURN_FREQ, &_jyotish_top2013_saturn_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_SATURN_FREQ, &_jyotish_top2013_saturn_k,
               &_jyotish_top2013_saturn_n, _JYOTISH_TOP2013_SATURN_ARGS, &_jyotish_top2013_saturn_slot,
               &_jyotish_top2013_saturn, t);
         }
         JYOTISH_PLANET_URANUS => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_URANUS_FREQ, &_jyotish_top2013_uranus_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_URANUS_FREQ, &_jyotish_top2013_uranus_k,
               &_jyotish_top2013_uranus_n, _JYOTISH_TOP2013_URANUS_ARGS, &_jyotish_top2013_uranus_slot,
               &_jyotish_top2013_uranus, t);
         }
         JYOTISH_PLANET_NEPTUNE => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_NEPTUNE_FREQ, &_jyotish_top2013_neptune_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_NEPTUNE_FREQ, &_jyotish_top2013_neptune_k,
               &_jyotish_top2013_neptune_n, _JYOTISH_TOP2013_NEPTUNE_ARGS, &_jyotish_top2013_neptune_slot,
               &_jyotish_top2013_neptune, t);
         }
         JYOTISH_PLANET_PLUTO => {
-            _jyotish_top2013_evaluate(out, _JYOTISH_TOP2013_PLUTO_FREQ, &_jyotish_top2013_pluto_k,
+            _jyotish_top2013_evaluate(&el, _JYOTISH_TOP2013_PLUTO_FREQ, &_jyotish_top2013_pluto_k,
               &_jyotish_top2013_pluto_n, _JYOTISH_TOP2013_PLUTO_ARGS, &_jyotish_top2013_pluto_slot,
               &_jyotish_top2013_pluto, t);
         }
@@ -29185,6 +29220,14 @@ fn jyotish_top2013_elliptic_elements(out: *f64, planet, jd: f64, err: *JyotishEr
               "{s} is not covered by TOP2013 (Jupiter–Pluto only)", _jyotish_planet_name(planet), 0);
         }
     }
+    # Some 13,000 years off for Pluto, and 24,000 or more for the others, the polynomials leave no ellipse: e is past 1.
+    var ok = el[2] * el[2] + el[3] * el[3] < 1.0;
+    for (var v = 0; v < 6; v += 1) { ok = ok && _jyotish_is_finite(el[v]) == 1; }
+    if (ok == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "TOP2013 has no orbit for {s} at JD {}",
+          _jyotish_planet_name(planet), load64(&jd));
+    }
+    for (var v = 0; v < 6; v += 1) { out[v] = el[v]; }
     return JYOTISH_ERR_NONE;
 }
 
@@ -31565,7 +31608,7 @@ fn _jyotish_earth_heliocentric(jd: f64): (f64, f64, f64) {
 
 # ── the Sun ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The Sun's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT. The Earth's latitude, under 1″, enters it
+# The Sun's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT. The Earth's latitude, some 1″, enters it
 # only through tan β of the FK5 correction, so its longitude's series alone serves.
 #must_use
 fn jyotish_sun_longitude(jd: f64): f64 {
@@ -31599,12 +31642,31 @@ fn _jyotish_sun_direction(jd: f64): (f64, f64) {
     return (jyotish_normalize_degrees(lon + 180.0), -lat);
 }
 
-# Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
-# civil time, ΔT taken off.
-fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+# Puts at `out` the position of `planet` at the JD `jd` of TT, its timestamp civil time, ΔT taken off. A place that is
+# not finite is refused as _jyotish_check_result has it, with `out` as it was.
+fn _jyotish_position_at(out: *JyotishPlanetaryPosition, planet, lon: f64, lat: f64, r: f64, jd: f64,
+  err: *JyotishError): i64 {
+    var v: f64[3];
+    v[0] = lon;
+    v[1] = lat;
+    v[2] = r;
+    var e = _jyotish_check_result(&v, 3, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+}
+
+# jyotish_sun_position with a reason in `err`, which may be 0.
+fn _jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64, err: *JyotishError): i64 {
     var lon, lat, r = _jyotish_earth_heliocentric(jd);
-    return jyotish_planetary_position_new(out, JYOTISH_PLANET_SUN, jyotish_normalize_degrees(lon + 180.0), -lat, r,
-      _jyotish_tt_to_unix(jd));
+    var sun: f64 = jyotish_normalize_degrees(lon + 180.0);
+    return _jyotish_position_at(out, JYOTISH_PLANET_SUN, sun, -lat, r, jd, err);
+}
+
+# Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
+# civil time, ΔT taken off. A JD that is not finite is JYOTISH_ERR_INVALID_PARAMETER, and one past what an f64 holds
+# JYOTISH_ERR_MATH, with `out` as it was.
+fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+    return _jyotish_sun_position(out, jd, 0);
 }
 
 # ── the equation of time ────────────────────────────────────────────────────────────────────────────────────────────
@@ -31785,8 +31847,9 @@ fn _jyotish_ask_place(cb: *fn, ctx, call: *JyotishPlaceCall, jd: f64): i64 {
 #
 # `planet_at` and `earth_at` are functions `fn cb(ctx, call: *JyotishPlaceCall): i64` that fill what is at `call` and
 # return JYOTISH_ERR_NONE; each is given its own context, `planet_ctx` or `earth_ctx`, untouched. A null function is
-# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0. Any other code that one of them returns comes
-# straight back, with `err` left to it. On either, `out` is as it was.
+# JYOTISH_ERR_INVALID_PARAMETER, and so is a JD that is not finite, while places that leave no finite result are
+# JYOTISH_ERR_MATH, with the reason in `err`, which may be 0. Any other code that one of them returns comes straight
+# back, with `err` left to it. On each, `out` is as it was.
 fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx, earth_at: *fn, earth_ctx,
   err: *JyotishError): i64 {
     if (planet_at == 0 || earth_at == 0) {
@@ -31808,10 +31871,14 @@ fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx,
         tau = jyotish_light_time(v[3]);
     }
     var lon, lat = _jyotish_vector_direction(&v);
-    out[0] = lon;
-    out[1] = lat;
-    out[2] = v[3];
-    out[3] = tau;
+    var r: f64[4];
+    r[0] = lon;
+    r[1] = lat;
+    r[2] = v[3];
+    r[3] = tau;
+    code = _jyotish_check_result(&r, 4, jd, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    for (var k = 0; k < 4; k += 1) { out[k] = r[k]; }
     return JYOTISH_ERR_NONE;
 }
 
@@ -31820,7 +31887,9 @@ fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx,
 # The annual aberration (Δλ, Δβ) in degrees, to add to a geometric place, at the JD `jd_tt` of TT (Meeus 23.2).
 # `sun_lon` is the Sun's geometric longitude, `obj_lon` and `obj_lat` the body's, all in degrees. The eccentricity and
 # perihelion of the Earth's orbit are those of the date, where 1.1.0 has J2000.0's (ADR 002 A7): hence `jd_tt`, which
-# 1.1.0 does not take (row 17). `obliquity` is not used, as in 1.1.0, which keeps it for a fuller theory.
+# 1.1.0 does not take (row 17). `obliquity` is not used, as in 1.1.0, which keeps it for a fuller theory. The formula is
+# of the first order: within 0.1″ to half a degree from the ecliptic's poles, and no use nearer, where a latitude can
+# come out past 90°.
 #must_use
 fn jyotish_annual_aberration(sun_lon: f64, obj_lon: f64, obj_lat: f64, obliquity: f64, jd_tt: f64): (f64, f64) {
     var t: f64 = jyotish_julian_centuries(jd_tt);
@@ -32156,12 +32225,18 @@ fn jyotish_moon_distance_au(jd: f64): f64 {
     return jyotish_elp2000_distance_au(jd);
 }
 
-# Puts at `out` the Moon's geocentric place at the JD `jd` of TT, from one evaluation of the theory. Its timestamp is
-# civil time, ΔT taken off.
-fn jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+# jyotish_moon_position with a reason in `err`, which may be 0.
+fn _jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64, err: *JyotishError): i64 {
     var lon, lat, km = jyotish_elp2000_coordinates(jd);
-    return jyotish_planetary_position_new(out, JYOTISH_PLANET_MOON, lon, lat, km / 149597870.7,
-      _jyotish_tt_to_unix(jd));
+    var r: f64 = km / 149597870.7;                          # lit: lunar_position's
+    return _jyotish_position_at(out, JYOTISH_PLANET_MOON, lon, lat, r, jd, err);
+}
+
+# Puts at `out` the Moon's geocentric place at the JD `jd` of TT, from one evaluation of the theory. Its timestamp is
+# civil time, ΔT taken off. A JD that is not finite is JYOTISH_ERR_INVALID_PARAMETER, and one past what an f64 holds
+# JYOTISH_ERR_MATH, with `out` as it was.
+fn jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+    return _jyotish_moon_position(out, jd, 0);
 }
 
 # ── Meeus's chapter 47: the arguments ───────────────────────────────────────────────────────────────────────────────
@@ -32356,8 +32431,9 @@ var _jyotish_mean_elements: i64[108] = {
 # with no light-time, aberration or nutation. The function whose name ends in _meeus takes both planets as Keplerian
 # orbits with JPL's mean elements.
 #
-# `jd` is a JD of TT throughout. The Sun, the Moon and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, and
-# from Jupiter on so is a JD that is not finite, with the reason in `err`, which may be 0, and the result as it was.
+# `jd` is a JD of TT throughout. The Sun, the Moon, a number that is no body and a JD that is not finite are
+# JYOTISH_ERR_INVALID_PARAMETER; a JD past what TOP2013 has an orbit for is JYOTISH_ERR_EPHEMERIS, and one past what an
+# f64 holds JYOTISH_ERR_MATH. The reason is then in `err`, which may be 0, and the result as it was.
 
 # ── the bodies ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -32423,7 +32499,7 @@ fn _jyotish_position_from(out: *JyotishPlanetaryPosition, planet, jd: f64, e_lon
     var e = _jyotish_heliocentric(&h, planet, jd, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     var lon, lat, r = _jyotish_heliocentric_to_geocentric(h[0], h[1], h[2], e_lon, e_lat, e_r);
-    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    return _jyotish_position_at(out, planet, lon, lat, r, jd, err);
 }
 
 # Puts at `out` the geocentric place of `planet` at the JD `jd` of TT.
@@ -32510,7 +32586,7 @@ fn _jyotish_kepler_heliocentric_j2000(el: *f64, t: f64): (f64, f64, f64) {
 
 # Puts at `out` the geocentric place of `planet` at the JD `jd` of TT from Keplerian orbits with JPL's mean elements for
 # 1800–2050 (Standish), the Earth's being that of the Earth and Moon's barycentre, precessed to the mean ecliptic and
-# equinox of date. It is good to arcminutes for the inner planets and Pluto, and to about 10′ for Jupiter and Saturn.
+# equinox of date. It is good to arcminutes for the inner planets and Pluto, to 11′ for Jupiter and 14′ for Saturn.
 fn jyotish_compute_position_meeus(out: *JyotishPlanetaryPosition, planet, jd: f64, err: *JyotishError): i64 {
     var e = _jyotish_planetary_check(planet, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
@@ -32521,7 +32597,7 @@ fn jyotish_compute_position_meeus(out: *JyotishPlanetaryPosition, planet, jd: f6
     var e_lon, e_lat, e_r = _jyotish_kepler_heliocentric_j2000(elements, t);
     var lon0, lat0, r = _jyotish_heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, e_lat, e_r);
     var lon, lat = _jyotish_precess_ecliptic_from_j2000(lon0, lat0, t);
-    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    return _jyotish_position_at(out, planet, lon, lat, r, jd, err);
 }
 
 # --- apparent.cyr ---
@@ -32577,11 +32653,12 @@ fn jyotish_position_type_from_json(out, p, n, err: *JyotishError): i64 {
 # A place, and which corrections it has: 1.1.0's `TypedPosition`.
 struct JyotishTypedPosition { position: JyotishPlanetaryPosition; position_type; }
 
-# Puts at `out` the place of `planet` at `jd`, tagged `position_type`. Its timestamp is civil time, ΔT taken off.
-fn _jyotish_typed_position(out: *JyotishTypedPosition, position_type, planet, lon: f64, lat: f64, r: f64,
-  jd: f64): i64 {
+# Puts at `out` the place of `planet` at `jd`, tagged `position_type`. Its timestamp is civil time, ΔT taken off. A
+# place that is not finite is refused, with `out` as it was.
+fn _jyotish_typed_position(out: *JyotishTypedPosition, position_type, planet, lon: f64, lat: f64, r: f64, jd: f64,
+  err: *JyotishError): i64 {
     var p: JyotishPlanetaryPosition;
-    var e = jyotish_planetary_position_new(&p, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    var e = _jyotish_position_at(&p, planet, lon, lat, r, jd, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     out.position = p;
     out.position_type = position_type;
@@ -32725,12 +32802,13 @@ fn _jyotish_apparent(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishE
     if (e != JYOTISH_ERR_NONE) { return e; }
     var dpsi: f64 = jyotish_nutation_longitude(jd);
     var lon: f64 = jyotish_normalize_degrees(v[0] + dpsi);
-    return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, v[1], v[2], jd);
+    return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, v[1], v[2], jd, err);
 }
 
 # Puts at `out` the apparent place of a planet, Mercury to Pluto, on the true ecliptic and equinox of date; its distance
-# is the one its light came. The Sun, the Moon, a number that is no body, and from Jupiter on a JD that is not finite
-# are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was.
+# is the one its light came. The Sun, the Moon, a number that is no body and a JD that is not finite are
+# JYOTISH_ERR_INVALID_PARAMETER; a JD past what TOP2013 has an orbit for is JYOTISH_ERR_EPHEMERIS, and one past what an
+# f64 holds JYOTISH_ERR_MATH. The reason is in `err`, which may be 0, and `out` is as it was.
 fn jyotish_apparent_position(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
     if (planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON) {
         return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "use apparent_sun() or apparent_moon() for Sun/Moon",
@@ -32739,24 +32817,25 @@ fn jyotish_apparent_position(out: *JyotishTypedPosition, planet, jd: f64, err: *
     return _jyotish_apparent(out, planet, jd, err);
 }
 
-# Puts at `out` the Sun's apparent place on the true equinox of date.
+# Puts at `out` the Sun's apparent place on the true equinox of date. A JD that is not finite is
+# JYOTISH_ERR_INVALID_PARAMETER, and one past what an f64 holds JYOTISH_ERR_MATH, with `out` as it was.
 fn jyotish_apparent_sun(out: *JyotishTypedPosition, jd: f64): i64 {
     return _jyotish_apparent(out, JYOTISH_PLANET_SUN, jd, 0);
 }
 
-# Puts at `out` the Moon's apparent place on the true equinox of date.
+# Puts at `out` the Moon's apparent place on the true equinox of date. Refuses as jyotish_apparent_sun does.
 fn jyotish_apparent_moon(out: *JyotishTypedPosition, jd: f64): i64 {
     return _jyotish_apparent(out, JYOTISH_PLANET_MOON, jd, 0);
 }
 
 # Puts at `out` the geometric place of any body, tagged so: jyotish_sun_position's, jyotish_moon_position's or
-# jyotish_compute_position's. Refuses as the last does, but for the Sun and Moon.
+# jyotish_compute_position's, and refuses as they do.
 fn jyotish_geometric_position(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
     var p: JyotishPlanetaryPosition;
     var e = JYOTISH_ERR_NONE;
     match planet {
-        JYOTISH_PLANET_SUN => { e = jyotish_sun_position(&p, jd); }
-        JYOTISH_PLANET_MOON => { e = jyotish_moon_position(&p, jd); }
+        JYOTISH_PLANET_SUN => { e = _jyotish_sun_position(&p, jd, err); }
+        JYOTISH_PLANET_MOON => { e = _jyotish_moon_position(&p, jd, err); }
         _ => { e = jyotish_compute_position(&p, planet, jd, err); }
     }
     if (e != JYOTISH_ERR_NONE) { return e; }
@@ -33254,11 +33333,11 @@ fn jyotish_brightest_stars(out: *JyotishBuf, n): i64 {
 # Both are Meeus's chapter 16, for the sea's level at 1010 mbar and 10 °C: Bennett's takes the altitude a body is seen
 # at and Saemundsson's its true one, so each nearly undoes the other. Altitudes and refractions are in degrees. A few
 # degrees under the horizon each formula turns over, which the air does not, so there its greatest value is held; the
-# altitudes where they turn are the formulas' own, in full (ADR 002 A8). A NaN gives a NaN.
+# altitudes where they turn are the formulas' own, in full (ADR 002 A8). A NaN's refraction is a NaN.
 
 # The refraction at the apparent altitude `apparent_alt_deg`, to take off it for the true one (Bennett; Meeus 16.3):
-# 1 / tan(h + 7.31 / (h + 4.4)) in arcminutes. About 0.575° at the horizon and 0 at the zenith; under −1.70° it stays at
-# 56.8′.
+# 1 / tan(h + 7.31 / (h + 4.4)) in arcminutes. About 0.575° at the horizon and −0.08″ at the zenith, as the formula has
+# it; under −1.70° it stays at 56.9′.
 #must_use
 fn jyotish_refraction_bennett(apparent_alt_deg: f64): f64 {
     var h: f64 = apparent_alt_deg;
@@ -33269,7 +33348,7 @@ fn jyotish_refraction_bennett(apparent_alt_deg: f64): f64 {
 }
 
 # The refraction at the true altitude `true_alt_deg`, to add to it for the apparent one (Saemundsson; Meeus 16.4):
-# 1.02 / tan(h + 10.3 / (h + 5.11)) in arcminutes. About 0.483° at the horizon; under −1.90° it stays at 44.9′.
+# 1.02 / tan(h + 10.3 / (h + 5.11)) in arcminutes. About 0.483° at the horizon; under −1.90° it stays at 44.6′.
 #must_use
 fn jyotish_refraction_saemundsson(true_alt_deg: f64): f64 {
     var h: f64 = true_alt_deg;
@@ -33374,9 +33453,21 @@ struct JyotishTopocentricCorrection { longitude_deg: f64; latitude_deg: f64; }
 # latitude. Her geocentric place is `geo_lon`, `geo_lat` in degrees and `distance_km`; `lst_deg` is the local sidereal
 # time and `obliquity_deg` the obliquity, in degrees. Her vector less the observer's, both on the ecliptic, in units of
 # her distance: it keeps its digits everywhere, where Meeus's way by the right ascension, which 1.1.0 takes, loses some
-# towards the ecliptic's poles (ADR 002 A16).
+# towards the ecliptic's poles (ADR 002 A16). A distance that is not positive is JYOTISH_ERR_INVALID_PARAMETER, and a
+# place that is not finite JYOTISH_ERR_MATH, with `out` as it was.
 fn jyotish_topocentric_moon(out: *JyotishTopocentricCorrection, geo_lon: f64, geo_lat: f64, distance_km: f64,
   lst_deg: f64, obliquity_deg: f64, observer: *JyotishObserver): i64 {
+    return _jyotish_topocentric(out, geo_lon, geo_lat, distance_km, lst_deg, obliquity_deg, observer, 0);
+}
+
+# jyotish_topocentric_moon with a reason in `err`, which may be 0.
+fn _jyotish_topocentric(out: *JyotishTopocentricCorrection, geo_lon: f64, geo_lat: f64, distance_km: f64,
+  lst_deg: f64, obliquity_deg: f64, observer: *JyotishObserver, err: *JyotishError): i64 {
+    var apart = distance_km > 0.0;                     # lit: no distance at all
+    if (apart == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "the Moon's distance must be positive, got {} km",
+          load64(&distance_km), 0);
+    }
     var rho_sin, rho_cos = _jyotish_observer_geocentric_params(observer);
     var sin_hp: f64 = _JYOTISH_PARALLAX_EARTH_RADIUS_KM / distance_km;
     var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
@@ -33389,20 +33480,43 @@ fn jyotish_topocentric_moon(out: *JyotishTopocentricCorrection, geo_lon: f64, ge
     var x: f64 = cos_lat * cos_lon - sin_hp * ox;
     var y: f64 = cos_lat * sin_lon - sin_hp * (oy * cos_eps + oz * sin_eps);
     var z: f64 = sin_lat - sin_hp * (oz * cos_eps - oy * sin_eps);
-    out.longitude_deg = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(y, x)));
-    out.latitude_deg = jyotish_rad_to_deg(_jyotish_atan2(z, _jyotish_hypot(x, y)));
+    var lon: f64 = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(y, x)));
+    var lat: f64 = jyotish_rad_to_deg(_jyotish_atan2(z, _jyotish_hypot(x, y)));
+    if (_jyotish_is_finite(lon) == 0 || _jyotish_is_finite(lat) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_MATH, "no finite topocentric place", 0, 0);
+    }
+    out.longitude_deg = lon;
+    out.latitude_deg = lat;
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` where the Moon is seen from `observer` at the JD `jd_tt` of TT: ELP/MPP02's geometric place, the local
-# sidereal time at the UT1 of that moment, and the true obliquity. Returns JYOTISH_ERR_NONE: 1.1.0's `Result` never
-# holds an error either, and `err` is left alone.
+# Puts at `out` where the Moon is seen from `observer` at the JD `jd_tt` of TT, on the mean equinox of date: ELP/MPP02's
+# geometric place, turned by the nutation, with the apparent sidereal time at the UT1 of that moment and the true
+# obliquity, and the nutation taken off again. 1.1.0 has the mean equinox and sidereal time with the true obliquity,
+# which is up to 0.12″ off (ADR 002 A17). A JD that is not finite, and an observer who is nowhere, are refused with
+# JYOTISH_ERR_INVALID_PARAMETER or JYOTISH_ERR_MATH and the reason in `err`, which may be 0, and `out` as it was.
 fn jyotish_correct_lunar_position(out: *JyotishTopocentricCorrection, jd_tt: f64, observer: *JyotishObserver,
   err: *JyotishError): i64 {
     var lon, lat, km = jyotish_elp2000_coordinates(jd_tt);
-    var lst: f64 = jyotish_local_sidereal_time_tt(jd_tt, observer.longitude_deg);
-    var eps: f64 = jyotish_true_obliquity(jd_tt);
-    return jyotish_topocentric_moon(out, lon, lat, km, lst, eps, observer);
+    var dpsi_as, deps = jyotish_nutation_components(jd_tt);
+    var dpsi: f64 = dpsi_as / 3600.0;                                           # lit: nutation_longitude's
+    var mean: f64 = jyotish_mean_obliquity(jyotish_julian_centuries(jd_tt));
+    var eps: f64 = mean + deps / 3600.0;                                        # lit: true_obliquity's
+    var cos_eps: f64 = _jyotish_cos(jyotish_deg_to_rad(eps));
+    var gmst: f64 = jyotish_local_sidereal_time_tt(jd_tt, observer.longitude_deg);
+    var place: f64[3];
+    place[0] = lon;
+    place[1] = lat;
+    place[2] = km;
+    var e = _jyotish_check_result(&place, 3, jd_tt, err);
+    var seen: JyotishTopocentricCorrection;
+    if (e == JYOTISH_ERR_NONE) {
+        e = _jyotish_topocentric(&seen, lon + dpsi, lat, km, gmst + dpsi * cos_eps, eps, observer, err);
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.longitude_deg = jyotish_normalize_degrees(seen.longitude_deg - dpsi);
+    out.latitude_deg = seen.latitude_deg;
+    return JYOTISH_ERR_NONE;
 }
 
 # --- physical.cyr ---
@@ -33439,8 +33553,8 @@ fn _jyotish_equatorial_diameter_km(planet): f64 {
 }
 
 # The apparent diameter of a body in arcseconds: the angle its globe fills, 2 asin(R / d), where 1.1.0 has the small
-# angle's D / d with 206265″ to the radian (ADR 002 A8). A distance that is not positive, which no date gives, is
-# JYOTISH_ERR_MATH.
+# angle's D / d with 206265″ to the radian (ADR 002 A8). A distance that is not positive, which only a date past what
+# the series can follow gives, is JYOTISH_ERR_MATH.
 fn jyotish_physical_apparent_diameter(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     var km: f64 = 0.0;
     match planet {
@@ -33465,8 +33579,7 @@ fn jyotish_physical_apparent_diameter(out: *f64, planet, jd: f64, err: *JyotishE
     }
     var ratio: f64 = 0.5 * _jyotish_equatorial_diameter_km(planet) / km;        # lit: half the diameter (F4)
     var half: f64 = _jyotish_asin(ratio);
-    out[0] = 2.0 * half * _JYOTISH_PHYSICAL_ARCSEC_PER_RAD;                     # lit: 2 asin(R / d) (F4)
-    return JYOTISH_ERR_NONE;
+    return _jyotish_give(out, 2.0 * half * _JYOTISH_PHYSICAL_ARCSEC_PER_RAD, jd, err);      # lit: 2 asin(R / d) (F4)
 }
 
 # ── angles ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -33497,14 +33610,15 @@ fn jyotish_physical_elongation(out: *f64, planet, jd: f64, err: *JyotishError): 
         JYOTISH_PLANET_SUN => { out[0] = 0.0; }
         JYOTISH_PLANET_MOON => {
             var psi, km = _jyotish_moon_elongation(jd);
-            out[0] = psi;
+            return _jyotish_give(out, psi, jd, err);
         }
         _ => {
             var p: JyotishPlanetaryPosition;
             var e = jyotish_compute_position(&p, planet, jd, err);
             if (e != JYOTISH_ERR_NONE) { return e; }
             var sun_lon, sun_lat = _jyotish_sun_direction(jd);
-            out[0] = _jyotish_to_degrees(_jyotish_separation(p.longitude_deg, p.latitude_deg, sun_lon, sun_lat));
+            var apart: f64 = _jyotish_separation(p.longitude_deg, p.latitude_deg, sun_lon, sun_lat);
+            return _jyotish_give(out, _jyotish_to_degrees(apart), jd, err);
         }
     }
     return JYOTISH_ERR_NONE;
@@ -33522,8 +33636,8 @@ fn jyotish_physical_phase_angle(out: *f64, planet, jd: f64, err: *JyotishError):
         var psi_deg, km = _jyotish_moon_elongation(jd);
         var sin_psi, cos_psi = _jyotish_sin_cos(jyotish_deg_to_rad(psi_deg));
         var big_r: f64 = jyotish_sun_distance_au(jd) * _JYOTISH_PHYSICAL_AU_KM;
-        out[0] = _jyotish_to_degrees(_jyotish_atan2(big_r * sin_psi, km - big_r * cos_psi));
-        return JYOTISH_ERR_NONE;
+        var i: f64 = _jyotish_to_degrees(_jyotish_atan2(big_r * sin_psi, km - big_r * cos_psi));
+        return _jyotish_give(out, i, jd, err);
     }
     var place: f64[3];
     var code = _jyotish_heliocentric(&place, planet, jd, err);
@@ -33537,8 +33651,7 @@ fn jyotish_physical_phase_angle(out: *f64, planet, jd: f64, err: *JyotishError):
     _jyotish_cross(&c, &e, &h);
     var across: f64 = f64_sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
     var along: f64 = h[0] * (h[0] - e[0]) + h[1] * (h[1] - e[1]) + h[2] * (h[2] - e[2]);
-    out[0] = _jyotish_to_degrees(_jyotish_atan2(across, along));
-    return JYOTISH_ERR_NONE;
+    return _jyotish_give(out, _jyotish_to_degrees(_jyotish_atan2(across, along)), jd, err);
 }
 
 # How much of a body's disk is lit, 0 to 1: (1 + cos i) / 2 for its phase angle i. The Sun's is 1.
@@ -33758,9 +33871,15 @@ fn jyotish_modality_from_json(out, p, n, err: *JyotishError): i64 {
 # beginning, in [0, 30).
 struct JyotishSignPosition { sign; degrees_in_sign: f64; }
 
-# Puts at `out` the tropical sign of the ecliptic longitude `longitude_deg`, any number of degrees, and returns
-# JYOTISH_ERR_NONE. A longitude that is not finite is in Aries, at a NaN, as in 1.1.0.
+# Puts at `out` the tropical sign of the ecliptic longitude `longitude_deg`, any number of degrees. One that is not
+# finite is JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was: 1.1.0 has it in Aries, at a NaN (ADR 002 row 22).
 fn jyotish_tropical_sign(out: *JyotishSignPosition, longitude_deg: f64): i64 {
+    if (_jyotish_is_finite(longitude_deg) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    return _jyotish_sign_of(out, longitude_deg);
+}
+
+# jyotish_tropical_sign of any number: a NaN's sign is Aries.
+fn _jyotish_sign_of(out: *JyotishSignPosition, longitude_deg: f64): i64 {
     var lon: f64 = jyotish_normalize_degrees(longitude_deg);
     var index = f64_to_i64_sat(lon / 30.0);
     if (index > 11) { index = 11; }
@@ -33769,9 +33888,9 @@ fn jyotish_tropical_sign(out: *JyotishSignPosition, longitude_deg: f64): i64 {
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the sidereal sign, by Lahiri, of the apparent tropical longitude `longitude_deg` at the JD `jd` of TT,
-# and returns JYOTISH_ERR_NONE. The longitude is of the true equinox of date, as `apparent` gives it, and the true
-# ayanamsa is taken off.
+# Puts at `out` the sidereal sign, by Lahiri, of the apparent tropical longitude `longitude_deg` at the JD `jd` of TT.
+# The longitude is of the true equinox of date, as `apparent` gives it, and the true ayanamsa is taken off. A longitude
+# or a JD that leaves no number is JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was.
 fn jyotish_sidereal_sign(out: *JyotishSignPosition, longitude_deg: f64, jd: f64): i64 {
     return jyotish_tropical_sign(out, jyotish_tropical_to_sidereal(longitude_deg, jd));
 }
@@ -34003,8 +34122,8 @@ fn _jyotish_placidus_houses(cusps: *f64, asc: f64, mc: f64, lst_deg: f64, lat_de
 # Puts at `out` the houses of the JYOTISH_HOUSE_SYSTEM_* `system` at the local sidereal time `lst_deg`, from the
 # geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
 # JYOTISH_ERR_INVALID_PARAMETER for a number that is no system, and for Placidus from 90° − ε of latitude on, where it
-# has no houses; JYOTISH_ERR_MATH for Placidus at a sidereal time or a latitude that is not finite. The reason is in
-# `err`, which may be 0, and `out` is as it was.
+# has no houses; JYOTISH_ERR_MATH for an angle that is not finite, or past what an f64 holds as radians. The reason is
+# in `err`, which may be 0, and `out` is as it was.
 fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg: f64, obliquity_deg: f64,
   err: *JyotishError): i64 {
     #ifdef JYOTISH_LOGGING
@@ -34030,6 +34149,12 @@ fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg
         }
     }
     if (e != JYOTISH_ERR_NONE) { return e; }
+    var finite = _jyotish_is_finite(asc) == 1 && _jyotish_is_finite(mc) == 1;
+    for (var i = 0; i < 12; i += 1) { finite = finite && _jyotish_is_finite(cusps[i]) == 1; }
+    if (finite == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_MATH, "no finite houses at sidereal time {}°, latitude {}°", lst_deg,
+          lat_deg);
+    }
     out.system = system;
     for (var i = 0; i < 12; i += 1) { out.cusps[i] = cusps[i]; }
     out.ascendant = asc;
@@ -34136,10 +34261,12 @@ struct JyotishAspect { kind; separation: f64; orb: f64; strength: f64; }
 # An aspect to look for and the orb in degrees it may have: the pair `(AspectKind, f64)` of 1.1.0's slices.
 struct JyotishAspectOrb { kind; max_orb: f64; }
 
-# The shorter arc between two ecliptic longitudes, in degrees in [0, 180].
+# The shorter arc between two ecliptic longitudes, in degrees in [0, 180], the same whichever comes first. It is of the
+# difference's size: 1.1.0 turns a negative one into the circle first, which costs a small arc its last digits (ADR 002
+# A18).
 #must_use
 fn jyotish_angular_separation(lon1: f64, lon2: f64): f64 {
-    var diff: f64 = jyotish_normalize_degrees(lon1 - lon2);
+    var diff: f64 = jyotish_normalize_degrees(f64_abs(lon1 - lon2));
     if (diff > 180.0) { return 360.0 - diff; }
     return diff;
 }
@@ -34870,8 +34997,7 @@ fn jyotish_daily_motion(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     var gain: f64[1];
     var e = _jyotish_longitude_gain(&gain, planet, jd, h, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
-    out[0] = gain[0] / (2.0 * h);
-    return JYOTISH_ERR_NONE;
+    return _jyotish_give(out, gain[0] / (2.0 * h), jd, err);
 }
 
 # Puts at `out` the rate of the apparent longitude of `planet` in degrees a day at the JD `jd`, by the central
@@ -34959,7 +35085,7 @@ fn _jyotish_apparent_sign(out, planet, jd: f64, err: *JyotishError): i64 {
     var e = _jyotish_apparent_longitude(&lon, planet, jd, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     var p: JyotishSignPosition;
-    jyotish_tropical_sign(&p, lon[0]);
+    _jyotish_sign_of(&p, lon[0]);
     store64(out, p.sign);
     return JYOTISH_ERR_NONE;
 }
@@ -35226,8 +35352,7 @@ fn jyotish_phenomena_elongation_from_sun(out: *f64, planet, jd: f64, err: *Jyoti
     var psi: f64 = _jyotish_to_degrees(_jyotish_separation(v[0], v[1], s_lon, s_lat));
     var lead: f64 = jyotish_normalize_degrees(v[0] - s_lon);
     if (lead > 180.0) { psi = -psi; }
-    out[0] = psi;
-    return JYOTISH_ERR_NONE;
+    return _jyotish_give(out, psi, jd, err);
 }
 
 # Puts at `out` the size of the elongation `h` days from `jd`.
@@ -36873,6 +36998,12 @@ fn _jyotish_spk_evaluate(out: *f64, spk: *JyotishSpkFile, k, et: f64, err: *Jyot
         out[i] = value;
         if (lay.components == 3) { out[i + 3] = deriv / radius; }
     }
+    for (var i = 0; i < 6; i += 1) {
+        if (_jyotish_is_finite(out[i]) == 0) {
+            return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK file: corrupt Chebyshev record (no finite state)", 0,
+              0);
+        }
+    }
     return JYOTISH_ERR_NONE;
 }
 
@@ -37146,6 +37277,11 @@ fn jyotish_spk_file_apparent_position(spk: *JyotishSpkFile, out: *JyotishTypedPo
     var mean_lon, lat, unit = jyotish_icrs_to_ecliptic_of_date(&p, jd_tt);
     var dpsi: f64 = jyotish_nutation_longitude(jd_tt);
     var lon: f64 = jyotish_normalize_degrees(mean_lon + dpsi);
+    # A sound kernel never has a body at the Earth's centre, nor the Earth faster than light.
+    if (_jyotish_is_finite(lon) == 0 || _jyotish_is_finite(lat) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_EPHEMERIS, "SPK kernel has no direction from the Earth to {i} at JD {}",
+          body, load64(&jd_tt));
+    }
     return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, lat, dist_km / _JYOTISH_JPL_AU_KM,
-      jd_tt);
+      jd_tt, err);
 }

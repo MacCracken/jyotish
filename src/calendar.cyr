@@ -130,8 +130,8 @@ fn jyotish_unix_to_jd(timestamp): f64 {
 }
 
 # The Unix time of the JD `jd`, its fraction of a second floored toward −∞. A value within 1 ms of a whole second goes
-# to it first, which absorbs the 40 µs a JD of now resolves, so jyotish_jd_to_unix(jyotish_unix_to_jd(t)) is t. A NaN
-# gives 0, and a value past an i64 the nearest one.
+# to it first, which absorbs the 40 µs a JD of now resolves, so jyotish_jd_to_unix(jyotish_unix_to_jd(t)) is t for some
+# 300,000 years either way, where a JD resolves that much. A NaN gives 0, and a value past an i64 the nearest one.
 #must_use
 fn jyotish_jd_to_unix(jd: f64): i64 {
     var s: f64 = (jd - JYOTISH_JD_UNIX_EPOCH) * 86400.0;

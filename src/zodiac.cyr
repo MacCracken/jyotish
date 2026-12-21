@@ -203,9 +203,15 @@ fn jyotish_modality_from_json(out, p, n, err: *JyotishError): i64 {
 # beginning, in [0, 30).
 struct JyotishSignPosition { sign; degrees_in_sign: f64; }
 
-# Puts at `out` the tropical sign of the ecliptic longitude `longitude_deg`, any number of degrees, and returns
-# JYOTISH_ERR_NONE. A longitude that is not finite is in Aries, at a NaN, as in 1.1.0.
+# Puts at `out` the tropical sign of the ecliptic longitude `longitude_deg`, any number of degrees. One that is not
+# finite is JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was: 1.1.0 has it in Aries, at a NaN (ADR 002 row 22).
 fn jyotish_tropical_sign(out: *JyotishSignPosition, longitude_deg: f64): i64 {
+    if (_jyotish_is_finite(longitude_deg) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    return _jyotish_sign_of(out, longitude_deg);
+}
+
+# jyotish_tropical_sign of any number: a NaN's sign is Aries.
+fn _jyotish_sign_of(out: *JyotishSignPosition, longitude_deg: f64): i64 {
     var lon: f64 = jyotish_normalize_degrees(longitude_deg);
     var index = f64_to_i64_sat(lon / 30.0);
     if (index > 11) { index = 11; }
@@ -214,9 +220,9 @@ fn jyotish_tropical_sign(out: *JyotishSignPosition, longitude_deg: f64): i64 {
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` the sidereal sign, by Lahiri, of the apparent tropical longitude `longitude_deg` at the JD `jd` of TT,
-# and returns JYOTISH_ERR_NONE. The longitude is of the true equinox of date, as `apparent` gives it, and the true
-# ayanamsa is taken off.
+# Puts at `out` the sidereal sign, by Lahiri, of the apparent tropical longitude `longitude_deg` at the JD `jd` of TT.
+# The longitude is of the true equinox of date, as `apparent` gives it, and the true ayanamsa is taken off. A longitude
+# or a JD that leaves no number is JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was.
 fn jyotish_sidereal_sign(out: *JyotishSignPosition, longitude_deg: f64, jd: f64): i64 {
     return jyotish_tropical_sign(out, jyotish_tropical_to_sidereal(longitude_deg, jd));
 }

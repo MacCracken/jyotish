@@ -3,8 +3,9 @@
 # own: serde's rules
 #
 # A `_to_json` function appends what serde_json writes for the same value of 1.1.0's type, byte for byte. A `_from_json`
-# function reads what serde_json reads. Both return JYOTISH_ERR_NONE or the code of what went wrong, and change their
-# output only when they succeed.
+# function reads what serde_json reads, but that nesting past 128 levels and half a surrogate pair are refused in a
+# field it does not know too, which serde_json passes over (ADR 002 row 23). Both return JYOTISH_ERR_NONE or the code of
+# what went wrong, and change their output only when they succeed.
 
 # ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 # Each appends to `out` and returns JYOTISH_ERR_NONE or JYOTISH_ERR_OUT_OF_MEMORY, so a codec ORs the results. On a

@@ -282,7 +282,8 @@ case("parallax.horizontal_parallax_au", of(dist), parallax.horizontal_parallax_a
 case("parallax.parallax_in_altitude", lambda r: (r.uniform(-90.0, 90.0), r.uniform(0.0, 1.03)), parallax.parallax_in_altitude, lambda h, p: p * TR.cos(h * S.deg()), "r")
 case("parallax.topocentric_moon", moon_args, lambda *a: parallax.topocentric_moon(*a[:5], a[5:]), X.topocentric, "pp", old=lambda *a: v110.topocentric_moon(*a[:5], a[5:]),
      edges=((120.0, 90.0, 384400.0, 30.0, 23.44, 45.0, 0.0, 0.0), (120.0, 89.999999, 384400.0, 30.0, 23.44, 45.0, 0.0, 0.0)))
-case("parallax.correct_lunar_position", lambda r: (jd(r), *observer(r)), lambda t, *o: parallax.correct_lunar_position(t, o), X.correct_lunar_position, "pp", cost=45)
+case("parallax.correct_lunar_position", lambda r: (jd(r), *observer(r)), lambda t, *o: parallax.correct_lunar_position(t, o), X.correct_lunar_position, "pp", cost=45,
+     old=lambda t, *o: v110.correct_lunar_position(t, o))
 for _b in BODIES:
     _cost = 90 if _b in OUTER else 45 if _b == "Moon" else 16
     case(f"physical.apparent_diameter({_b})", of(jd), lambda t, b=_b: physical.apparent_diameter(b, t), lambda t, b=_b: X.diameter(b, t), "r", cost=_cost,
@@ -321,9 +322,11 @@ for _s in ("Equal", "WholeSign", "Porphyry"):
 case("house.compute_houses(Placidus)", lambda r: (lambda e: (lon(r), r.choice((r.uniform(-1.0, 1.0), sgn(r) * (1.0 - lg(r, 1e-3, 0.5)))) * (89.999 - e), e))(eps(r)),
      lambda a, b, c: house.compute_houses("Placidus", a, b, c), lambda a, b, c, s: X.houses("Placidus", a, b, c, s), "*g", cost=2,
      prepare=lambda a, b, c: house.compute_houses("Placidus", a, b, c))
-case("aspect.angular_separation", of(lon, lon), aspect.angular_separation, X.circle_separation, "g")
+case("aspect.angular_separation", lambda r: r.choice((of(lon, lon), near_an_aspect))(r), aspect.angular_separation, X.circle_separation, "g", old=v110.angular_separation)
 def near_an_aspect(r):
     a = r.uniform(0.0, 360.0)
+    if r.random() < 0.3:                                                     # beside exact, down to a hundred-thousandth of a degree
+        return a, a + sgn(r) * (r.choice((0.0, 60.0, 90.0, 120.0, 180.0)) + sgn(r) * lg(r, 1e-5, 1.0))
     return a, a + sgn(r) * (r.choice((0.0, 60.0, 90.0, 120.0, 180.0)) + r.uniform(-12.0, 12.0))
 
 

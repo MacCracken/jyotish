@@ -133,8 +133,9 @@ fn stations() {
     assert_eq(close(v.jd, retrograde[0], 0.000001), 1, "transit's, where it turns retrograde");
     e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_SATURN, J2000, 0);
     assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 400.0, "Saturn's is within 400 days");
+    v.jd = 7.0;
     e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_VENUS, F64_NAN, 0);
-    assert(e == JYOTISH_ERR_NONE && v.jd != v.jd, "and after a NaN Venus's is a NaN, as in 1.1.0");
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && v.jd == 7.0, "and there is none after a NaN");
 }
 
 # 1 when each of the module's five functions refuses `planet`, for the reason JYOTISH_ERR_INVALID_PARAMETER, and writes

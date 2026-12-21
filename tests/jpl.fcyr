@@ -201,6 +201,9 @@ fn ask(spk: *JyotishSpkFile, why: *JyotishError, round) {
         given = given + 1;
         e = jyotish_spk_file_state_et(spk, &t, &t + 24, target, center, et, why);
         want(e == JYOTISH_ERR_NONE && memeq(&s, &t, 48) == 1, "a state asked again is another", round);
+        var finite = 0;
+        for (var j = 0; j < 6; j += 1) { finite += _jyotish_is_finite(s[j]); }
+        want(finite == 6, "a state that is given is no number", round);
     } else {
         var kept = 0;
         for (var j = 0; j < 6; j += 1) { kept += s[j] == 7.0; }
@@ -215,6 +218,9 @@ fn ask(spk: *JyotishSpkFile, why: *JyotishError, round) {
     if (e == JYOTISH_ERR_NONE) {
         given = given + 1;
         want(planet < 10 && out.position_type == JYOTISH_POSITION_TYPE_APPARENT, "a place is not tagged", round);
+        var p: JyotishPlanetaryPosition = out.position;
+        var whole = _jyotish_is_finite(p.longitude_deg) == 1 && _jyotish_is_finite(p.latitude_deg) == 1;
+        want(whole == 1 && _jyotish_is_finite(p.distance_au) == 1, "a place that is given is no number", round);
     } else {
         var silent = out.position_type == 77 && why.code == e && why.msg.len > 0;
         want(silent, "a refused place wrote, or said nothing", round);

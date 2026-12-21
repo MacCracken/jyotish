@@ -34,7 +34,7 @@ while read -r f; do
     grep -q 'fl_poison_enable()' "$f" || fail "$f calls fl_live_count and never fl_poison_enable: it counts nothing"
 done < <(grep -l 'fl_live_count()' tests/*.tcyr tests/*.fcyr)
 # What stands for a consumer takes the bundle and calls public names alone.
-for f in tests/integration.tcyr tests/documentation.tcyr; do
+for f in tests/integration.tcyr tests/documentation.tcyr tests/buffers.tcyr tests/finite.tcyr; do
     [ "$(grep -h '^include ' "$f")" = 'include "dist/jyotish.cyr"' ] || fail "$f includes more than the bundle"
     grep -nE '\b_(jyotish|JYOTISH)_' "$f" | head -3 | grep . && fail "$f calls a private name"
 done

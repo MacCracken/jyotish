@@ -6,7 +6,7 @@ import math
 import random
 
 import golden as G
-from emit.calendar import outcome
+from emit.calendar import given, outcome
 from model import top2013 as TP
 
 PLANETS = ("Jupiter", "Saturn", "Uranus", "Neptune", "Pluto")
@@ -23,15 +23,15 @@ def emit():
     m = G.Module("top2013")
     rng = random.Random(2013)
     whole, TP.evaluate = TP.evaluate, functools.cache(TP.evaluate)      # four functions of a date share its sums
-    jds = [2451545.0, 2411545.0, 2431545.0, 2268923.5, 2634166.5, 2451545.0 - 4 * 365250.0, 2451545.0 + 4 * 365250.0, 1e300, -1e300]
+    jds = [2451545.0, 2411545.0, 2431545.0, 2268923.5, 2634166.5, 2451545.0 - 4 * 365250.0, 2451545.0 + 4 * 365250.0, 1e300, -1e300, 1e7, -2406280.0, -2406270.0, 2e7, -3e7]
     jds += [rng.uniform(2268923.5, 2634166.5) for _ in range(14)] + [rng.uniform(990557.5, 3912515.5) for _ in range(6)]
     for p in PLANETS:
         for jd in jds:
-            m.row("top2013::elliptic_elements", "C", [G.e("Planet", p), G.f(jd)], f(*TP.elliptic_elements(p, jd)))
+            m.row("top2013::elliptic_elements", "C", [G.e("Planet", p), G.f(jd)], given(lambda v: f(*v), TP.elliptic_elements, p, jd))
             for name, fn in PLACES:
-                m.row(f"top2013::{name}", "C", [G.e("Planet", p), G.f(jd)], f(*fn(p, jd)))
+                m.row(f"top2013::{name}", "C", [G.e("Planet", p), G.f(jd)], given(lambda v: f(*v), fn, p, jd))
             on = jd + rng.uniform(-1.0, 1.0)
-            m.row("top2013::planet_heliocentric_on", "C", [G.e("Planet", p), *f(jd, on)], f(*TP.planet_heliocentric_on(p, jd, on)))
+            m.row("top2013::planet_heliocentric_on", "C", [G.e("Planet", p), *f(jd, on)], given(lambda v: f(*v), TP.planet_heliocentric_on, p, jd, on))
     TP.evaluate = whole
     for p, jd in [(p, 2451545.0) for p in OTHERS] + [(p, jd) for p in ("Jupiter", "Sun") for jd in (math.nan, math.inf, -math.inf)]:
         m.row("top2013::elliptic_elements", "A", [G.e("Planet", p), G.f(jd)], outcome(TP.elliptic_elements, p, jd, kinds="f" * 6))

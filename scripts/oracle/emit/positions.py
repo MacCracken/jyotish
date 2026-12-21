@@ -7,7 +7,7 @@ import math
 import random
 
 import golden as G
-from emit.calendar import outcome
+from emit.calendar import given, outcome
 from model import aberration as AB
 from model import apparent as AP
 from model import elp2000 as EM
@@ -39,7 +39,7 @@ def emit_sun():
     for jd in dates(rng, 60, 20):
         for name in ("solar_longitude", "solar_distance_au", "solar_latitude", "equation_of_time", "solar_longitude_meeus", "solar_distance_au_meeus"):
             m.row(f"sun::{name}", "C", f(jd), f(getattr(SU, name)(jd)))
-        m.row("sun::solar_position", "C", f(jd), position(SU.solar_position(jd)))
+        m.row("sun::solar_position", "C", f(jd), given(position, SU.solar_position, jd))
     return m
 
 
@@ -54,7 +54,7 @@ def emit_moon():
         if k < 30:
             for name in ("lunar_longitude", "lunar_latitude", "lunar_distance_km", "lunar_distance_au"):
                 m.row(f"moon::{name}", "C", f(jd), f(getattr(MO, name)(jd)))
-            m.row("moon::lunar_position", "C", f(jd), position(MO.lunar_position(jd)))
+            m.row("moon::lunar_position", "C", f(jd), given(position, MO.lunar_position, jd))
     powers.series, EM.Powers = series, powers
     return m
 
@@ -70,13 +70,13 @@ def emit_planetary():
         m.row("planetary::earth_heliocentric", "C", f(jd), f(*PL.earth_heliocentric(jd)))
         for p in PL.PLANETS:
             at = [G.e("Planet", p), G.f(jd)]
-            m.row("planetary::heliocentric", "C", at, f(*PL.heliocentric(p, jd)))
-            m.row("planetary::compute_position", "C", at, position(PL.compute_position(p, jd)))
-            m.row("planetary::compute_position_meeus", "C", at, position(PL.compute_position_meeus(p, jd)))
+            m.row("planetary::heliocentric", "C", at, given(lambda v: f(*v), PL.heliocentric, p, jd))
+            m.row("planetary::compute_position", "C", at, given(position, PL.compute_position, p, jd))
+            m.row("planetary::compute_position_meeus", "C", at, given(position, PL.compute_position_meeus, p, jd))
             on = jd + rng.uniform(-1.0, 1.0)
-            m.row("planetary::heliocentric_on", "C", [*at, G.f(on)], f(*PL.heliocentric_on(p, jd, on)))
+            m.row("planetary::heliocentric_on", "C", [*at, G.f(on)], given(lambda v: f(*v), PL.heliocentric_on, p, jd, on))
         if k < 8:
-            m.row("planetary::compute_all_positions", "C", f(jd), [x for q in PL.compute_all_positions(jd) for x in position(q)])
+            m.row("planetary::compute_all_positions", "C", f(jd), given(lambda all_: [x for q in all_ for x in position(q)], PL.compute_all_positions, jd))
     for p, jd in [("Sun", 2451545.0), ("Moon", 2451545.0), ("Sun", math.nan), ("Jupiter", math.nan), ("Pluto", math.inf)]:
         for name in ("heliocentric", "compute_position"):
             m.row(f"planetary::{name}", "A", [G.e("Planet", p), G.f(jd)], outcome(getattr(PL, name), p, jd, kinds=""))
@@ -85,9 +85,9 @@ def emit_planetary():
     for jd in (math.nan, -math.inf):
         m.row("planetary::compute_all_positions", "A", f(jd), outcome(PL.compute_all_positions, jd, kinds=""))
         for p in ("Mercury", "Venus", "Mars"):
-            m.row("planetary::compute_position", "C", [G.e("Planet", p), G.f(jd)], position(PL.compute_position(p, jd)))
+            m.row("planetary::compute_position", "A", [G.e("Planet", p), G.f(jd)], outcome(PL.compute_position, p, jd, kinds=""))
         for p in PL.PLANETS:
-            m.row("planetary::compute_position_meeus", "C", [G.e("Planet", p), G.f(jd)], position(PL.compute_position_meeus(p, jd)))
+            m.row("planetary::compute_position_meeus", "A", [G.e("Planet", p), G.f(jd)], outcome(PL.compute_position_meeus, p, jd, kinds=""))
     for name, fn in whole.items():
         setattr(PL, name, fn)
     for _ in range(150):
@@ -144,7 +144,7 @@ def emit_aberration():
             row += [rng.uniform(0.0, 360.0), 0.9856 / (a * math.sqrt(a)), rng.uniform(-7.0, 7.0), rng.uniform(-1e-6, 1e-6), a, rng.uniform(-1e-7, 1e-7) * a]
         orbits.append(tuple(row))
     for jd, *c in orbits:
-        m.row("aberration::light_time_correction", "C", f(jd, *c), f(*AB.light_time_correction(jd, orbit_at(*c[:6]), orbit_at(*c[6:]))))
+        m.row("aberration::light_time_correction", "C", f(jd, *c), given(lambda v: f(*v), AB.light_time_correction, jd, orbit_at(*c[:6]), orbit_at(*c[6:])))
     for v in [tuple(c) for c in ((rng.uniform(0.0, 360.0), rng.uniform(-20.0, 20.0), rng.uniform(0.3, 50.0), rng.uniform(0.0, 360.0), rng.uniform(-0.01, 0.01), rng.uniform(0.98, 1.02))
                                  for _ in range(60))]:
         m.row("aberration::geocentric_vector", "C", f(*v), f(*AB.geocentric_vector(*v)))
@@ -168,8 +168,8 @@ def emit_apparent():
         m.row(f"apparent::{name}", "C", [G.e("Planet", p), G.f(jd)], got)
     jds = [2451545.0, 2448724.5, 2415020.5, 2268923.5, 2634166.5, 1e300] + [rng.uniform(2268923.5, 2634166.5) for _ in range(12)]
     for k, jd in enumerate(jds):
-        m.row("apparent::apparent_sun", "C", f(jd), typed(AP.apparent_sun(jd), "Apparent"))
-        m.row("apparent::apparent_moon", "C", f(jd), typed(AP.apparent_moon(jd), "Apparent"))
+        m.row("apparent::apparent_sun", "C", f(jd), given(lambda x: typed(x, "Apparent"), AP.apparent_sun, jd))
+        m.row("apparent::apparent_moon", "C", f(jd), given(lambda x: typed(x, "Apparent"), AP.apparent_moon, jd))
         for p in PL.PLANETS:
             row("apparent_position", p, jd, lambda x: typed(x, "Apparent"))
         for p in ("Sun", "Moon", *PL.PLANETS) if k < 6 else ("Sun", "Moon", "Mars"):
@@ -183,9 +183,9 @@ def emit_apparent():
         m.row("apparent::apparent_position", "A", [G.e("Planet", p), G.f(jd)], outcome(AP.apparent_position, p, jd, kinds=""))
     for name in ("aberrated_lon_lat", "apparent_lon_lat", "apparent_longitude", "geometric_position"):
         m.row(f"apparent::{name}", "A", [G.e("Planet", "Saturn"), G.f(nan)], outcome(getattr(AP, name), "Saturn", nan, kinds=""))
-    m.row("apparent::apparent_position", "C", [G.e("Planet", "Mars"), G.f(nan)], typed(AP.apparent_position("Mars", nan), "Apparent"))
-    m.row("apparent::apparent_sun", "C", f(nan), typed(AP.apparent_sun(nan), "Apparent"))
-    m.row("apparent::apparent_moon", "C", f(math.inf), typed(AP.apparent_moon(math.inf), "Apparent"))
+    m.row("apparent::apparent_position", "A", [G.e("Planet", "Mars"), G.f(nan)], outcome(AP.apparent_position, "Mars", nan, kinds=""))
+    m.row("apparent::apparent_sun", "A", f(nan), outcome(AP.apparent_sun, nan, kinds=""))
+    m.row("apparent::apparent_moon", "A", f(math.inf), outcome(AP.apparent_moon, math.inf, kinds=""))
     for name, fn in kept.items():
         setattr(AP, name, fn)
     return m

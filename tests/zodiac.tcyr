@@ -138,9 +138,12 @@ fn refusals() {
     fl_fail_after(0 - 1);
     assert(e == JYOTISH_ERR_OUT_OF_MEMORY && text.len == 0, "without memory a name is not written either");
     jyotish_buf_drop(&text);
-    var nowhere: f64 = degrees_of(F64_NAN);
-    assert(sign_of(F64_INFINITY) == JYOTISH_SIGN_ARIES && nowhere != nowhere,
-      "no longitude is Aries at a NaN, as in 1.1.0");
+    var at: JyotishSignPosition;
+    at.sign = 77;
+    var bad = JYOTISH_ERR_INVALID_PARAMETER;
+    assert(jyotish_tropical_sign(&at, F64_INFINITY) == bad && jyotish_tropical_sign(&at, F64_NAN) == bad
+      && at.sign == 77, "what is no longitude has no sign");
+    assert(jyotish_sidereal_sign(&at, 45.0, F64_NAN) == bad && at.sign == 77, "nor at what is no date");
 }
 
 # Runs the groups.

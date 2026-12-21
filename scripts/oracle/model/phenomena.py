@@ -1,7 +1,7 @@
 """phenomena.rs: elongations, stations, oppositions and conjunctions of the planets."""
 from .apparent import aberrated_lon_lat
 from .coords import normalize_degrees
-from .num import abs_, invalid, signum, to_degrees
+from .num import abs_, finite_at, invalid, signum, to_degrees
 from .physical import separation
 from .summing import find_root
 from .transit import half_turn, longitude_rate
@@ -19,7 +19,7 @@ def elongation_from_sun(planet, jd):
         raise invalid("elongation is not defined for Sun or Moon")
     sun, body = aberrated_lon_lat("Sun", jd), aberrated_lon_lat(planet, jd)
     psi = to_degrees(separation(*body, *sun))
-    return -psi if normalize_degrees(body[0] - sun[0]) > 180.0 else psi
+    return finite_at(jd, -psi if normalize_degrees(body[0] - sun[0]) > 180.0 else psi)
 
 
 def elongation_rate(planet, jd):

@@ -419,6 +419,31 @@ fn malformed() {
     assert_eq(asked(301, 0, 0.0), JYOTISH_ERR_NONE, "and the open kernel still answers");
 }
 
+# Records that open and hold no state, and bodies in one place (the audit of 2.0.0).
+fn no_state() {
+    test_group("a record without a state, and two bodies in one place");
+    var none = JYOTISH_ERR_EPHEMERIS;
+    var au: f64 = _JYOTISH_JPL_AU_KM;
+    for (var k = 0; k < 4; k += 1) {
+        spk_begin(0);
+        spk_line("SUN", 10, 0, DAY, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        var speed: f64 = 30.0;
+        if (k == 3) { speed = 400000.0; }
+        spk_line("EARTH", 399, 0, DAY, au, 0.0, 0.0, 0.0, speed, 0.0);
+        var x: f64 = 1.5 * au;
+        if (k == 0) { x = F64_NAN; }
+        if (k == 1) { x = F64_INFINITY; }
+        if (k == 2) { x = au; }
+        spk_line("MARS", 4, 0, DAY, x, 0.0, 0.0, 0.0, 30.0 * f64_from(k == 2), 0.0);
+        assert_eq(open_made(spk), JYOTISH_ERR_NONE, "the kernel opens");
+        if (k < 2) { assert_eq(told(asked(4, 0, 0.0), none, "no finite state"), 1, "its coefficient is no number"); }
+        var at: JyotishTypedPosition;
+        at.position_type = 77;
+        var e = jyotish_spk_file_apparent_position(spk, &at, JYOTISH_PLANET_MARS, 2451545.0, err);
+        assert(e == none && at.position_type == 77, "and Mars has no apparent place");
+    }
+}
+
 # A file that is cut while it is open.
 fn cut_while_open() {
     test_group("a file cut while its kernel is open");
@@ -668,6 +693,7 @@ fn main(): i64 {
     chains();
     refusals();
     malformed();
+    no_state();
     cut_while_open();
     records_held();
     numbers();

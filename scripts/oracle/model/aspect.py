@@ -8,7 +8,8 @@ DEFAULT = [(k, ORB[k]) for k in ANGLE]
 
 
 def angular_separation(lon1, lon2):
-    diff = normalize_degrees(lon1 - lon2)
+    """Of the difference's size: a negative one turned into the circle loses the digits of a small separation (A18)."""
+    diff = normalize_degrees(abs_(lon1 - lon2))
     return 360.0 - diff if diff > 180.0 else diff
 
 

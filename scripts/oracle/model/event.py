@@ -2,7 +2,7 @@
 import math
 
 from . import calendar
-from .apparent import aberrated_lon_lat, apparent_sun
+from .apparent import aberrated_lon_lat, apparent_longitude
 from .aspect import angular_separation
 from .coords import normalize_degrees
 from .num import abs_, ceil, ephemeris_error, fixed, invalid, max_, shown, to_int
@@ -21,7 +21,7 @@ def next_season(season, jd):
     target = SEASONS[season]
 
     def sun(t):
-        return apparent_sun(t)[1]
+        return apparent_longitude("Sun", t)
 
     def f(t):
         return half_turn(sun(t) - target)

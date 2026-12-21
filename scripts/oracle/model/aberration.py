@@ -3,7 +3,7 @@ import published as P
 
 from .calendar import julian_centuries
 from .coords import deg_to_rad, normalize_degrees, rad_to_deg
-from .num import abs_, atan2, copysign, cos, max_, sin, sqrt
+from .num import abs_, atan2, copysign, cos, finite_at, max_, sin, sqrt
 
 C_AU_DAY = 173.14463267424034                                            # c · 86400 / au, rounded once (F6)
 SUN_SCHWARZSCHILD_AU = float(P.erfa_frames()["srs"])
@@ -47,7 +47,7 @@ def light_time_correction(jd, planet_at_jd, earth_at_jd):
         p = planet_at_jd(jd - tau)
         tau = light_time(geocentric_vector(*p, *e)[3])
     x, y, z, dist = geocentric_vector(*p, *e)
-    return normalize_degrees(rad_to_deg(atan2(y, x))), rad_to_deg(atan2(z, sqrt(x * x + y * y))), dist, tau
+    return finite_at(jd, normalize_degrees(rad_to_deg(atan2(y, x))), rad_to_deg(atan2(z, sqrt(x * x + y * y))), dist, tau)
 
 
 def annual_aberration(sun_lon, obj_lon, obj_lat, obliquity, jd_tt):

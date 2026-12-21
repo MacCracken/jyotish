@@ -199,3 +199,24 @@ fn _jyotish_fail4(err: *JyotishError, code, text: cstring, a, b, c, d): i64 {
 fn _jyotish_fail(err: *JyotishError, code, text: cstring, a, b): i64 {
     return _jyotish_fail4(err, code, text, a, b, 0, 0);
 }
+
+# JYOTISH_ERR_NONE when the `n` f64s at `p`, a result for the JD `jd`, are all finite: a success never holds a NaN or an
+# infinity (ADR 002 row 22). Otherwise JYOTISH_ERR_INVALID_PARAMETER for a `jd` that is not finite itself, and
+# JYOTISH_ERR_MATH for one so far off that the formulas pass an f64's range, with the reason in `err`.
+#must_use
+fn _jyotish_check_result(p: *f64, n, jd: f64, err: *JyotishError): i64 {
+    var k = 0;
+    while (k < n && _jyotish_is_finite(p[k]) == 1) { k = k + 1; }
+    if (k == n) { return JYOTISH_ERR_NONE; }
+    if (_jyotish_is_finite(jd) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_MATH, "no finite result at JD {}", load64(&jd), 0);
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "Julian date must be finite, got {}", load64(&jd), 0);
+}
+
+# Puts `x`, a result for the JD `jd`, at `out`, or refuses it as _jyotish_check_result does, with `out` as it was.
+fn _jyotish_give(out: *f64, x: f64, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_check_result(&x, 1, jd, err);
+    if (e == JYOTISH_ERR_NONE) { out[0] = x; }
+    return e;
+}

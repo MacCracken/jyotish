@@ -92,8 +92,9 @@ fn _jyotish_ask_place(cb: *fn, ctx, call: *JyotishPlaceCall, jd: f64): i64 {
 #
 # `planet_at` and `earth_at` are functions `fn cb(ctx, call: *JyotishPlaceCall): i64` that fill what is at `call` and
 # return JYOTISH_ERR_NONE; each is given its own context, `planet_ctx` or `earth_ctx`, untouched. A null function is
-# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0. Any other code that one of them returns comes
-# straight back, with `err` left to it. On either, `out` is as it was.
+# JYOTISH_ERR_INVALID_PARAMETER, and so is a JD that is not finite, while places that leave no finite result are
+# JYOTISH_ERR_MATH, with the reason in `err`, which may be 0. Any other code that one of them returns comes straight
+# back, with `err` left to it. On each, `out` is as it was.
 fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx, earth_at: *fn, earth_ctx,
   err: *JyotishError): i64 {
     if (planet_at == 0 || earth_at == 0) {
@@ -115,10 +116,14 @@ fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx,
         tau = jyotish_light_time(v[3]);
     }
     var lon, lat = _jyotish_vector_direction(&v);
-    out[0] = lon;
-    out[1] = lat;
-    out[2] = v[3];
-    out[3] = tau;
+    var r: f64[4];
+    r[0] = lon;
+    r[1] = lat;
+    r[2] = v[3];
+    r[3] = tau;
+    code = _jyotish_check_result(&r, 4, jd, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    for (var k = 0; k < 4; k += 1) { out[k] = r[k]; }
     return JYOTISH_ERR_NONE;
 }
 
@@ -127,7 +132,9 @@ fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx,
 # The annual aberration (Δλ, Δβ) in degrees, to add to a geometric place, at the JD `jd_tt` of TT (Meeus 23.2).
 # `sun_lon` is the Sun's geometric longitude, `obj_lon` and `obj_lat` the body's, all in degrees. The eccentricity and
 # perihelion of the Earth's orbit are those of the date, where 1.1.0 has J2000.0's (ADR 002 A7): hence `jd_tt`, which
-# 1.1.0 does not take (row 17). `obliquity` is not used, as in 1.1.0, which keeps it for a fuller theory.
+# 1.1.0 does not take (row 17). `obliquity` is not used, as in 1.1.0, which keeps it for a fuller theory. The formula is
+# of the first order: within 0.1″ to half a degree from the ecliptic's poles, and no use nearer, where a latitude can
+# come out past 90°.
 #must_use
 fn jyotish_annual_aberration(sun_lon: f64, obj_lon: f64, obj_lat: f64, obliquity: f64, jd_tt: f64): (f64, f64) {
     var t: f64 = jyotish_julian_centuries(jd_tt);

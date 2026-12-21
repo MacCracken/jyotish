@@ -95,10 +95,12 @@ struct JyotishAspect { kind; separation: f64; orb: f64; strength: f64; }
 # An aspect to look for and the orb in degrees it may have: the pair `(AspectKind, f64)` of 1.1.0's slices.
 struct JyotishAspectOrb { kind; max_orb: f64; }
 
-# The shorter arc between two ecliptic longitudes, in degrees in [0, 180].
+# The shorter arc between two ecliptic longitudes, in degrees in [0, 180], the same whichever comes first. It is of the
+# difference's size: 1.1.0 turns a negative one into the circle first, which costs a small arc its last digits (ADR 002
+# A18).
 #must_use
 fn jyotish_angular_separation(lon1: f64, lon2: f64): f64 {
-    var diff: f64 = jyotish_normalize_degrees(lon1 - lon2);
+    var diff: f64 = jyotish_normalize_degrees(f64_abs(lon1 - lon2));
     if (diff > 180.0) { return 360.0 - diff; }
     return diff;
 }

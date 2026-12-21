@@ -3,13 +3,13 @@ import math
 
 from . import aberration, elp2000, parallax, physical
 from .apparent import aberrated_lon_lat
-from .calendar import gmst_degrees, gregorian_to_jd, julian_centuries
+from .calendar import gmst_degrees, gregorian_to_jd, julian_centuries, local_sidereal_time_tt
 from .coords import deg_to_rad, mean_obliquity, normalize_degrees, rad_to_deg
 from .delta_t import delta_t_jd, historic_delta_t, long_term_parabola, observed_delta_t, predicted_delta_t, LONG_TERM_JOIN, OBSERVED
 from .frames import to_cartesian, to_spherical, vsop87_to_fk5
 from .num import (PI, abs_, acos, asin, atan, atan2, clamp, copysign, cos, fmod, invalid, math_error, shown, signum, sin, sin_cos, sqrt, tan, to_degrees,
                   to_radians)
-from .nutation import precession_ecliptic, precession_longitude
+from .nutation import precession_ecliptic, precession_longitude, true_obliquity
 from .planetary import compute_position, earth_heliocentric, heliocentric, heliocentric_to_geocentric
 from .summing import find_root
 from .sun import mean_anomaly_meeus, mean_longitude_meeus, solar_distance_au, solar_latitude, solar_longitude
@@ -140,6 +140,16 @@ def topocentric_moon(geo_lon, geo_lat, distance_km, lst_deg, obliquity_deg, obse
     lon_prime = atan2(sin_ra_p * cos_eps + sin_dec_p / cos_dec_p * sin_eps, cos_ra_p)
     lat_prime = asin(sin_dec_p * cos_eps - cos_dec_p * sin_eps * sin_ra_p)
     return normalize_degrees(rad_to_deg(lon_prime)), rad_to_deg(lat_prime)
+
+
+def correct_lunar_position(jd_tt, observer):
+    lon, lat, dist = elp2000.lunar_coordinates(jd_tt)
+    return topocentric_moon(lon, lat, dist, local_sidereal_time_tt(jd_tt, observer[1]), true_obliquity(jd_tt), observer)
+
+
+def angular_separation(lon1, lon2):
+    diff = normalize_degrees(lon1 - lon2)
+    return 360.0 - diff if diff > 180.0 else diff
 
 
 def apparent_diameter(planet, jd):

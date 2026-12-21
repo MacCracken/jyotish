@@ -177,3 +177,10 @@ def math_error(message):
 
 def ephemeris_error(message):
     return JyotishError("EphemerisError", message)
+
+
+def finite_at(jd, *values):
+    """The values, when every number of them is finite: a success never holds another (ADR 002 row 22)."""
+    if all(is_finite(x) for x in values if isinstance(x, float)):
+        return values if len(values) != 1 else values[0]
+    raise math_error(f"no finite result at JD {shown(jd)}") if is_finite(jd) else invalid(f"Julian date must be finite, got {shown(jd)}")

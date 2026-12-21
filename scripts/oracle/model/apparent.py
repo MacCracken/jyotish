@@ -5,7 +5,7 @@ from .calendar import julian_centuries
 from .coords import mean_obliquity, normalize_degrees
 from .delta_t import tt_to_unix
 from .frames import to_cartesian, to_spherical
-from .num import abs_, invalid, sqrt
+from .num import abs_, finite_at, invalid, sqrt
 from .nutation import nutation_longitude
 from .planetary import compute_position, earth_heliocentric, heliocentric_on, heliocentric_to_geocentric
 
@@ -54,7 +54,7 @@ def aberrated(planet, jd):
 
 def _apparent(planet, jd):
     lon, lat, dist = aberrated(planet, jd)
-    return planet, normalize_degrees(lon + nutation_longitude(jd)), lat, dist, tt_to_unix(jd)
+    return finite_at(jd, planet, normalize_degrees(lon + nutation_longitude(jd)), lat, dist, tt_to_unix(jd))
 
 
 def apparent_position(planet, jd):

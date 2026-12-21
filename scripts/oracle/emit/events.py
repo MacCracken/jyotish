@@ -11,7 +11,7 @@ import re
 
 import golden as G
 import rustsrc as R
-from emit.calendar import outcome
+from emit.calendar import given, outcome
 from model import eclipse as EC
 from model import event as EV
 from model import phase as PH
@@ -156,7 +156,7 @@ def emit_transit():
         kind, out = found(lambda x: [G.e("Sign", x[0]), G.f(x[1])], TR.next_ingress, b, jd)
         m.row("transit::next_ingress", kind, body(b, jd), out)
         if kind == "D":
-            i, j = (TR.SIGNS.index(s) for s in (TR.next_ingress(b, jd)[0], TR.tropical_sign(TR.apparent_longitude(b, jd))[0]))
+            i, j = (TR.SIGNS.index(s) for s in (TR.next_ingress(b, jd)[0], TR.sign_of(TR.apparent_longitude(b, jd))[0]))
             retro += i == (j - 1) % 12
     if retro < 3:
         raise ValueError(f"events.py: only {retro} of the ingresses are retrograde")
@@ -202,7 +202,7 @@ def emit_phenomena():
     planets = BODIES[2:]
     for b in planets:
         for jd in [J2000, 2460310.5, *(rng.uniform(1356173.5, 3547272.5) for _ in range(12))] + ([math.nan] if b == "Venus" else []):
-            m.row("phenomena::elongation_from_sun", "C", body(b, jd), f(PN.elongation_from_sun(b, jd)))
+            m.row("phenomena::elongation_from_sun", "C", body(b, jd), given(f, PN.elongation_from_sun, b, jd))
     # Greatest elongations: from J2000.0, from before, at and just after one, and from other centuries.
     top = PN.next_greatest_elongation("Mercury", 2460380.0)[2]
     asked = [("next_greatest_elongation", "Mercury", jd) for jd in [J2000, 2460380.0, *beside(top, -0.4, -0.1, -2.0, -1e-7, 1e-7), rng.uniform(1356173.5, 3547272.5)]]

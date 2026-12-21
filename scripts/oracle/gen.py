@@ -123,7 +123,8 @@ TABLED = {("elp2000/mod.rs", "POW_LEN")}
 # Constants of a method the port has another for.
 REPLACED = {("phenomena.rs", "BISECT_ITERS"): "the passes of the golden-section search, for which the port has the zero of the rate (ADR 002 A15)",
             ("riseset.rs", "MOON_RISE_SET_ALTITUDE"): "the Moon's mean altitude, for which the port has the one of her parallax (ADR 002 A2)",
-            ("jpl/daf.rs", "RECORD_WORDS"): "what MAX_SUMMARIES is made of, and nothing else"}
+            ("jpl/daf.rs", "RECORD_WORDS"): "what MAX_SUMMARIES is made of, and nothing else",
+            ("top2013/mod.rs", "MAX_ARG"): "a bound on the tables' multipliers, which top2013_file holds them to as it writes them"}
 # What a constant without a source outside 1.1.0 and NAIF's own documents is.
 WHAT = {("jpl/mod.rs", "SOLAR_SYSTEM_BARYCENTER"): "NAIF's number of the solar system's barycentre", ("jpl/mod.rs", "EARTH_MOON_BARYCENTER"): "NAIF's number of the "
         "barycentre of the Earth and the Moon", ("jpl/mod.rs", "EARTH"): "NAIF's number of the Earth", ("jpl/mod.rs", "SUN"): "NAIF's number of the Sun",

@@ -3,7 +3,7 @@ import published as P
 
 from .calendar import julian_centuries
 from .coords import normalize_degrees
-from .num import to_int
+from .num import invalid, is_finite, shown, to_int
 from .nutation import OTHER, nutation_longitude, precession_longitude
 
 SIGNS = ("Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces")
@@ -12,6 +12,12 @@ LAHIRI_MEAN_AT_T0 = _TRUE - _NUT
 
 
 def tropical_sign(longitude_deg):
+    if not is_finite(longitude_deg):
+        raise invalid(f"longitude must be finite, got {shown(longitude_deg)}")
+    return sign_of(longitude_deg)
+
+
+def sign_of(longitude_deg):
     lon = normalize_degrees(longitude_deg)
     index = min(to_int(lon / 30.0, 0, 2 ** 64 - 1), 11)
     return SIGNS[index], lon - float(index) * 30.0

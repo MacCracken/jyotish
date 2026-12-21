@@ -39,7 +39,7 @@ fn buffers() {
     assert_eq(_jyotish_buf_clone(&c, &b, 24), JYOTISH_ERR_NONE, "a clone");
     store64(c.ptr, 77);
     assert_eq(load64(b.ptr), 0, "a write to the clone leaves the original");
-    assert_eq(c.cap, 1000, "a clone's capacity is its length");
+    assert_eq(c.cap, 24000, "a clone has room for its length, in bytes");
     jyotish_buf_drop(&b);
     assert_eq(load64(c.ptr + 24 * 999), 999, "the clone outlives the original");
     jyotish_buf_drop(&c);

@@ -6,8 +6,9 @@
 # with no light-time, aberration or nutation. The function whose name ends in _meeus takes both planets as Keplerian
 # orbits with JPL's mean elements.
 #
-# `jd` is a JD of TT throughout. The Sun, the Moon and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, and
-# from Jupiter on so is a JD that is not finite, with the reason in `err`, which may be 0, and the result as it was.
+# `jd` is a JD of TT throughout. The Sun, the Moon, a number that is no body and a JD that is not finite are
+# JYOTISH_ERR_INVALID_PARAMETER; a JD past what TOP2013 has an orbit for is JYOTISH_ERR_EPHEMERIS, and one past what an
+# f64 holds JYOTISH_ERR_MATH. The reason is then in `err`, which may be 0, and the result as it was.
 
 # ── the bodies ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -73,7 +74,7 @@ fn _jyotish_position_from(out: *JyotishPlanetaryPosition, planet, jd: f64, e_lon
     var e = _jyotish_heliocentric(&h, planet, jd, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     var lon, lat, r = _jyotish_heliocentric_to_geocentric(h[0], h[1], h[2], e_lon, e_lat, e_r);
-    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    return _jyotish_position_at(out, planet, lon, lat, r, jd, err);
 }
 
 # Puts at `out` the geocentric place of `planet` at the JD `jd` of TT.
@@ -160,7 +161,7 @@ fn _jyotish_kepler_heliocentric_j2000(el: *f64, t: f64): (f64, f64, f64) {
 
 # Puts at `out` the geocentric place of `planet` at the JD `jd` of TT from Keplerian orbits with JPL's mean elements for
 # 1800–2050 (Standish), the Earth's being that of the Earth and Moon's barycentre, precessed to the mean ecliptic and
-# equinox of date. It is good to arcminutes for the inner planets and Pluto, and to about 10′ for Jupiter and Saturn.
+# equinox of date. It is good to arcminutes for the inner planets and Pluto, to 11′ for Jupiter and 14′ for Saturn.
 fn jyotish_compute_position_meeus(out: *JyotishPlanetaryPosition, planet, jd: f64, err: *JyotishError): i64 {
     var e = _jyotish_planetary_check(planet, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
@@ -171,5 +172,5 @@ fn jyotish_compute_position_meeus(out: *JyotishPlanetaryPosition, planet, jd: f6
     var e_lon, e_lat, e_r = _jyotish_kepler_heliocentric_j2000(elements, t);
     var lon0, lat0, r = _jyotish_heliocentric_to_geocentric(h_lon, h_lat, h_r, e_lon, e_lat, e_r);
     var lon, lat = _jyotish_precess_ecliptic_from_j2000(lon0, lat0, t);
-    return jyotish_planetary_position_new(out, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    return _jyotish_position_at(out, planet, lon, lat, r, jd, err);
 }

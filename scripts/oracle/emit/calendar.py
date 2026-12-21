@@ -28,6 +28,14 @@ def outcome(fn, *args, kinds):
     return [G.i(x) if k == "i" else G.f(x) for k, x in zip(kinds, got, strict=True)]
 
 
+def given(shape, fn, *args):
+    """The tokens of what `fn` gives, as `shape` makes them, or of its refusal."""
+    try:
+        return shape(fn(*args))
+    except JyotishError:
+        return outcome(fn, *args, kinds="")
+
+
 def ulps(x, k):
     o = M.bits(x)
     o = o if o < 1 << 63 else -(o & (1 << 63) - 1)

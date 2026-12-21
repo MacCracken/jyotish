@@ -6,7 +6,7 @@ from .calendar import julian_centuries
 from .coords import deg_to_rad, normalize_degrees, rad_to_deg
 from .delta_t import tt_to_unix
 from .frames import vsop87d_to_iau2006
-from .num import abs_, asin, atan2, cos, hypot, invalid, sin, sqrt
+from .num import abs_, asin, atan2, cos, finite_at, hypot, invalid, sin, sqrt
 from .nutation import precess_ecliptic_from_j2000, precess_ecliptic_to_j2000
 
 PLANETS = ("Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto")
@@ -76,7 +76,7 @@ def compute_position(planet, jd):
     if planet in ("Sun", "Moon"):
         raise invalid("use sun/moon module for Sun/Moon positions")
     e = earth_heliocentric(jd)
-    return (planet, *heliocentric_to_geocentric(*heliocentric(planet, jd), *e), tt_to_unix(jd))
+    return finite_at(jd, planet, *heliocentric_to_geocentric(*heliocentric(planet, jd), *e), tt_to_unix(jd))
 
 
 def compute_all_positions(jd):
@@ -88,7 +88,7 @@ def compute_position_meeus(planet, jd):
         raise invalid("use sun/moon module for Sun/Moon positions")
     t = julian_centuries(jd)
     lon, lat, dist = heliocentric_to_geocentric(*kepler_heliocentric_j2000(ELEMENTS[planet], t), *kepler_heliocentric_j2000(EARTH_ELEMENTS, t))
-    return (planet, *precess_ecliptic_from_j2000(lon, lat, t), dist, tt_to_unix(jd))
+    return finite_at(jd, planet, *precess_ecliptic_from_j2000(lon, lat, t), dist, tt_to_unix(jd))
 
 
 __all__ = ["hypot"]

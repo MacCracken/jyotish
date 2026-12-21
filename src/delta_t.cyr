@@ -131,7 +131,9 @@ fn jyotish_delta_t(year: f64): f64 {
     if (year < first) {
         var printed: f64 = _jyotish_historic_delta_t(year);
         var d: f64 = year - _JYOTISH_DELTA_T_CORRECTION_ORIGIN;
-        return printed - _JYOTISH_DELTA_T_CORRECTION * d * d;
+        var dt: f64 = printed - _JYOTISH_DELTA_T_CORRECTION * d * d;
+        if (_jyotish_is_nan(dt) == 1) { return printed; }                    # ∞ − ∞, some 10¹⁵⁴ years ago
+        return dt;
     }
     return _jyotish_long_term_parabola(year);
 }
@@ -149,8 +151,9 @@ fn jyotish_delta_t_jd(jd: f64): f64 {
     return jyotish_delta_t(year);
 }
 
-# The TT of the JD `jd_ut1` of UT1: UT1 + ΔT. A round trip through jyotish_tt_to_ut1 is within a microsecond, ΔT being
-# taken at two dates a minute apart.
+# The TT of the JD `jd_ut1` of UT1: UT1 + ΔT. jyotish_tt_to_ut1 comes back to the 40 µs a JD resolves today; it takes
+# ΔT at a date that is ΔT away, so to 2 ms back to the year 500, 10 ms to −500 and 0.1 s before, and to a quarter of a
+# second beside a year where two of the polynomials meet.
 #must_use
 fn jyotish_ut1_to_tt(jd_ut1: f64): f64 {
     var dt: f64 = jyotish_delta_t_jd(jd_ut1);

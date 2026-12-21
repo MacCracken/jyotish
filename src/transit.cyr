@@ -91,8 +91,7 @@ fn jyotish_daily_motion(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
     var gain: f64[1];
     var e = _jyotish_longitude_gain(&gain, planet, jd, h, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
-    out[0] = gain[0] / (2.0 * h);
-    return JYOTISH_ERR_NONE;
+    return _jyotish_give(out, gain[0] / (2.0 * h), jd, err);
 }
 
 # Puts at `out` the rate of the apparent longitude of `planet` in degrees a day at the JD `jd`, by the central
@@ -180,7 +179,7 @@ fn _jyotish_apparent_sign(out, planet, jd: f64, err: *JyotishError): i64 {
     var e = _jyotish_apparent_longitude(&lon, planet, jd, err);
     if (e != JYOTISH_ERR_NONE) { return e; }
     var p: JyotishSignPosition;
-    jyotish_tropical_sign(&p, lon[0]);
+    _jyotish_sign_of(&p, lon[0]);
     store64(out, p.sign);
     return JYOTISH_ERR_NONE;
 }

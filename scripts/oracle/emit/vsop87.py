@@ -5,7 +5,7 @@ import math
 import random
 
 import golden as G
-from emit.calendar import outcome
+from emit.calendar import given, outcome
 from model import vsop87 as VS
 
 PLANETS = ("Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune")
@@ -19,7 +19,7 @@ def emit():
     for jd in jds:
         m.row("vsop87::earth_heliocentric", "C", [G.f(jd)], [G.f(x) for x in VS.earth_heliocentric(jd)])
         for p in PLANETS:
-            m.row("vsop87::planet_heliocentric", "C", [G.e("Planet", p), G.f(jd)], [G.f(x) for x in VS.planet_heliocentric(p, jd)])
+            m.row("vsop87::planet_heliocentric", "C", [G.e("Planet", p), G.f(jd)], given(lambda v: [G.f(x) for x in v], VS.planet_heliocentric, p, jd))
     for p in ("Sun", "Moon", "Pluto"):
         for jd in (2451545.0, math.nan):
             m.row("vsop87::planet_heliocentric", "A", [G.e("Planet", p), G.f(jd)], outcome(VS.planet_heliocentric, p, jd, kinds="fff"))

@@ -2,6 +2,27 @@
 
 All notable changes to jyotish are documented in this file.
 
+## [Unreleased]
+
+The audit of 2.0.0 ([2026-12-21](docs/audit/2026-12-21-audit.md)) and its repairs, for 2.0.1.
+
+### Fixed
+
+- **A heap overflow.** A `JyotishBuf` that had held a text, or a list of a shorter element, and was then given to `jyotish_eclipses_in_year`, `jyotish_brightest_stars` or
+  `jyotish_find_all_aspects` was written past its end: its capacity counted elements, and it counts bytes now. Until you have 2.0.1, use a new buffer for each kind of thing.
+- **A success holds finite numbers** (ADR 002 row 22). 26 functions returned `JYOTISH_ERR_NONE` with a NaN or an infinity for a date that is none, that passes an f64's
+  range, or that is past what TOP2013 has an orbit for, such as Pluto's after the year 16,000. They refuse now, say why, and leave the result as it was. A JPL kernel's
+  record without a state, and a body at the Earth's place, are `JYOTISH_ERR_EPHEMERIS`.
+- **`jyotish_correct_lunar_position`** is all on the true equinox (A17), which moves the Moon from a place on the Earth by up to 0.12″.
+- **`jyotish_angular_separation`** is the same to the bit whichever longitude comes first (A18), and the aspects with it.
+- `jyotish_topocentric_moon` refuses a distance that is not positive, where it gave a place. `jyotish_delta_t` is no NaN some 10¹⁵⁴ years ago.
+- Fourteen comments, and the migration guide on what a function does with a buffer that is not empty.
+
+### Added
+
+- `tests/buffers.tcyr`, one buffer for everything in every order, and `tests/finite.tcyr`, 20 functions at sixteen hard dates. The kernels' fuzzer holds every success to be
+  finite, and the truth gate draws small separations.
+
 ## [2.0.0] — 2026-12-21
 
 The port of the Rust crate 1.1.0 to Cyrius ([port plan](docs/development/jyotish-port-plan.md)): every module but the falak bridge, held by three accuracy gates, and the

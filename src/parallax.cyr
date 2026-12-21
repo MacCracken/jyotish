@@ -66,9 +66,21 @@ struct JyotishTopocentricCorrection { longitude_deg: f64; latitude_deg: f64; }
 # latitude. Her geocentric place is `geo_lon`, `geo_lat` in degrees and `distance_km`; `lst_deg` is the local sidereal
 # time and `obliquity_deg` the obliquity, in degrees. Her vector less the observer's, both on the ecliptic, in units of
 # her distance: it keeps its digits everywhere, where Meeus's way by the right ascension, which 1.1.0 takes, loses some
-# towards the ecliptic's poles (ADR 002 A16).
+# towards the ecliptic's poles (ADR 002 A16). A distance that is not positive is JYOTISH_ERR_INVALID_PARAMETER, and a
+# place that is not finite JYOTISH_ERR_MATH, with `out` as it was.
 fn jyotish_topocentric_moon(out: *JyotishTopocentricCorrection, geo_lon: f64, geo_lat: f64, distance_km: f64,
   lst_deg: f64, obliquity_deg: f64, observer: *JyotishObserver): i64 {
+    return _jyotish_topocentric(out, geo_lon, geo_lat, distance_km, lst_deg, obliquity_deg, observer, 0);
+}
+
+# jyotish_topocentric_moon with a reason in `err`, which may be 0.
+fn _jyotish_topocentric(out: *JyotishTopocentricCorrection, geo_lon: f64, geo_lat: f64, distance_km: f64,
+  lst_deg: f64, obliquity_deg: f64, observer: *JyotishObserver, err: *JyotishError): i64 {
+    var apart = distance_km > 0.0;                     # lit: no distance at all
+    if (apart == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "the Moon's distance must be positive, got {} km",
+          load64(&distance_km), 0);
+    }
     var rho_sin, rho_cos = _jyotish_observer_geocentric_params(observer);
     var sin_hp: f64 = _JYOTISH_PARALLAX_EARTH_RADIUS_KM / distance_km;
     var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
@@ -81,18 +93,41 @@ fn jyotish_topocentric_moon(out: *JyotishTopocentricCorrection, geo_lon: f64, ge
     var x: f64 = cos_lat * cos_lon - sin_hp * ox;
     var y: f64 = cos_lat * sin_lon - sin_hp * (oy * cos_eps + oz * sin_eps);
     var z: f64 = sin_lat - sin_hp * (oz * cos_eps - oy * sin_eps);
-    out.longitude_deg = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(y, x)));
-    out.latitude_deg = jyotish_rad_to_deg(_jyotish_atan2(z, _jyotish_hypot(x, y)));
+    var lon: f64 = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(y, x)));
+    var lat: f64 = jyotish_rad_to_deg(_jyotish_atan2(z, _jyotish_hypot(x, y)));
+    if (_jyotish_is_finite(lon) == 0 || _jyotish_is_finite(lat) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_MATH, "no finite topocentric place", 0, 0);
+    }
+    out.longitude_deg = lon;
+    out.latitude_deg = lat;
     return JYOTISH_ERR_NONE;
 }
 
-# Puts at `out` where the Moon is seen from `observer` at the JD `jd_tt` of TT: ELP/MPP02's geometric place, the local
-# sidereal time at the UT1 of that moment, and the true obliquity. Returns JYOTISH_ERR_NONE: 1.1.0's `Result` never
-# holds an error either, and `err` is left alone.
+# Puts at `out` where the Moon is seen from `observer` at the JD `jd_tt` of TT, on the mean equinox of date: ELP/MPP02's
+# geometric place, turned by the nutation, with the apparent sidereal time at the UT1 of that moment and the true
+# obliquity, and the nutation taken off again. 1.1.0 has the mean equinox and sidereal time with the true obliquity,
+# which is up to 0.12″ off (ADR 002 A17). A JD that is not finite, and an observer who is nowhere, are refused with
+# JYOTISH_ERR_INVALID_PARAMETER or JYOTISH_ERR_MATH and the reason in `err`, which may be 0, and `out` as it was.
 fn jyotish_correct_lunar_position(out: *JyotishTopocentricCorrection, jd_tt: f64, observer: *JyotishObserver,
   err: *JyotishError): i64 {
     var lon, lat, km = jyotish_elp2000_coordinates(jd_tt);
-    var lst: f64 = jyotish_local_sidereal_time_tt(jd_tt, observer.longitude_deg);
-    var eps: f64 = jyotish_true_obliquity(jd_tt);
-    return jyotish_topocentric_moon(out, lon, lat, km, lst, eps, observer);
+    var dpsi_as, deps = jyotish_nutation_components(jd_tt);
+    var dpsi: f64 = dpsi_as / 3600.0;                                           # lit: nutation_longitude's
+    var mean: f64 = jyotish_mean_obliquity(jyotish_julian_centuries(jd_tt));
+    var eps: f64 = mean + deps / 3600.0;                                        # lit: true_obliquity's
+    var cos_eps: f64 = _jyotish_cos(jyotish_deg_to_rad(eps));
+    var gmst: f64 = jyotish_local_sidereal_time_tt(jd_tt, observer.longitude_deg);
+    var place: f64[3];
+    place[0] = lon;
+    place[1] = lat;
+    place[2] = km;
+    var e = _jyotish_check_result(&place, 3, jd_tt, err);
+    var seen: JyotishTopocentricCorrection;
+    if (e == JYOTISH_ERR_NONE) {
+        e = _jyotish_topocentric(&seen, lon + dpsi, lat, km, gmst + dpsi * cos_eps, eps, observer, err);
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.longitude_deg = jyotish_normalize_degrees(seen.longitude_deg - dpsi);
+    out.latitude_deg = seen.latitude_deg;
+    return JYOTISH_ERR_NONE;
 }

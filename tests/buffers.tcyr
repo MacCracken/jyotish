@@ -1,0 +1,100 @@
+# buffers.tcyr — one buffer used for one thing after another, on the bundle: whatever it held before, a function that
+# fills it writes inside its memory and gives what it gives a new one. (The audit of 2.0.0: a buffer that had held a
+# text, or a shorter kind of element, was taken to have room for as many of a longer one.)
+
+include "dist/jyotish.cyr"
+
+const FILLERS = 8;           # the functions of fill()
+const ARRAYS = 4;            # the first of them that replace what the buffer held; the others append a text
+
+# Fills `out` by function `f`. Returns its code.
+fn fill(f, out: *JyotishBuf): i64 {
+    var pos: JyotishPlanetaryPosition;
+    var star: JyotishStar;
+    match f {
+        0 => { return jyotish_brightest_stars(out, 3); }
+        1 => { return jyotish_brightest_stars(out, 58); }
+        2 => {
+            jyotish_find_all_aspects(out, 10.0, 70.5);
+            return JYOTISH_ERR_NONE;
+        }
+        3 => { return jyotish_eclipses_in_year(out, 2026, 0); }
+        4 => { return jyotish_planet_display(JYOTISH_PLANET_MARS, out); }
+        5 => {
+            jyotish_planetary_position_new(&pos, JYOTISH_PLANET_VENUS, 267.5, -3.1, 0.723, 1711324800);
+            return jyotish_planetary_position_to_json(&pos, out);
+        }
+        6 => {
+            jyotish_navigational_star(&star, 0);
+            return jyotish_star_display(&star, out);
+        }
+        _ => { return jyotish_eclipse_type_to_json(JYOTISH_ECLIPSE_TYPE_LUNAR_PENUMBRAL, out); }
+    }
+    return 0 - 1;
+}
+
+# How long an element of what function `f` puts in a buffer is.
+fn element(f): i64 {
+    match f {
+        0 => { return 8; }
+        1 => { return 8; }
+        2 => { return sizeof(JyotishAspect); }
+        3 => { return sizeof(JyotishEclipse); }
+        _ => { return 1; }
+    }
+    return 1;
+}
+
+# 1 when function `f` gives in `b`, whatever that held, what it gives in a new buffer.
+fn as_new(f, b: *JyotishBuf): i64 {
+    var fresh: JyotishBuf;
+    jyotish_buf_init(&fresh, 0);
+    if (f >= ARRAYS) { b.len = 0; }                  # a text goes after what is there: ask for it from the start
+    var same = fill(f, b) == JYOTISH_ERR_NONE && fill(f, &fresh) == JYOTISH_ERR_NONE && b.len == fresh.len;
+    if (same == 1) { same = memeq(b.ptr, fresh.ptr, b.len * element(f)); }
+    jyotish_buf_drop(&fresh);
+    return same;
+}
+
+# Every function after every other two.
+fn one_after_another() {
+    test_group("a buffer for one thing after another");
+    var live = fl_live_count();
+    var right = 0;
+    for (var k = 0; k < FILLERS * FILLERS * FILLERS; k += 1) {
+        var b: JyotishBuf;
+        jyotish_buf_init(&b, 0);
+        right += as_new(k % FILLERS, &b) == 1 && as_new(k / FILLERS % FILLERS, &b) == 1
+        && as_new(k / FILLERS / FILLERS, &b) == 1;
+        jyotish_buf_drop(&b);
+    }
+    assert_eq(right, FILLERS * FILLERS * FILLERS, "each fills it as it fills a new one");
+    assert_eq(fl_poison_violations(), 0, "and none writes past its block");
+    assert_eq(fl_live_count(), live, "or leaves one behind");
+}
+
+# A text appended after an array's elements: it makes no sense, and stays inside the block.
+fn text_after_array() {
+    test_group("a text after an array");
+    var b: JyotishBuf;
+    jyotish_buf_init(&b, 0);
+    var ok = 0;
+    for (var f = 0; f < ARRAYS; f += 1) {
+        ok += fill(f, &b) == JYOTISH_ERR_NONE && fill(5, &b) == JYOTISH_ERR_NONE;
+    }
+    jyotish_buf_drop(&b);
+    assert(ok == ARRAYS && fl_poison_violations() == 0, "writes in its block alone");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    one_after_another();
+    text_after_array();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

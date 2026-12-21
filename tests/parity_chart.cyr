@@ -10,6 +10,21 @@ fn _par_got_sign_position(p: *JyotishSignPosition): i64 {
     return _par_got_f(p.degrees_in_sign);
 }
 
+# Records the sign at `p` for the code `e` of success, and otherwise the refusal of the longitude `lon`, whose text the
+# model has and the function, which takes no error, has not. Returns 1.
+fn _par_sign_or_not(p: *JyotishSignPosition, e, lon: f64): i64 {
+    if (e == JYOTISH_ERR_NONE) { return 1 + _par_got_sign_position(p); }
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    _jyotish_fail(&err, e, "longitude must be finite, got {}", load64(&lon), 0);
+    _par_got_error(e, &err, &text);
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    return 1;
+}
+
 # What a sign is, and the enums' texts: 1, or 0 for another function.
 fn _par_sign(fp, n, out: *JyotishBuf): i64 {
     var sign = _par_sign_in();
@@ -57,12 +72,10 @@ fn _par_zodiac(fp, n): i64 {
         return 1 + _par_got_f(jyotish_sidereal_to_tropical(x, jd));
     }
     if (_par_eq(fp, n, "zodiac::tropical_sign") == 1) {
-        jyotish_tropical_sign(&p, x);
-        return 1 + _par_got_sign_position(&p);
+        return _par_sign_or_not(&p, jyotish_tropical_sign(&p, x), x);
     }
     if (_par_eq(fp, n, "zodiac::sidereal_sign") == 1) {
-        jyotish_sidereal_sign(&p, x, jd);
-        return 1 + _par_got_sign_position(&p);
+        return _par_sign_or_not(&p, jyotish_sidereal_sign(&p, x, jd), jyotish_tropical_to_sidereal(x, jd));
     }
     return 0;
 }

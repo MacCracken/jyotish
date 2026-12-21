@@ -6,7 +6,7 @@ import math
 import random
 
 import golden as G
-from emit.calendar import outcome
+from emit.calendar import given, outcome
 from model import parallax as PA
 from model import physical as PH
 from model import planetary as PL
@@ -73,14 +73,15 @@ def emit_parallax():
     for h, p in [(0.0, 0.95), (90.0, 0.95), (-90.0, 0.95), (math.nan, 0.95), (10.0, math.nan)] + [(rng.uniform(-90.0, 90.0), rng.uniform(0.0, 1.03)) for _ in range(80)]:
         m.row("parallax::parallax_in_altitude", "C", f(h, p), f(PA.parallax_in_altitude(h, p)))
     moons = [(133.162, -3.229, 368410.0, 197.0, 23.44, 51.5, -0.1, 0.0), (120.0, 90.0, 384400.0, 30.0, 23.44, 45.0, 0.0, 0.0), (120.0, -90.0, 384400.0, 30.0, 23.44, 45.0, 0.0, 0.0),
-             (100.0, 0.0, 384400.0, 100.0, 23.44, 0.0, 0.0, 0.0), (0.0, 0.0, math.inf, 0.0, 23.44, 0.0, 0.0, 0.0), (math.nan, 0.0, 384400.0, 0.0, 23.44, 0.0, 0.0, 0.0)]
+             (100.0, 0.0, 384400.0, 100.0, 23.44, 0.0, 0.0, 0.0), (0.0, 0.0, math.inf, 0.0, 23.44, 0.0, 0.0, 0.0), (math.nan, 0.0, 384400.0, 0.0, 23.44, 0.0, 0.0, 0.0), (1.0, 2.0, 0.0, 3.0, 23.44, 4.0, 5.0, 0.0), (1.0, 2.0, -384400.0, 3.0, 23.44, 4.0, 5.0, 0.0),
+              (1.0, 2.0, math.nan, 3.0, 23.44, 4.0, 5.0, 0.0)]
     moons += [(rng.uniform(0.0, 360.0), rng.uniform(-5.5, 5.5), rng.uniform(356000.0, 407000.0), rng.uniform(0.0, 360.0), rng.uniform(23.0, 24.0), *rng.choice(places[:5] + places[7:]))
               for _ in range(200)]
     for a in moons:
-        m.row("parallax::topocentric_moon", "C", f(*a), f(*PA.topocentric_moon(*a[:5], a[5:])))
+        m.row("parallax::topocentric_moon", "C", f(*a), given(lambda v: f(*v), PA.topocentric_moon, *a[:5], a[5:]))
     for jd in [2451545.0, 2448724.5, math.nan, 1e300] + [rng.uniform(2268923.5, 2634166.5) for _ in range(40)]:
         o = rng.choice(places[:5] + places[7:])
-        m.row("parallax::correct_lunar_position", "C", f(jd, *o), f(*PA.correct_lunar_position(jd, o)))
+        m.row("parallax::correct_lunar_position", "C", f(jd, *o), given(lambda v: f(*v), PA.correct_lunar_position, jd, o))
     return m
 
 
@@ -101,7 +102,7 @@ def emit_physical():
                 m.row(f"physical::{name}", "C", [G.e("Planet", b), G.f(jd)], f(getattr(PH, name)(b, jd)))
     for b in ("Sun", "Moon", "Mars"):
         for name in names:
-            m.row(f"physical::{name}", "C", [G.e("Planet", b), G.f(math.nan)], f(getattr(PH, name)(b, math.nan)))
+            m.row(f"physical::{name}", "C", [G.e("Planet", b), G.f(math.nan)], given(f, getattr(PH, name), b, math.nan))
     for name in names:
         m.row(f"physical::{name}", "A", [G.e("Planet", "Saturn"), G.f(math.inf)], outcome(getattr(PH, name), "Saturn", math.inf, kinds=""))
     for mod, name, fn in whole:

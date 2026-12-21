@@ -4,7 +4,7 @@ import published as P
 from .coords import deg_to_rad
 from .elp2000 import lunar_coordinates, lunar_distance_km
 from .frames import to_cartesian
-from .num import abs_, asin, atan2, cos, hypot, math_error, sin, sqrt, to_degrees
+from .num import abs_, asin, atan2, cos, finite_at, hypot, math_error, sin, sqrt, to_degrees
 from .planetary import compute_position, earth_heliocentric, heliocentric
 from .sun import solar_distance_au, solar_latitude, solar_longitude
 
@@ -28,7 +28,7 @@ def apparent_diameter(planet, jd):
         km = au * AU_KM
     if km <= 0.0:
         raise math_error(f"{name} is non-positive")
-    return 2.0 * asin(0.5 * equatorial_diameter_km(planet) / km) * ARCSEC_PER_RAD
+    return finite_at(jd, 2.0 * asin(0.5 * equatorial_diameter_km(planet) / km) * ARCSEC_PER_RAD)
 
 
 def separation(lon1, lat1, lon2, lat2):
@@ -43,7 +43,7 @@ def elongation(planet, jd):
         return 0.0
     sun_lon, sun_lat = solar_longitude(jd), solar_latitude(jd)
     lon, lat = lunar_coordinates(jd)[:2] if planet == "Moon" else compute_position(planet, jd)[1:3]
-    return to_degrees(separation(lon, lat, sun_lon, sun_lat))
+    return finite_at(jd, to_degrees(separation(lon, lat, sun_lon, sun_lat)))
 
 
 def phase_angle(planet, jd):
@@ -52,12 +52,12 @@ def phase_angle(planet, jd):
     if planet == "Moon":
         psi = deg_to_rad(elongation(planet, jd))
         big_r = solar_distance_au(jd) * AU_KM
-        return to_degrees(atan2(big_r * sin(psi), lunar_distance_km(jd) - big_r * cos(psi)))
+        return finite_at(jd, to_degrees(atan2(big_r * sin(psi), lunar_distance_km(jd) - big_r * cos(psi))))
     # The angle at the planet between the Sun and the Earth: of h and h − e, whose cross product is that of e and h.
     h, e = to_cartesian(*heliocentric(planet, jd)), to_cartesian(*earth_heliocentric(jd))
     cx, cy, cz = e[1] * h[2] - e[2] * h[1], e[2] * h[0] - e[0] * h[2], e[0] * h[1] - e[1] * h[0]
     dot = h[0] * (h[0] - e[0]) + h[1] * (h[1] - e[1]) + h[2] * (h[2] - e[2])
-    return to_degrees(atan2(sqrt(cx * cx + cy * cy + cz * cz), dot))
+    return finite_at(jd, to_degrees(atan2(sqrt(cx * cx + cy * cy + cz * cz), dot)))
 
 
 def illuminated_fraction(planet, jd):

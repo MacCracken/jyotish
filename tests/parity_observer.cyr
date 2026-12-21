@@ -76,11 +76,23 @@ fn _par_refraction(fp, n): i64 {
     return 0;
 }
 
+# Records where the Moon is seen for the code `e` of success, and otherwise the refusal in `err`, which it drops.
+# Returns 1.
+fn _par_seen(t: *JyotishTopocentricCorrection, e, err: *JyotishError): i64 {
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    if (e == JYOTISH_ERR_NONE) { _par_got_f2(t.longitude_deg, t.latitude_deg); } else { _par_got_error(e, err, &text); }
+    jyotish_buf_drop(&text);
+    jyotish_error_drop(err);
+    return 1;
+}
+
 # parallax: 1, or 0 for another function.
 fn _par_parallax(fp, n): i64 {
     var x: f64 = _par_f(0);
     var o: JyotishObserver;
     var t: JyotishTopocentricCorrection;
+    var err: JyotishError;
     if (_par_eq(fp, n, "Observer::geocentric_params") == 1) {
         jyotish_observer_new(&o, x, 0.0, _par_f(1));
         var rho_sin, rho_cos = _jyotish_observer_geocentric_params(&o);
@@ -95,13 +107,13 @@ fn _par_parallax(fp, n): i64 {
     }
     if (_par_eq(fp, n, "parallax::topocentric_moon") == 1) {
         jyotish_observer_new(&o, _par_f(5), _par_f(6), _par_f(7));
-        jyotish_topocentric_moon(&t, x, _par_f(1), _par_f(2), _par_f(3), _par_f(4), &o);
-        return 1 + _par_got_f2(t.longitude_deg, t.latitude_deg);
+        jyotish_error_init(&err, 0);
+        return _par_seen(&t, _jyotish_topocentric(&t, x, _par_f(1), _par_f(2), _par_f(3), _par_f(4), &o, &err), &err);
     }
     if (_par_eq(fp, n, "parallax::correct_lunar_position") == 1) {
         jyotish_observer_new(&o, _par_f(1), _par_f(2), _par_f(3));
-        jyotish_correct_lunar_position(&t, x, &o, 0);
-        return 1 + _par_got_f2(t.longitude_deg, t.latitude_deg);
+        jyotish_error_init(&err, 0);
+        return _par_seen(&t, jyotish_correct_lunar_position(&t, x, &o, &err), &err);
     }
     return 0;
 }

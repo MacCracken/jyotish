@@ -74,7 +74,8 @@ fn jyotish_planet_to_json(planet, out: *JyotishBuf): i64 {
 }
 
 # Reads the `n` bytes at `p`, `"Mars"` or `{"Mars":null}` as serde_json reads a unit variant, into the word at `out`.
-# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE or JYOTISH_ERR_OUT_OF_MEMORY with the reason in `err`, which may
+# be 0, and `out` as it was.
 fn jyotish_planet_from_json(out, p, n, err: *JyotishError): i64 {
     return _jyotish_json_read_variant(out, p, n, err, &_jyotish_planet_name, _JYOTISH_PLANETS);
 }
@@ -114,8 +115,8 @@ fn jyotish_planetary_position_to_json(pos: *JyotishPlanetaryPosition, out: *Jyot
 }
 
 # Reads the `n` bytes at `p` as serde_json reads a PlanetaryPosition: an object of its fields by name, unknown ones
-# passed over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in
-# `err`, which may be 0, and `out` as it was.
+# passed over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE or
+# JYOTISH_ERR_OUT_OF_MEMORY with the reason in `err`, which may be 0, and `out` as it was.
 fn jyotish_planetary_position_from_json(out: *JyotishPlanetaryPosition, p, n, err: *JyotishError): i64 {
     var r: JyotishJson;
     var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 5);

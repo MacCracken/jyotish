@@ -4,11 +4,11 @@
 # Both are Meeus's chapter 16, for the sea's level at 1010 mbar and 10 °C: Bennett's takes the altitude a body is seen
 # at and Saemundsson's its true one, so each nearly undoes the other. Altitudes and refractions are in degrees. A few
 # degrees under the horizon each formula turns over, which the air does not, so there its greatest value is held; the
-# altitudes where they turn are the formulas' own, in full (ADR 002 A8). A NaN gives a NaN.
+# altitudes where they turn are the formulas' own, in full (ADR 002 A8). A NaN's refraction is a NaN.
 
 # The refraction at the apparent altitude `apparent_alt_deg`, to take off it for the true one (Bennett; Meeus 16.3):
-# 1 / tan(h + 7.31 / (h + 4.4)) in arcminutes. About 0.575° at the horizon and 0 at the zenith; under −1.70° it stays at
-# 56.8′.
+# 1 / tan(h + 7.31 / (h + 4.4)) in arcminutes. About 0.575° at the horizon and −0.08″ at the zenith, as the formula has
+# it; under −1.70° it stays at 56.9′.
 #must_use
 fn jyotish_refraction_bennett(apparent_alt_deg: f64): f64 {
     var h: f64 = apparent_alt_deg;
@@ -19,7 +19,7 @@ fn jyotish_refraction_bennett(apparent_alt_deg: f64): f64 {
 }
 
 # The refraction at the true altitude `true_alt_deg`, to add to it for the apparent one (Saemundsson; Meeus 16.4):
-# 1.02 / tan(h + 10.3 / (h + 5.11)) in arcminutes. About 0.483° at the horizon; under −1.90° it stays at 44.9′.
+# 1.02 / tan(h + 10.3 / (h + 5.11)) in arcminutes. About 0.483° at the horizon; under −1.90° it stays at 44.6′.
 #must_use
 fn jyotish_refraction_saemundsson(true_alt_deg: f64): f64 {
     var h: f64 = true_alt_deg;

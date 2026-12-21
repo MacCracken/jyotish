@@ -60,7 +60,7 @@ BIG_TABLES+=" tests/event.tcyr tests/event.bcyr tests/phase.tcyr tests/phase.bcy
 BIG_TABLES+=" tests/phenomena.tcyr tests/phenomena.bcyr tests/riseset.tcyr tests/riseset.bcyr"
 BIG_TABLES+=" tests/eclipse.tcyr tests/eclipse.bcyr"
 BIG_TABLES+=" tests/jpl.tcyr tests/jpl_de440.tcyr tests/jpl.bcyr tests/jpl.fcyr"
-BIG_TABLES+=" tests/integration.tcyr tests/documentation.tcyr docs/examples/a_day.cyr"
+BIG_TABLES+=" tests/integration.tcyr tests/documentation.tcyr docs/examples/a_day.cyr tests/buffers.tcyr tests/finite.tcyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }

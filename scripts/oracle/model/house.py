@@ -1,6 +1,6 @@
 """house.rs: the angles and the four house systems."""
 from .coords import deg_to_rad, normalize_degrees, rad_to_deg
-from .num import PI, abs_, asin, atan2, cos, fixed, floor, invalid, math_error, shown, sin, sin_cos, sqrt, tan
+from .num import PI, abs_, asin, atan2, cos, fixed, floor, invalid, is_finite, math_error, shown, sin, sin_cos, sqrt, tan
 
 SYSTEMS = ("Placidus", "Equal", "WholeSign", "Porphyry")
 
@@ -27,6 +27,8 @@ def compute_houses(system, lst_deg, lat_deg, obliquity_deg):
         cusps = porphyry_houses(asc, mc)
     else:
         cusps = placidus_houses(asc, mc, lst_deg, lat_deg, obliquity_deg)
+    if not all(map(is_finite, (*cusps, asc, mc))):
+        raise math_error(f"no finite houses at sidereal time {shown(lst_deg)}°, latitude {shown(lat_deg)}°")
     return (*cusps, asc, mc)
 
 
