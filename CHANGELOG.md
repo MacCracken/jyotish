@@ -83,6 +83,8 @@ release milestone.
   their three benches are ported. M5 is whole.
 - **M6 part 1, the seasons, meetings and phases**: `src/event.cyr`, with the equinoxes, solstices, conjunctions and oppositions, and `src/phase.cyr`, with the Moon's
   phases and Brown's lunation number. 924 golden rows replay bit for bit; 1.1.0's 29 tests of the two modules and their three benches are ported.
+- **M6 part 2, motion, stations and ingresses**: `src/transit.cyr`, with a planet's station at the zero of its rate (ADR 002 A1). `next_ingress` refuses a JD so large
+  that 1.1.0's never returns (row 20). 527 golden rows replay bit for bit; 1.1.0's 14 tests of the module and its two benches are ported.
 
 ### Changed
 

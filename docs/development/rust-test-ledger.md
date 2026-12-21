@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**286 of 404 tests, 0 of 114 documentation examples, 41 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**300 of 404 tests, 0 of 114 documentation examples, 43 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -14,7 +14,7 @@
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
 | M5 | 102 of 102 |  | 10 of 10 |
-| M6 | 29 of 92 |  | 3 of 11 |
+| M6 | 43 of 92 |  | 5 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
 | held | 0 of 13 | 0 of 5 |  |
@@ -344,20 +344,20 @@
 | `src/top2013/mod.rs` | `of_date_frame_precesses` | M3 | `tests/top2013.tcyr:255` |
 | `src/top2013/mod.rs` | `other_bodies_and_bad_dates_rejected` | M3 | `tests/top2013.tcyr:332` |
 | `src/top2013/mod.rs` | `longitudes_normalized` | M3 | `tests/top2013.tcyr:282` |
-| `src/transit.rs` | `sun_daily_motion` | M6 | — |
-| `src/transit.rs` | `moon_daily_motion` | M6 | — |
-| `src/transit.rs` | `sun_always_direct` | M6 | — |
-| `src/transit.rs` | `moon_always_direct` | M6 | — |
-| `src/transit.rs` | `mars_motion_state` | M6 | — |
-| `src/transit.rs` | `sun_next_ingress` | M6 | — |
-| `src/transit.rs` | `moon_next_ingress` | M6 | — |
-| `src/transit.rs` | `retrograde_station_sun_errors` | M6 | — |
-| `src/transit.rs` | `mars_retrograde_station` | M6 | — |
-| `src/transit.rs` | `motion_state_display` | M6 | — |
-| `src/transit.rs` | `motion_state_serde` | M6 | — |
-| `src/transit.rs` | `slow_planet_ingress_is_a_real_sign_change` | M6 | — |
-| `src/transit.rs` | `sun_aries_ingress_2024_matches_equinox` | M6 | — |
-| `src/transit.rs` | `slow_planets_are_not_always_stationary` | M6 | — |
+| `src/transit.rs` | `sun_daily_motion` | M6 | `tests/transit.tcyr:55` |
+| `src/transit.rs` | `moon_daily_motion` | M6 | `tests/transit.tcyr:55` |
+| `src/transit.rs` | `sun_always_direct` | M6 | `tests/transit.tcyr:55` |
+| `src/transit.rs` | `moon_always_direct` | M6 | `tests/transit.tcyr:55` |
+| `src/transit.rs` | `mars_motion_state` | M6 | `tests/transit.tcyr:55` |
+| `src/transit.rs` | `sun_next_ingress` | M6 | `tests/transit.tcyr:107` |
+| `src/transit.rs` | `moon_next_ingress` | M6 | `tests/transit.tcyr:107` |
+| `src/transit.rs` | `retrograde_station_sun_errors` | M6 | `tests/transit.tcyr:81` |
+| `src/transit.rs` | `mars_retrograde_station` | M6 | `tests/transit.tcyr:81` |
+| `src/transit.rs` | `motion_state_display` | M6 | `tests/transit.tcyr:154` |
+| `src/transit.rs` | `motion_state_serde` | M6 | `tests/transit.tcyr:154` |
+| `src/transit.rs` | `slow_planet_ingress_is_a_real_sign_change` | M6 | `tests/transit.tcyr:107` |
+| `src/transit.rs` | `sun_aries_ingress_2024_matches_equinox` | M6 | `tests/transit.tcyr:108` |
+| `src/transit.rs` | `slow_planets_are_not_always_stationary` | M6 | `tests/transit.tcyr:67` |
 | `src/vsop87/mod.rs` | `earth_heliocentric_j2000` | M3 | `tests/vsop87.tcyr:28` |
 | `src/vsop87/mod.rs` | `sun_geocentric_from_earth` | M3 | `tests/vsop87.tcyr:28` |
 | `src/vsop87/mod.rs` | `mars_heliocentric_j2000` | M3 | `tests/vsop87.tcyr:40` |
@@ -586,5 +586,5 @@
 | `benches/benchmarks.rs` | `icrs_to_mean_ecliptic_matrix` | M2 | `tests/frames.bcyr:2` |
 | `benches/benchmarks.rs` | `sidereal_sign` | M5 | `tests/zodiac.bcyr:2` |
 | `benches/benchmarks.rs` | `find_all_aspects` | M5 | `tests/aspect.bcyr:2` |
-| `benches/benchmarks.rs` | `daily_motion_mars` | M6 | — |
-| `benches/benchmarks.rs` | `next_ingress_mars` | M6 | — |
+| `benches/benchmarks.rs` | `daily_motion_mars` | M6 | `tests/transit.bcyr:2` |
+| `benches/benchmarks.rs` | `next_ingress_mars` | M6 | `tests/transit.bcyr:2` |

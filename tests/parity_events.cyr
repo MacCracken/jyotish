@@ -1,7 +1,7 @@
-# parity_events.cyr — the dispatchers of the golden modules `event`, `synodic` and `phase` for tests/parity.tcyr. A
-# refusal is its variant and its Display text. Each row leaves no block behind.
+# parity_events.cyr — the dispatchers of the golden modules `event`, `synodic`, `phase` and `transit` for
+# tests/parity.tcyr. A refusal is its variant and its Display text. Each row leaves no block behind.
 
-# The names a season and a phase have, and their angles: 1, or 0 for another function.
+# The names a season, a phase and a motion have, and their angles: 1, or 0 for another function.
 fn _par_event_names(fp, n, out: *JyotishBuf): i64 {
     var season = _par_in_enum(0, &_jyotish_season_name, _JYOTISH_SEASONS);
     var phase = _par_in_enum(0, &_jyotish_lunar_phase_name, _JYOTISH_LUNAR_PHASES);
@@ -14,6 +14,9 @@ fn _par_event_names(fp, n, out: *JyotishBuf): i64 {
     var e = 0 - 1;
     if (_par_eq(fp, n, "Season::to_string") == 1) { e = jyotish_season_display(season, out); }
     if (_par_eq(fp, n, "LunarPhase::to_string") == 1) { e = jyotish_lunar_phase_display(phase, out); }
+    if (_par_eq(fp, n, "MotionState::to_string") == 1) {
+        e = jyotish_motion_state_display(_par_in_enum(0, &_jyotish_motion_state_name, _JYOTISH_MOTION_STATES), out);
+    }
     if (e == JYOTISH_ERR_NONE) { _par_got_buf(out); }
     return e >= 0;
 }
@@ -90,7 +93,38 @@ fn _par_phase(fp, n, err: *JyotishError): i64 {
     return e;
 }
 
-# event and phase, with the enums that are theirs.
+# What transit has, recorded if it is there: its code, or -1 for another function.
+fn _par_transit(fp, n, err: *JyotishError): i64 {
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var jd: f64 = _par_f(1);
+    var x: f64[1];
+    var e = 0 - 1;
+    if (_par_eq(fp, n, "transit::station_threshold") == 1) { return _par_got_f(_jyotish_station_threshold(planet)); }
+    if (_par_eq(fp, n, "transit::motion_state") == 1) {
+        var state = 0;
+        e = jyotish_motion_state(&state, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_enum("MotionState.", _jyotish_motion_state_name(state)); }
+        return e;
+    }
+    if (_par_eq(fp, n, "transit::next_ingress") == 1) {
+        var g: JyotishIngress;
+        e = jyotish_next_ingress(&g, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE && g.planet == planet) {
+            _par_got_enum("Sign.", _jyotish_sign_name(g.sign));
+            _par_got_f(g.jd);
+        }
+        return e;
+    }
+    if (_par_eq(fp, n, "transit::daily_motion") == 1) { e = jyotish_daily_motion(&x, planet, jd, err); }
+    if (_par_eq(fp, n, "transit::longitude_rate") == 1) { e = _jyotish_longitude_rate(&x, planet, jd, err); }
+    if (_par_eq(fp, n, "transit::next_retrograde_station") == 1) {
+        e = jyotish_next_retrograde_station(&x, planet, jd, err);
+    }
+    if (e == JYOTISH_ERR_NONE) { _par_got_f(x[0]); }
+    return e;
+}
+
+# event, phase and transit, with the enums that are theirs.
 fn _par_events(fp, n): i64 {
     var live = fl_live_count();
     var out: JyotishBuf;
@@ -103,6 +137,8 @@ fn _par_events(fp, n): i64 {
         e = _par_event_search(fp, n, &err);
     } elif (n > 7 && memeq(fp, "phase::", 7) == 1) {
         e = _par_phase(fp, n, &err);
+    } elif (n > 9 && memeq(fp, "transit::", 9) == 1) {
+        e = _par_transit(fp, n, &err);
     } else {
         known = _par_event_names(fp, n, &out);
     }

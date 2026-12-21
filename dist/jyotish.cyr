@@ -256,6 +256,11 @@ const _JYOTISH_TOP2013_MU = 0.35953622850493094;
 # 1.1.0's DAYS_PER_MILLENNIUM: by definition.
 const _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM = 365250.0;
 
+# ── transit.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Days between the longitudes a rate is taken from, a power of two, so that no date is rounded (ADR 002 A1).
+const _JYOTISH_TRANSIT_RATE_STEP = 0.125;
+
 # ── zodiac.rs ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's LAHIRI_T0_JD: Swiss Ephemeris, SE_SIDM_LAHIRI.
@@ -34668,4 +34673,304 @@ fn jyotish_lunation_number(jd: f64): i64 {
     if (n > _JYOTISH_I32_MAX) { n = _JYOTISH_I32_MAX; }
     if (n < _JYOTISH_I32_MIN) { n = _JYOTISH_I32_MIN; }
     return n + 953;
+}
+
+# --- transit.cyr ---
+
+# transit.cyr — how fast a body goes along the zodiac, when it turns retrograde, and when it enters a sign.
+# spec: transit.rs
+#
+# All of it is on apparent longitudes, on the true equinox of date, as published ephemerides have them: for a slow
+# planet light-time and aberration move an ingress by days. Dates are JDs of TT. Each function puts its result at `out`
+# and returns JYOTISH_ERR_NONE, or a JYOTISH_ERR_* code with the reason in `err`, which may be 0, and `out` as it was. A
+# number that is no body, and from Jupiter on a JD that is not finite, are JYOTISH_ERR_INVALID_PARAMETER.
+
+# ── the states of motion ────────────────────────────────────────────────────────────────────────────────────────────
+
+# How a body is seen to move: 1.1.0's `MotionState`. Its members are append-only, and a number that is none of them is
+# refused (ADR 002 row 8).
+enum JyotishMotionState {
+    # Forward through the zodiac, its longitude growing.
+    JYOTISH_MOTION_STATE_DIRECT = 0;
+    # Backward.
+    JYOTISH_MOTION_STATE_RETROGRADE = 1;
+    # All but still, before it turns retrograde.
+    JYOTISH_MOTION_STATE_STATIONARY_RETROGRADE = 2;
+    # All but still, before it turns direct.
+    JYOTISH_MOTION_STATE_STATIONARY_DIRECT = 3;
+}
+
+# How many states `JyotishMotionState` has.
+const _JYOTISH_MOTION_STATES = 4;
+
+# The name of the state `k`, as 1.1.0's serde writes it; "" for a number that is no state.
+#must_use
+fn _jyotish_motion_state_name(k): cstring {
+    match k {
+        JYOTISH_MOTION_STATE_DIRECT => { return "Direct"; }
+        JYOTISH_MOTION_STATE_RETROGRADE => { return "Retrograde"; }
+        JYOTISH_MOTION_STATE_STATIONARY_RETROGRADE => { return "StationaryRetrograde"; }
+        JYOTISH_MOTION_STATE_STATIONARY_DIRECT => { return "StationaryDirect"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The text of the state `k`, as 1.1.0's Display writes it; "" for a number that is no state.
+#must_use
+fn _jyotish_motion_state_text(k): cstring {
+    match k {
+        JYOTISH_MOTION_STATE_DIRECT => { return "Direct"; }
+        JYOTISH_MOTION_STATE_RETROGRADE => { return "Retrograde"; }
+        JYOTISH_MOTION_STATE_STATIONARY_RETROGRADE => { return "Stationary (Rx)"; }
+        JYOTISH_MOTION_STATE_STATIONARY_DIRECT => { return "Stationary (D)"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the state's text to `out`: Rust's `state.to_string()`, "Stationary (Rx)". JYOTISH_ERR_INVALID_PARAMETER, with
+# nothing written, for a number that is no state; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does
+# not fit.
+fn jyotish_motion_state_display(state, out: *JyotishBuf): i64 {
+    return _jyotish_buf_name(out, _jyotish_motion_state_text(state));
+}
+
+# Appends the state as serde_json writes it: `"StationaryDirect"`. Refuses as jyotish_motion_state_display does.
+fn jyotish_motion_state_to_json(state, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(state, &_jyotish_motion_state_name, _JYOTISH_MOTION_STATES, out);
+}
+
+# Reads the `n` bytes at `p`, `"Direct"` or `{"Direct":null}` as serde_json reads a unit variant, into the word at
+# `out`. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it
+# was.
+fn jyotish_motion_state_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_motion_state_name, _JYOTISH_MOTION_STATES);
+}
+
+# ── motion ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` how far in degrees the apparent longitude of `planet` goes from `h` days before `jd` to `h` days after,
+# the short way round.
+fn _jyotish_longitude_gain(out: *f64, planet, jd: f64, h: f64, err: *JyotishError): i64 {
+    var before: f64[1];
+    var after: f64[1];
+    var e = _jyotish_apparent_longitude(&before, planet, jd - h, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_apparent_longitude(&after, planet, jd + h, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out[0] = _jyotish_half_turn(after[0] - before[0]);
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the mean motion of `planet` in degrees a day over the two days about the JD `jd`, and for the Moon over
+# the 0.2 day: positive when it is direct, negative when it is retrograde.
+fn jyotish_daily_motion(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var h: f64 = 1.0;
+    if (planet == JYOTISH_PLANET_MOON) { h = 0.1; }
+    var gain: f64[1];
+    var e = _jyotish_longitude_gain(&gain, planet, jd, h, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out[0] = gain[0] / (2.0 * h);
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the rate of the apparent longitude of `planet` in degrees a day at the JD `jd`, by the central
+# difference of the fourth order: what is zero at a station. The motion over two days, which 1.1.0 goes by, is zero up
+# to 17 minutes from there (ADR 002 A1).
+fn _jyotish_longitude_rate(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var h: f64 = _JYOTISH_TRANSIT_RATE_STEP;
+    var near: f64[1];
+    var far: f64[1];
+    var e = _jyotish_longitude_gain(&near, planet, jd, h, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_longitude_gain(&far, planet, jd, 2.0 * h, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out[0] = (8.0 * near[0] - far[0]) / (12.0 * h);         # lit: the central difference of the fourth order (A1)
+    return JYOTISH_ERR_NONE;
+}
+
+# The speed in degrees a day under which `planet` counts as stationary, about 5 % of the most it has; 0 for the Sun and
+# the Moon, which never are, and for a number that is no body.
+#must_use
+fn _jyotish_station_threshold(planet): f64 {
+    match planet {
+        JYOTISH_PLANET_MERCURY => { return 0.10; }
+        JYOTISH_PLANET_VENUS => { return 0.06; }
+        JYOTISH_PLANET_MARS => { return 0.04; }
+        JYOTISH_PLANET_JUPITER => { return 0.012; }
+        JYOTISH_PLANET_SATURN => { return 0.007; }
+        JYOTISH_PLANET_URANUS => { return 0.003; }
+        JYOTISH_PLANET_NEPTUNE => { return 0.002; }
+        JYOTISH_PLANET_PLUTO => { return 0.002; }
+        _ => { return 0.0; }
+    }
+    return 0.0;
+}
+
+# Puts at `out`, a word, the JYOTISH_MOTION_STATE_* of `planet` at the JD `jd`, by its daily motion. It is stationary
+# under 0.10° a day for Mercury, down to 0.002° for Neptune and Pluto, and is about to turn retrograde if it was direct
+# five days before. The Sun and the Moon are always direct.
+fn jyotish_motion_state(out, planet, jd: f64, err: *JyotishError): i64 {
+    var motion: f64[1];
+    var e = jyotish_daily_motion(&motion, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var state = JYOTISH_MOTION_STATE_RETROGRADE;
+    if (motion[0] > 0.0 || planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON) {
+        state = JYOTISH_MOTION_STATE_DIRECT;
+    }
+    if (f64_abs(motion[0]) < _jyotish_station_threshold(planet)) {
+        e = jyotish_daily_motion(&motion, planet, jd - 5.0, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        state = JYOTISH_MOTION_STATE_STATIONARY_DIRECT;
+        if (motion[0] > 0.0) { state = JYOTISH_MOTION_STATE_STATIONARY_RETROGRADE; }
+    }
+    store64(out, state);
+    return JYOTISH_ERR_NONE;
+}
+
+# ── ingresses ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A body's entry into a sign: 1.1.0's `Ingress`. `planet` is a JYOTISH_PLANET_*, `sign` the JYOTISH_SIGN_* it enters,
+# and `jd` the JD of TT.
+struct JyotishIngress { planet; sign; jd: f64; }
+
+# A body, the longitude in degrees it is to pass, and where a refusal's reason goes.
+struct JyotishCrossing { planet; target: f64; err; }
+
+# The (step, window) in days of a search for an ingress: a step short enough not to miss a planet that dips back over a
+# sign's beginning, and a window longer than it stays in any sign, 31 years for Pluto.
+#must_use
+fn _jyotish_ingress_span(planet): (f64, f64) {
+    match planet {
+        JYOTISH_PLANET_MOON => { return (0.25, 5.0); }
+        JYOTISH_PLANET_SUN => { return (1.0, 40.0); }
+        JYOTISH_PLANET_JUPITER => { return (2.0, 1200.0); }
+        JYOTISH_PLANET_SATURN => { return (3.0, 3000.0); }
+        JYOTISH_PLANET_URANUS => { return (5.0, 4500.0); }
+        JYOTISH_PLANET_NEPTUNE => { return (5.0, 6500.0); }
+        JYOTISH_PLANET_PLUTO => { return (5.0, 12500.0); }
+        _ => { return (1.0, 800.0); }
+    }
+    return (1.0, 800.0);
+}
+
+# Puts at `out`, a word, the tropical JYOTISH_SIGN_* the apparent `planet` is in at the JD `jd`.
+fn _jyotish_apparent_sign(out, planet, jd: f64, err: *JyotishError): i64 {
+    var lon: f64[1];
+    var e = _jyotish_apparent_longitude(&lon, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var p: JyotishSignPosition;
+    jyotish_tropical_sign(&p, lon[0]);
+    store64(out, p.sign);
+    return JYOTISH_ERR_NONE;
+}
+
+# How far in degrees, −180 to 180, the body is past the longitude: what next_ingress searches, for _jyotish_find_root.
+fn _jyotish_crossing_diff(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
+    var lon: f64[1];
+    var e = _jyotish_apparent_longitude(&lon, at.planet, call.x, at.err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var turned: f64 = _jyotish_rem_euclid(lon[0] - at.target + 540.0, 360.0);
+    call.value = turned - 180.0;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the next entry of `planet` into another sign after the JD `jd`, forward or back, to 1e-8 day. Besides
+# what every function here refuses, JYOTISH_ERR_INVALID_PARAMETER when there is none in the window: for a JD that is not
+# finite, or one so large that a step more leaves it as it is, where 1.1.0 goes round for ever (ADR 002 row 20).
+fn jyotish_next_ingress(out: *JyotishIngress, planet, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::transit::next_ingress");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var start = 0;
+    var e = _jyotish_apparent_sign(&start, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var step, window = _jyotish_ingress_span(planet);
+    var a: JyotishRootCall;
+    var b: JyotishRootCall;
+    a.x = jd;
+    b.x = jd;
+    var entered = start;
+    while (entered == start && b.x - jd < window) {
+        a.x = b.x;
+        b.x = a.x + step;
+        if (b.x == a.x) { break; }
+        e = _jyotish_apparent_sign(&entered, planet, b.x, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+    }
+    if (entered == start) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "no {s} ingress within {} days",
+          _jyotish_planet_name(planet), window);
+    }
+    # Forward it passes the beginning of the sign it enters, and back that of the one it leaves.
+    var cusp = start;
+    if (entered == (start + 1) % 12) { cusp = entered; }
+    var at: JyotishCrossing;
+    at.planet = planet;
+    at.target = jyotish_sign_cusp_longitude(cusp);
+    at.err = err;
+    e = _jyotish_crossing_diff(&at, &a);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_crossing_diff(&at, &b); }
+    var root: f64[1];
+    if (e == JYOTISH_ERR_NONE) {
+        e = _jyotish_find_root(&_jyotish_crossing_diff, &at, a.x, b.x, a.value, b.value, 0.00000001, &root);
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.planet = planet;
+    out.sign = entered;
+    out.jd = root[0];
+    return JYOTISH_ERR_NONE;
+}
+
+# ── stations ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The rate of a body's longitude: what a search for a station goes by, for _jyotish_find_root. The target is not used.
+fn _jyotish_station_rate(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
+    var rate: f64[1];
+    var e = _jyotish_longitude_rate(&rate, at.planet, call.x, at.err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    call.value = rate[0];
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the JD at which `planet` next turns retrograde after the JD `jd`, the zero of its rate, to 1e-6 day. If
+# it is retrograde at `jd`, that is after it has turned direct. JYOTISH_ERR_INVALID_PARAMETER for the Sun and the Moon,
+# which never do, and when 2.7 years bring none, which only a JD that is not finite, or past what the theories can
+# carry, does.
+fn jyotish_next_retrograde_station(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::transit::next_retrograde_station");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    if (planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "Sun and Moon do not go retrograde", 0, 0);
+    }
+    var at: JyotishCrossing;
+    at.planet = planet;
+    at.target = 0.0;
+    at.err = err;
+    var step: f64 = 5.0;
+    var a: JyotishRootCall;
+    a.x = jd;
+    var e = _jyotish_station_rate(&at, &a);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (a.value < 0.0) {
+        for (var k = 0; k < 200 && (a.value > 0.0) == 0; k += 1) {
+            a.x = a.x + step;
+            e = _jyotish_station_rate(&at, &a);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+        }
+    }
+    for (var k = 0; k < 200; k += 1) {
+        var b: JyotishRootCall;
+        b.x = a.x + step;
+        e = _jyotish_station_rate(&at, &b);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (b.value < 0.0) {
+            return _jyotish_find_root(&_jyotish_station_rate, &at, a.x, b.x, a.value, b.value, 0.000001, out);
+        }
+        a.x = b.x;
+        a.value = b.value;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "retrograde station search did not converge", 0, 0);
 }

@@ -248,6 +248,10 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "transit.rs::RATE_STEP") == 1) {
+        x = _JYOTISH_TRANSIT_RATE_STEP;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "zodiac.rs::LAHIRI_T0_JD") == 1) {
         x = _JYOTISH_ZODIAC_LAHIRI_T0_JD;
         return (1, load64(&x));

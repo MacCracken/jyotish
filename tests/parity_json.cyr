@@ -47,6 +47,9 @@ fn _par_json_enum(ty, tn, p, len, err: *JyotishError, out: *JyotishBuf): i64 {
     } elif (_par_eq(ty, tn, "LunarPhase") == 1) {
         e = jyotish_lunar_phase_from_json(&k, p, len, err);
         if (e == JYOTISH_ERR_NONE) { e = jyotish_lunar_phase_to_json(k, out); }
+    } elif (_par_eq(ty, tn, "MotionState") == 1) {
+        e = jyotish_motion_state_from_json(&k, p, len, err);
+        if (e == JYOTISH_ERR_NONE) { e = jyotish_motion_state_to_json(k, out); }
     }
     return e;
 }

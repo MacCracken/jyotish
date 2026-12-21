@@ -1,0 +1,188 @@
+# transit.tcyr — motion, stations and ingresses: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/zodiac.cyr"
+include "src/transit.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# The daily motion of `planet` at `jd`, or a NaN if it is refused.
+fn motion(planet, jd: f64): f64 {
+    var x: f64[1];
+    if (jyotish_daily_motion(&x, planet, jd, 0) != JYOTISH_ERR_NONE) { return F64_NAN; }
+    return x[0];
+}
+
+# The state of `planet` at `jd`, or −1 if it is refused.
+fn state(planet, jd: f64): i64 {
+    var s = 0 - 1;
+    jyotish_motion_state(&s, planet, jd, 0);
+    return s;
+}
+
+# rust src/transit.rs: sun_daily_motion, moon_daily_motion, sun_always_direct, moon_always_direct, mars_motion_state
+fn motions() {
+    test_group("daily motion at J2000.0");
+    var sun: f64 = motion(JYOTISH_PLANET_SUN, J2000);
+    assert(sun > 0.9 && sun < 1.1, "the Sun goes about 1° a day");
+    var moon: f64 = motion(JYOTISH_PLANET_MOON, J2000);
+    assert(moon > 10.0 && moon < 16.0, "the Moon 10° to 16°");
+    assert_eq(state(JYOTISH_PLANET_SUN, J2000), JYOTISH_MOTION_STATE_DIRECT, "and the Sun is direct");
+    assert_eq(state(JYOTISH_PLANET_MOON, J2000), JYOTISH_MOTION_STATE_DIRECT, "as the Moon is");
+    assert_eq(state(JYOTISH_PLANET_MARS, J2000), JYOTISH_MOTION_STATE_DIRECT, "and Mars then");
+}
+
+# rust src/transit.rs: slow_planets_are_not_always_stationary
+fn slow_ones() {
+    test_group("the slow planets over 2024");
+    var most = 0;
+    for (var p = JYOTISH_PLANET_URANUS; p <= JYOTISH_PLANET_PLUTO; p += 1) {
+        var still = 0;
+        for (var day = 0; day < 365; day += 5) {
+            still += state(p, 2460310.5 + f64_from(day)) >= JYOTISH_MOTION_STATE_STATIONARY_RETROGRADE;
+        }
+        if (still > most) { most = still; }
+    }
+    assert(most > 0 && most < 20, "are stationary on some days, and under 20 of 73");
+}
+
+# rust src/transit.rs: retrograde_station_sun_errors, mars_retrograde_station
+fn stations() {
+    test_group("retrograde stations");
+    var at: f64[1];
+    at[0] = 7.0;
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var refused = 0;
+    for (var p = JYOTISH_PLANET_SUN; p <= JYOTISH_PLANET_MOON; p += 1) {
+        refused += jyotish_next_retrograde_station(&at, p, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    }
+    assert(refused == 2 && at[0] == 7.0, "the Sun and the Moon have none");
+    var e = jyotish_next_retrograde_station(&at, JYOTISH_PLANET_VENUS, F64_NAN, &err);
+    var why = "retrograde station search did not converge";
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.msg.len == strlen(why), "nor is there one after a NaN");
+    assert(memeq(err.msg.ptr, why, err.msg.len) == 1 && at[0] == 7.0, "which 1.1.0's message says");
+    jyotish_error_drop(&err);
+    e = jyotish_next_retrograde_station(&at, JYOTISH_PLANET_MARS, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && at[0] > J2000 && at[0] - J2000 < 900.0, "Mars has one within 900 days");
+    var rate: f64[1];
+    _jyotish_longitude_rate(&rate, JYOTISH_PLANET_MARS, at[0], 0);
+    assert(f64_abs(rate[0]) < 0.00000001, "where its longitude stands still (ADR 002 A1)");
+    _jyotish_longitude_rate(&rate, JYOTISH_PLANET_MARS, at[0] + 1.0, 0);
+    assert(rate[0] < 0.0, "and goes back the day after");
+}
+
+# rust src/transit.rs: sun_next_ingress, moon_next_ingress, slow_planet_ingress_is_a_real_sign_change
+# rust src/transit.rs: sun_aries_ingress_2024_matches_equinox
+fn ingresses() {
+    test_group("ingresses");
+    var g: JyotishIngress;
+    var e = jyotish_next_ingress(&g, JYOTISH_PLANET_SUN, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && g.planet == JYOTISH_PLANET_SUN && g.jd > J2000 && g.jd - J2000 < 32.0,
+      "the Sun's within 32 days of J2000.0");
+    e = jyotish_next_ingress(&g, JYOTISH_PLANET_MOON, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && g.planet == JYOTISH_PLANET_MOON && g.jd - J2000 < 4.0, "the Moon's within 4");
+    e = jyotish_next_ingress(&g, JYOTISH_PLANET_SUN, 2460380.5, 0);
+    var off: f64 = g.jd - 2460389.6302;
+    assert(e == JYOTISH_ERR_NONE && g.sign == JYOTISH_SIGN_ARIES && f64_abs(off) < 2.0 / 1440.0,
+      "into Aries at the equinox of March 2024");
+    var start = 0;
+    _jyotish_apparent_sign(&start, JYOTISH_PLANET_PLUTO, 2460676.5, 0);
+    e = jyotish_next_ingress(&g, JYOTISH_PLANET_PLUTO, 2460676.5, 0);
+    assert(e == JYOTISH_ERR_NONE && g.sign != start && g.jd - 2460676.5 > 4000.0,
+      "Pluto's after 2025 is years on, into another sign");
+    _jyotish_apparent_sign(&start, JYOTISH_PLANET_NEPTUNE, 2461192.5, 0);
+    e = jyotish_next_ingress(&g, JYOTISH_PLANET_NEPTUNE, 2461192.5, 0);
+    assert(e == JYOTISH_ERR_NONE && g.sign != start, "and so is Neptune's after June 2026");
+}
+
+# A date so far off that a day more leaves it as it is, where 1.1.0's search never ends, and the bodies that are none.
+fn refusals() {
+    test_group("what is refused");
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var g: JyotishIngress;
+    g.planet = 77;
+    var why = "no Sun ingress within 40 days";
+    var e = jyotish_next_ingress(&g, JYOTISH_PLANET_SUN, 10000000000000000.0, &err);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.msg.len == strlen(why),
+      "an ingress after JD 1e16 (ADR 002 row 20)");
+    assert_eq(memeq(err.msg.ptr, why, strlen(why)), 1, "with 1.1.0's message");
+    var x: f64[1];
+    x[0] = 7.0;
+    var bad = jyotish_next_ingress(&g, 10, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    bad += jyotish_daily_motion(&x, 10, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    bad += jyotish_next_retrograde_station(&x, 0 - 1, J2000, &err) == JYOTISH_ERR_INVALID_PARAMETER;
+    bad += state(10, J2000) == 0 - 1;
+    assert_eq(bad, 4, "and numbers that are no body");
+    assert(g.planet == 77 && x[0] == 7.0, "with nothing written");
+    jyotish_error_drop(&err);
+}
+
+# rust src/transit.rs: motion_state_display, motion_state_serde
+fn texts() {
+    test_group("the states' names, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_motion_state_display(JYOTISH_MOTION_STATE_DIRECT, &text);
+    e = e | jyotish_motion_state_display(JYOTISH_MOTION_STATE_RETROGRADE, &text);
+    assert(e == JYOTISH_ERR_NONE && text.len == 16 && memeq(text.ptr, "DirectRetrograde", 16) == 1,
+      "Direct and Retrograde");
+    text.len = 0;
+    var back = 9;
+    e = jyotish_motion_state_to_json(JYOTISH_MOTION_STATE_RETROGRADE, &text);
+    e = e | jyotish_motion_state_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_MOTION_STATE_RETROGRADE, "Retrograde");
+    text.len = 0;
+    e = jyotish_motion_state_display(4, &text);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && text.len == 0, "a number that is none has no name");
+    jyotish_buf_drop(&text);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    motions();
+    slow_ones();
+    stations();
+    ingresses();
+    refusals();
+    texts();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

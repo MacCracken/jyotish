@@ -37,11 +37,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M5 part 2: `parallax` and `physical` | done 2026-12-20 (412be06) |
 | M5 part 3: `zodiac` | done 2026-12-20 (b910998) |
 | M5 part 4: `house` and `aspect` | done 2026-12-20 (d3e2f87) |
-| M6 part 1: `event` and `phase` | done 2026-12-20, not yet committed |
-| M6, the rest: `transit`, `phenomena`, `riseset`, `eclipse` | — |
+| M6 part 1: `event` and `phase` | done 2026-12-20 (e4cd047) |
+| M6 part 2: `transit` | done 2026-12-20, not yet committed |
+| M6, the rest: `phenomena`, `riseset`, `eclipse` | — |
 | M7, M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M6 part 2, 2026-12-20
+
+- **`src/transit.cyr`**: a body's daily motion and state, its next entry into a sign, forward or back, and its next retrograde station.
+- **A station is where the rate is zero** (A1): the central difference of the fourth order over an eighth of a day. 1.1.0's, over two days, is off by up to 17 minutes
+  for Mercury. `_jyotish_longitude_rate` is there for `phenomena`'s stations too. `daily_motion` documents its two days, so it stays as it was.
+- **1.1.0's `next_ingress` can hang.** At a JD so large that a step leaves it as it is, 9e15 for the Sun, its loop never ends. The port refuses there (ADR 002 row
+  20). The model has the loop as 1.1.0 does, so `tests/transit.tcyr` has the case and the golden rows do not.
+- **The generator** makes `transit` and `station` side by side, and asks for the outer planets' stations some weeks before them, so the whole corpus takes 19 s.
+- **The bits gate**: 42,973 rows, 333 of them `transit`'s, 139 `station`'s, 55 `MotionState`'s JSON and one constant. **Tests**: 1.1.0's 14, and what is refused.
+  **Benches**: `daily_motion_mars` takes 518 µs and `next_ingress_mars` 2.4 ms, 3 % and 4 % over P6's floors.
 
 ### M6 part 1, 2026-12-20
 
@@ -354,13 +366,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 43 files in `[lib]`, through M6 part 1: 5,667 lines by hand, and 28,859 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 44 files in `[lib]`, through M6 part 2: 5,964 lines by hand, and 28,864 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-29 suites, 735 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 286 are ported, and 41
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 42,445 rows, bit for bit, and the sky gate 11,318 places.
+30 suites, 761 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 300 are ported, and 43
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 42,973 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -374,7 +386,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M6 part 2**: `transit`, the daily motion, stations (A1) and ingresses. Then `phenomena` (A15), `riseset` (A2, A5) and `eclipse`.
+**M6 part 3**: `phenomena`, the elongations (A15, A16), oppositions, conjunctions and stations (A1). Then `riseset` (A2, A5) and `eclipse`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

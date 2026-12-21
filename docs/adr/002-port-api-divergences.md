@@ -36,6 +36,7 @@ fails the surface gate. The migration guide (M8) is written from this register.
 | 17 | `annual_aberration(sun_lon, obj_lon, obj_lat, obliquity)` and `apply_aberration(…)` | a fifth argument, `jd_tt`: row A7's terms need the date, and 1.1.0's signature has none. Found by P4 | golden rows |
 | 18 | `Star` is read from JSON only out of text that lives as long as the program, with no escape in its two names (`&'static str`) | from any text; the names are copied. Found by P5 | class A |
 | 19 | `JYOTISH_LOG` is a tracing-subscriber filter: levels by module, library, span and field, and `warn` when it is unset or does not parse | one level for the whole library, as sakshi has. An item is a level or `jyotish=<level>`. A `JYOTISH_LOG` that names anything else, such as one module's level, is refused with a warning, and `warn` holds | golden rows, class A |
+| 20 | `next_ingress` never returns at a JD so large that a step of its search leaves it as it is: 2.3e15 for the Moon, 9e15 for the Sun | `JYOTISH_ERR_INVALID_PARAMETER`, with the message for no ingress in the window. Found at M6 | tests |
 
 **Names** (D6). `scripts/surface_parity.py --list` gives the Cyrius name of every item, and the gate asks for it when the item's module lands. A function is
 `jyotish_<name>`. Nine of 1.1.0's names stand in two modules each, so these modules keep theirs in front:

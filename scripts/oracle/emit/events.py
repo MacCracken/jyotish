@@ -1,6 +1,7 @@
-"""The golden modules `event`, `synodic`, which is event's conjunctions and oppositions, and `phase`, by their models, which the truth gate holds to the exact values. The seasons and phases, with the
-angles 1.1.0 documents for each, and the refusals are class A; a search's window, class B; an elongation and what is read off it, class C;
-what a search finds, class D.
+"""The golden modules `event`, `synodic`, which is event's conjunctions and oppositions, `phase`, `transit` and `station`, which is
+transit's stations, by their models, which the truth gate holds to the exact values. The seasons and phases, with the angles 1.1.0 documents
+for each, and the refusals are class A; a search's window, class B; an elongation, a motion and what is read off them, class C; what a search
+finds, class D. The searches that take the model seconds are asked for some weeks before what they find.
 """
 import functools
 import math
@@ -12,6 +13,7 @@ import rustsrc as R
 from emit.calendar import outcome
 from model import event as EV
 from model import phase as PH
+from model import transit as TR
 from model.num import JyotishError
 
 J2000 = 2451545.0
@@ -35,11 +37,15 @@ def found(tokens, fn, *args):
         return "A", outcome(fn, *args, kinds="")
 
 
-def cached(module):
+def cached(module, name="aberrated_lon_lat"):
     """The module's places kept while its rows are made: the searches of one date share them. Returns what puts the module back."""
-    whole = module.aberrated_lon_lat
-    module.aberrated_lon_lat = functools.cache(whole)
-    return lambda: setattr(module, "aberrated_lon_lat", whole)
+    whole = getattr(module, name)
+    setattr(module, name, functools.cache(whole))
+    return lambda: setattr(module, name, whole)
+
+
+def body(b, jd):
+    return [G.e("Planet", b), G.f(jd)]
 
 
 def emit_event():
@@ -116,5 +122,59 @@ def emit_phase():
         m.row("phase::phase_angle", "C", f(jd), f(PH.phase_angle(jd)))
         m.row("phase::current_phase", "C", f(jd), [G.e("LunarPhase", PH.current_phase(jd))])
         m.row("phase::lunation_number", "C", f(jd), [G.i(PH.lunation_number(jd))])
+    back()
+    return m
+
+
+def emit_transit():
+    m = G.Module("transit")
+    rng = random.Random(77)
+    text = (R.SRC / "transit.rs").read_text(encoding="utf-8")
+    for name, *_ in next(e for e in R.enums("transit.rs") if e[0] == "MotionState")[4]:
+        shown = re.search(rf'Self::{name} => write!\(f, "([^"]*)"\)', text)[1]
+        m.row("MotionState::to_string", "A", [G.e("MotionState", name)], [G.s(shown)])
+    back = cached(TR, "apparent_longitude")
+    for b in BODIES:
+        m.row("transit::station_threshold", "A", [G.e("Planet", b)], f(TR.THRESHOLD[b]))
+        for jd in [J2000, 2460310.5, *(rng.uniform(1356173.5, 3547272.5) for _ in range(6))] + ([math.nan] if b in ("Sun", "Moon", "Mars") else [math.inf] if b in ("Jupiter", "Pluto") else []):
+            for name in ("daily_motion", "motion_state") if math.isinf(jd) else ("daily_motion", "longitude_rate", "motion_state"):
+                kind, out = found(lambda x: [G.e("MotionState", x)] if isinstance(x, str) else f(x), getattr(TR, name), b, jd)
+                m.row(f"transit::{name}", "C" if kind == "D" else kind, body(b, jd), out)
+    # Ingresses: a planet that goes back over a sign's beginning too, and the slow ones from some months before.
+    asked = [(b, jd) for b, n in (("Moon", 12), ("Sun", 12), ("Mercury", 5), ("Venus", 6), ("Mars", 3), ("Jupiter", 2)) for jd in [J2000, *(rng.uniform(1356173.5, 3547272.5) for _ in range(n))]]
+    asked += [("Mercury", 2460035.5 + 10.0 * k) for k in range(8)] + [("Sun", 2460380.5), ("Saturn", 2460700.5), ("Uranus", 2460800.5), ("Uranus", 2460900.5), ("Neptune", 2460700.5), ("Neptune", 2460900.5),
+                                                                       ("Pluto", 2460000.5), ("Pluto", 2460050.5), ("Pluto", 2460500.5), ("Sun", math.nan), ("Moon", -math.inf), ("Pluto", math.inf)]
+    retro = 0
+    for b, jd in asked:
+        kind, out = found(lambda x: [G.e("Sign", x[0]), G.f(x[1])], TR.next_ingress, b, jd)
+        m.row("transit::next_ingress", kind, body(b, jd), out)
+        if kind == "D":
+            i, j = (TR.SIGNS.index(s) for s in (TR.next_ingress(b, jd)[0], TR.tropical_sign(TR.apparent_longitude(b, jd))[0]))
+            retro += i == (j - 1) % 12
+    if retro < 3:
+        raise ValueError(f"events.py: only {retro} of the ingresses are retrograde")
+    back()
+    return m
+
+
+def emit_station():
+    m = G.Module("station")
+    rng = random.Random(78)
+    back = cached(TR, "apparent_longitude")
+    # Each planet's from some weeks before it, as the model takes seconds to go round a whole loop; from just after one, when the
+    # planet is retrograde, and from other centuries for some; and the states about them. tests/transit.tcyr has the search that finds none.
+    weeks_before = {"Mercury": J2000, "Venus": 2460108.5, "Mars": 2460610.5, "Jupiter": 2460552.5, "Saturn": 2460450.5, "Uranus": 2460514.5, "Neptune": 2460453.5, "Pluto": 2460392.5}
+    for b, start in weeks_before.items():
+        first = TR.next_retrograde_station(b, start)
+        if first - start > 60.0:
+            raise ValueError(f"events.py: {b} has no station in the weeks after {start}")
+        more = [first + 3.0] if b in ("Mercury", "Jupiter") else []
+        more += [rng.uniform(1356173.5, 3547272.5) for _ in range(3 if b == "Mercury" else 1 if b in ("Venus", "Saturn", "Neptune") else 0)]
+        for jd in [start, first - 2.0, *more]:
+            m.row("transit::next_retrograde_station", "D", body(b, jd), f(TR.next_retrograde_station(b, jd)))
+        for d in (-40.0, -8.0, -5.0, -2.0, -0.6, 0.0, 0.6, 2.0, 5.0, 8.0, 20.0, 40.0, 60.0, 75.0):
+            m.row("transit::motion_state", "C", body(b, first + d), [G.e("MotionState", TR.motion_state(b, first + d))])
+    for b, jd in (("Sun", J2000), ("Moon", J2000), ("Saturn", math.inf)):
+        m.row("transit::next_retrograde_station", "A", body(b, jd), outcome(TR.next_retrograde_station, b, jd, kinds=""))
     back()
     return m

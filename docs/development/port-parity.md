@@ -263,6 +263,16 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M6 part 2 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `transit` | 333 | the states' texts; the ten thresholds; the motion over two days, the rate and the state of the ten bodies at eight dates over −1000 to 5000, at a NaN and at an infinity; 66 ingresses, some of them backward, from the Moon's to Pluto's, and what is refused |
+| `station` | 139 | each planet's next station from some weeks before, from two days before and, for some, from just after it, when the planet is retrograde, and from other centuries; its state on 14 days about it, 40 before to 75 after; what is refused |
+| `json` | +55 | `MotionState` as serde_json writes and reads it |
+
+**1.1.0's `next_ingress` does not end at a JD of 1e16**: a copy of its loop, stopped after 3,000 steps of a window of 40 days, was still where it began (ADR 002 row 20).
+
 ## M6 part 1 (2026-12-20)
 
 | Module | Rows | What |

@@ -55,8 +55,8 @@ gated.
 | `star_position_at` | 41.8 ns | 89 ns |
 | `sidereal_sign` | 3.59 µs | 8.7 µs |
 | `find_all_aspects` | 79.0 ns | 145 ns |
-| `daily_motion_mars` | 119.44 µs | — |
-| `next_ingress_mars` | 612.87 µs | — |
+| `daily_motion_mars` | 119.44 µs | 518 µs |
+| `next_ingress_mars` | 612.87 µs | 2.40 ms |
 | `icrs_to_mean_ecliptic_matrix` | 211.8 ns | 943 ns |
 
 ## Notes on the Cyrius column
@@ -99,3 +99,5 @@ gated.
   572 ns, the two angles'. `find_all_aspects` makes its list and frees it, as Rust's does.
 - **M6 part 1, 2026-12-20** (`tests/event.bcyr`, `tests/phase.bcyr`; the least window, load average 2): `next_vernal_equinox` is some eight apparent places of the Sun,
   nutation and all, and `next_full_moon` thirteen elongations. P6's table in `port-parity.md` has their floors.
+- **M6 part 2, 2026-12-20** (`tests/transit.bcyr`; the least window, load average 1.6): `daily_motion_mars` is two apparent places of Mars, and `next_ingress_mars`
+  nine. P6's floors for them are 501 µs and 2.3 ms: Mars's series are the longest of the inner planets', and each term is a correctly rounded cosine.

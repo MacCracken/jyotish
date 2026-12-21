@@ -237,6 +237,11 @@ const _JYOTISH_TOP2013_MU = 0.35953622850493094;
 # 1.1.0's DAYS_PER_MILLENNIUM: by definition.
 const _JYOTISH_TOP2013_DAYS_PER_MILLENNIUM = 365250.0;
 
+# ── transit.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Days between the longitudes a rate is taken from, a power of two, so that no date is rounded (ADR 002 A1).
+const _JYOTISH_TRANSIT_RATE_STEP = 0.125;
+
 # ── zodiac.rs ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's LAHIRI_T0_JD: Swiss Ephemeris, SE_SIDM_LAHIRI.
