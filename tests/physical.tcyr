@@ -1,0 +1,211 @@
+# physical.tcyr — sizes, elongations and phases: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/physical.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The value of one of the module's functions at `jd`, or a NaN if it refuses: `which` is 0 for the diameter, 1 for the
+# phase angle, 2 for the illuminated fraction and 3 for the elongation.
+fn value(which, planet, jd: f64): f64 {
+    var x: f64[1];
+    var e = 0;
+    match which {
+        0 => { e = jyotish_physical_apparent_diameter(&x, planet, jd, 0); }
+        1 => { e = jyotish_physical_phase_angle(&x, planet, jd, 0); }
+        2 => { e = jyotish_physical_illuminated_fraction(&x, planet, jd, 0); }
+        _ => { e = jyotish_physical_elongation(&x, planet, jd, 0); }
+    }
+    if (e != JYOTISH_ERR_NONE) { return F64_NAN; }
+    return x[0];
+}
+
+# 1 when low < x < high.
+fn between(x: f64, low: f64, high: f64): i64 { return x > low && x < high; }
+
+# rust src/physical.rs: sun_apparent_diameter_j2000, moon_apparent_diameter_j2000, jupiter_apparent_diameter
+# rust src/physical.rs: mercury_apparent_diameter, pluto_apparent_diameter, apparent_diameter_all_positive
+fn diameters() {
+    test_group("apparent diameters at J2000.0");
+    assert_eq(between(value(0, JYOTISH_PLANET_SUN, J2000), 1890.0, 1970.0), 1, "the Sun's is 1890″ to 1970″");
+    assert_eq(between(value(0, JYOTISH_PLANET_MOON, J2000), 1760.0, 2010.0), 1, "the Moon's 1760″ to 2010″");
+    assert_eq(between(value(0, JYOTISH_PLANET_JUPITER, J2000), 25.0, 55.0), 1, "Jupiter's 25″ to 55″");
+    assert_eq(between(value(0, JYOTISH_PLANET_MERCURY, J2000), 3.0, 15.0), 1, "Mercury's 3″ to 15″");
+    assert_eq(between(value(0, JYOTISH_PLANET_PLUTO, J2000), 0.0, 0.2), 1, "Pluto's under 0.2″");
+    var ok = 0;
+    for (var p = JYOTISH_PLANET_SUN; p <= JYOTISH_PLANET_PLUTO; p += 1) { ok += value(0, p, J2000) > 0.0; }
+    assert_eq(ok, 10, "and every body has one");
+}
+
+# rust src/physical.rs: giant_planet_diameters_are_equatorial
+fn globes() {
+    test_group("the globes");
+    var jupiter: f64 = _jyotish_equatorial_diameter_km(JYOTISH_PLANET_JUPITER) / _JYOTISH_PHYSICAL_AU_KM * 206264.806;
+    assert_eq(close(jupiter / 196.88, 1.0, 0.005), 1,
+      "Jupiter's is its equator's, 98.44″ in radius at 1 au (Meeus 55.a)");
+    var saturn: f64 = _jyotish_equatorial_diameter_km(JYOTISH_PLANET_SATURN) / _JYOTISH_PHYSICAL_AU_KM * 206264.806;
+    assert_eq(close(saturn / 166.66, 1.0, 0.005), 1, "and Saturn's, 83.33″");
+}
+
+# rust src/physical.rs: sun_phase_angle_always_zero, sun_illuminated_fraction_one, sun_elongation_zero
+fn the_sun() {
+    test_group("the Sun");
+    var zero = 0;
+    for (var k = 0; k < 30; k += 1) { zero += value(1, JYOTISH_PLANET_SUN, J2000 + 10.0 * f64_from(k)) == 0.0; }
+    assert_eq(zero, 30, "has no phase");
+    assert(value(2, JYOTISH_PLANET_SUN, J2000) == 1.0, "is wholly lit");
+    assert(value(3, JYOTISH_PLANET_SUN, J2000) == 0.0, "and is where it is");
+}
+
+# rust src/physical.rs: planet_phase_angle_range, outer_planet_phase_angle_small, illuminated_fraction_range
+# rust src/physical.rs: outer_planet_nearly_full, pluto_phase_angle_supported
+fn phases() {
+    test_group("the planets' phases at J2000.0");
+    var angles = 0;
+    var lit = 0;
+    for (var p = JYOTISH_PLANET_MOON; p <= JYOTISH_PLANET_SATURN; p += 1) {
+        var i: f64 = value(1, p, J2000);
+        var k: f64 = value(2, p, J2000);
+        angles += i >= 0.0 && i <= 180.0;
+        lit += k >= 0.0 && k <= 1.0;
+    }
+    assert(angles == 6 && lit == 6, "the angle is 0° to 180° and the lit part 0 to 1");
+    assert(value(1, JYOTISH_PLANET_JUPITER, J2000) < 15.0 && value(1, JYOTISH_PLANET_SATURN, J2000) < 15.0,
+      "Jupiter's and Saturn's are small");
+    assert(value(2, JYOTISH_PLANET_JUPITER, J2000) > 0.98 && value(2, JYOTISH_PLANET_SATURN, J2000) > 0.98,
+      "and they are nearly full");
+    var pluto: f64 = value(1, JYOTISH_PLANET_PLUTO, J2000);
+    assert(pluto >= 0.0 && pluto < 2.0 && value(2, JYOTISH_PLANET_PLUTO, J2000) > 0.999, "Pluto's is under 2°");
+}
+
+# rust src/physical.rs: full_moon_illuminated_fraction, moon_elongation_full_range
+fn a_month() {
+    test_group("the Moon over a month");
+    var best: f64 = 0.0;
+    var least: f64 = 180.0;
+    var at: f64 = J2000;
+    for (var hour = 0; hour < 720; hour += 1) {
+        var jd: f64 = J2000 + f64_from(hour) / 24.0;
+        var e: f64 = value(3, JYOTISH_PLANET_MOON, jd);
+        least = _jyotish_min(least, e);
+        if (e > best) {
+            best = e;
+            at = jd;
+        }
+    }
+    assert(best > 170.0 && best <= 180.0, "at the full she is over 170° from the Sun");
+    assert(value(2, JYOTISH_PLANET_MOON, at) > 0.95, "and lit");
+    assert(least < 15.0, "and at the new within 15° of it");
+}
+
+# The greatest elongation of `planet` over `days` days from J2000.0.
+fn greatest(planet, days): f64 {
+    var most: f64 = 0.0;
+    for (var day = 0; day < days; day += 1) { most = _jyotish_max(most, value(3, planet, J2000 + f64_from(day))); }
+    return most;
+}
+
+# rust src/physical.rs: venus_elongation_bounded, mars_elongation_can_reach_opposition, elongation_range_valid
+# rust src/physical.rs: elongation_includes_latitude
+fn elongations() {
+    test_group("elongations");
+    assert_eq(between(greatest(JYOTISH_PLANET_VENUS, 600), 40.0, 48.0), 1, "Venus goes 40° to 48° from the Sun");
+    assert_eq(between(greatest(JYOTISH_PLANET_MARS, 800), 150.0, 180.0), 1, "Mars past 150°");
+    var ok = 0;
+    for (var p = JYOTISH_PLANET_MOON; p <= JYOTISH_PLANET_SATURN; p += 1) {
+        for (var day = 0; day < 365; day += 30) {
+            var e: f64 = value(3, p, J2000 + f64_from(day));
+            ok += e >= 0.0 && e <= 180.0;
+        }
+    }
+    assert_eq(ok, 78, "each is 0° to 180°");
+    var lat: f64 = jyotish_moon_latitude(2453558.0);
+    assert(value(3, JYOTISH_PLANET_MOON, 2453558.0) >= f64_abs(lat) - 0.01,
+      "and the Moon's is no less than her latitude");
+}
+
+# rust src/physical.rs: moon_phase_meeus_48a, venus_illumination_meeus_41a
+fn meeus() {
+    test_group("Meeus's examples");
+    assert_eq(close(value(3, JYOTISH_PLANET_MOON, 2448724.5), 110.7929, 0.01), 1,
+      "48.a: the Moon's elongation is 110.7929°");
+    assert_eq(close(value(1, JYOTISH_PLANET_MOON, 2448724.5), 69.0756, 0.01), 1, "her phase angle 69.0756°");
+    assert_eq(close(value(2, JYOTISH_PLANET_MOON, 2448724.5), 0.6786, 0.0005), 1, "and 0.6786 of her is lit");
+    assert_eq(close(value(2, JYOTISH_PLANET_VENUS, 2448976.5), 0.647, 0.002), 1, "41.a: 0.647 of Venus is");
+}
+
+# What the four refuse: a number that is no body, and a date that is none for Jupiter on.
+fn refusals() {
+    test_group("what is refused");
+    var x: f64[1];
+    x[0] = 7.0;
+    var ok = 0;
+    for (var k = 0; k < 2; k += 1) {
+        var planet = 10;
+        var jd: f64 = J2000;
+        if (k == 1) {
+            planet = JYOTISH_PLANET_SATURN;
+            jd = F64_INFINITY;
+        }
+        ok += jyotish_physical_apparent_diameter(&x, planet, jd, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+        ok += jyotish_physical_phase_angle(&x, planet, jd, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+        ok += jyotish_physical_illuminated_fraction(&x, planet, jd, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+        ok += jyotish_physical_elongation(&x, planet, jd, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+    }
+    assert(ok == 8 && x[0] == 7.0, "a number past Pluto and an infinite date, by all four, with nothing written");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    diameters();
+    globes();
+    the_sun();
+    phases();
+    a_month();
+    elongations();
+    meeus();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

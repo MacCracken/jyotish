@@ -73,6 +73,9 @@ release milestone.
 - **M5 part 1, the stars and refraction**: `src/star.cyr`, with the 58 navigational stars from the new Hipparcos reduction (ADR 002 A3), and `src/refraction.cyr`
   (A8). `jyotish_find_star` gives a star's number in the catalogue and `jyotish_navigational_star` the star, which borrows its names. 1,603 golden rows replay bit for
   bit; 1.1.0's 29 tests of the two modules and their six benches are ported.
+- **M5 part 2, parallax and the bodies' looks**: `src/parallax.cyr`, with the observer on WGS-84 in full (ADR 002 A8) and the Moon from the ground by vectors (A16),
+  and `src/physical.cyr`: apparent diameters (A8), elongations, phase angles (A16) and the lit part of a disk. 1,440 golden rows replay bit for bit; 1.1.0's 32 tests
+  of the two modules are ported.
 
 ### Changed
 

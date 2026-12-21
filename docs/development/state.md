@@ -33,11 +33,22 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M4 part 2: `planetary` | done 2026-12-20 (9740f00) |
 | M4 part 3: `aberration` | done 2026-12-20 (6ad55d6) |
 | M4 part 4: `apparent`, the sky gate | done 2026-12-20 (75e9c56) |
-| M5 part 1: `star` and `refraction` | done 2026-12-20, not yet committed |
-| M5, the rest: `parallax`, `physical`, `zodiac`, `house`, `aspect` | — |
+| M5 part 1: `star` and `refraction` | done 2026-12-20 (59b0f94) |
+| M5 part 2: `parallax` and `physical` | done 2026-12-20, not yet committed |
+| M5, the rest: `zodiac`, `house`, `aspect` | — |
 | M6–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M5 part 2, 2026-12-20
+
+- **`src/parallax.cyr`**: the observer on the WGS-84 ellipsoid, its flattening in full (A8), the horizontal parallax, and the Moon's place from the ground, by her
+  vector less the observer's (A16). At the Moon's own latitudes it is within 3e-6″ of 1.1.0's, and that is the flattening's.
+- **`src/physical.cyr`**: the apparent diameter as the angle the globe fills (A8), which is 0.005″ more than 1.1.0's for the Sun and 0.004″ for the Moon at J2000.0;
+  the elongation and the phase angle by `atan2` (A16); and the lit part of the disk.
+- `sun` gains `_jyotish_sun_direction`: the Sun's longitude and latitude, to the bit, with the Earth's longitude summed once and not twice.
+- **The bits gate**: 38,258 rows, 617 of them `parallax`'s, 823 `physical`'s and 4 new constants. **Tests**: 1.1.0's 9 and 23, and what the port refuses: a number
+  that is no body, and an infinite date from Jupiter on. 1.1.0 has no bench for either module.
 
 ### M5 part 1, 2026-12-20
 
@@ -300,13 +311,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 36 files in `[lib]`, through M5 part 1: 4,194 lines by hand, and 28,824 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 38 files in `[lib]`, through M5 part 2: 4,446 lines by hand, and 28,840 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-22 suites, 567 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 184 are ported, and 34
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 36,814 rows, bit for bit, and the sky gate 11,318 places.
+24 suites, 609 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 216 are ported, and 34
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 38,258 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -320,7 +331,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M5 part 2**: `parallax`, the Moon's by the observer's place, and `physical`: sizes, phases and magnitudes (A8, A16). Then `zodiac`, `house` (A14) and `aspect`.
+**M5 part 3**: `zodiac`, the signs and the Lahiri ayanamsa, mean and true. Then `house` (A14) and `aspect`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

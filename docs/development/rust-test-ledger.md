@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**184 of 404 tests, 0 of 114 documentation examples, 34 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**216 of 404 tests, 0 of 114 documentation examples, 34 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -13,7 +13,7 @@
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
-| M5 | 29 of 102 |  | 6 of 10 |
+| M5 | 61 of 102 |  | 6 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
@@ -201,15 +201,15 @@
 | `src/orbital.rs` | `orbital_period_mars` | held | not carried: ADR 002 row 12 |
 | `src/orbital.rs` | `orbital_velocity_earth` | held | not carried: ADR 002 row 12 |
 | `src/orbital.rs` | `same_frame_as_planetary_away_from_j2000` | held | not carried: ADR 002 row 12 |
-| `src/parallax.rs` | `horizontal_parallax_moon` | M5 | — |
-| `src/parallax.rs` | `horizontal_parallax_sun` | M5 | — |
-| `src/parallax.rs` | `observer_geocentric_params` | M5 | — |
-| `src/parallax.rs` | `observer_at_pole` | M5 | — |
-| `src/parallax.rs` | `topocentric_moon_correction_nonzero` | M5 | — |
-| `src/parallax.rs` | `topocentric_moon_at_geocenter` | M5 | — |
-| `src/parallax.rs` | `correct_lunar_position_convenience` | M5 | — |
-| `src/parallax.rs` | `parallax_in_altitude_horizon` | M5 | — |
-| `src/parallax.rs` | `parallax_in_altitude_zenith` | M5 | — |
+| `src/parallax.rs` | `horizontal_parallax_moon` | M5 | `tests/parallax.tcyr:28` |
+| `src/parallax.rs` | `horizontal_parallax_sun` | M5 | `tests/parallax.tcyr:28` |
+| `src/parallax.rs` | `observer_geocentric_params` | M5 | `tests/parallax.tcyr:35` |
+| `src/parallax.rs` | `observer_at_pole` | M5 | `tests/parallax.tcyr:35` |
+| `src/parallax.rs` | `topocentric_moon_correction_nonzero` | M5 | `tests/parallax.tcyr:49` |
+| `src/parallax.rs` | `topocentric_moon_at_geocenter` | M5 | `tests/parallax.tcyr:49` |
+| `src/parallax.rs` | `correct_lunar_position_convenience` | M5 | `tests/parallax.tcyr:50` |
+| `src/parallax.rs` | `parallax_in_altitude_horizon` | M5 | `tests/parallax.tcyr:70` |
+| `src/parallax.rs` | `parallax_in_altitude_zenith` | M5 | `tests/parallax.tcyr:70` |
 | `src/phase.rs` | `phase_angle_range` | M6 | — |
 | `src/phase.rs` | `phase_angle_at_j2000` | M6 | — |
 | `src/phase.rs` | `current_phase_at_j2000` | M6 | — |
@@ -249,29 +249,29 @@
 | `src/phenomena.rs` | `greatest_elongation_just_after_start_is_found` | M6 | — |
 | `src/phenomena.rs` | `venus_greatest_elongation_2023_uses_true_elongation` | M6 | — |
 | `src/phenomena.rs` | `mars_opposition_2020` | M6 | — |
-| `src/physical.rs` | `sun_apparent_diameter_j2000` | M5 | — |
-| `src/physical.rs` | `moon_apparent_diameter_j2000` | M5 | — |
-| `src/physical.rs` | `jupiter_apparent_diameter` | M5 | — |
-| `src/physical.rs` | `mercury_apparent_diameter` | M5 | — |
-| `src/physical.rs` | `pluto_apparent_diameter` | M5 | — |
-| `src/physical.rs` | `apparent_diameter_all_positive` | M5 | — |
-| `src/physical.rs` | `sun_phase_angle_always_zero` | M5 | — |
-| `src/physical.rs` | `planet_phase_angle_range` | M5 | — |
-| `src/physical.rs` | `outer_planet_phase_angle_small` | M5 | — |
-| `src/physical.rs` | `sun_illuminated_fraction_one` | M5 | — |
-| `src/physical.rs` | `illuminated_fraction_range` | M5 | — |
-| `src/physical.rs` | `outer_planet_nearly_full` | M5 | — |
-| `src/physical.rs` | `full_moon_illuminated_fraction` | M5 | — |
-| `src/physical.rs` | `sun_elongation_zero` | M5 | — |
-| `src/physical.rs` | `venus_elongation_bounded` | M5 | — |
-| `src/physical.rs` | `mars_elongation_can_reach_opposition` | M5 | — |
-| `src/physical.rs` | `elongation_range_valid` | M5 | — |
-| `src/physical.rs` | `moon_elongation_full_range` | M5 | — |
-| `src/physical.rs` | `moon_phase_meeus_48a` | M5 | — |
-| `src/physical.rs` | `venus_illumination_meeus_41a` | M5 | — |
-| `src/physical.rs` | `elongation_includes_latitude` | M5 | — |
-| `src/physical.rs` | `pluto_phase_angle_supported` | M5 | — |
-| `src/physical.rs` | `giant_planet_diameters_are_equatorial` | M5 | — |
+| `src/physical.rs` | `sun_apparent_diameter_j2000` | M5 | `tests/physical.tcyr:63` |
+| `src/physical.rs` | `moon_apparent_diameter_j2000` | M5 | `tests/physical.tcyr:63` |
+| `src/physical.rs` | `jupiter_apparent_diameter` | M5 | `tests/physical.tcyr:63` |
+| `src/physical.rs` | `mercury_apparent_diameter` | M5 | `tests/physical.tcyr:64` |
+| `src/physical.rs` | `pluto_apparent_diameter` | M5 | `tests/physical.tcyr:64` |
+| `src/physical.rs` | `apparent_diameter_all_positive` | M5 | `tests/physical.tcyr:64` |
+| `src/physical.rs` | `sun_phase_angle_always_zero` | M5 | `tests/physical.tcyr:87` |
+| `src/physical.rs` | `planet_phase_angle_range` | M5 | `tests/physical.tcyr:97` |
+| `src/physical.rs` | `outer_planet_phase_angle_small` | M5 | `tests/physical.tcyr:97` |
+| `src/physical.rs` | `sun_illuminated_fraction_one` | M5 | `tests/physical.tcyr:87` |
+| `src/physical.rs` | `illuminated_fraction_range` | M5 | `tests/physical.tcyr:97` |
+| `src/physical.rs` | `outer_planet_nearly_full` | M5 | `tests/physical.tcyr:98` |
+| `src/physical.rs` | `full_moon_illuminated_fraction` | M5 | `tests/physical.tcyr:118` |
+| `src/physical.rs` | `sun_elongation_zero` | M5 | `tests/physical.tcyr:87` |
+| `src/physical.rs` | `venus_elongation_bounded` | M5 | `tests/physical.tcyr:145` |
+| `src/physical.rs` | `mars_elongation_can_reach_opposition` | M5 | `tests/physical.tcyr:145` |
+| `src/physical.rs` | `elongation_range_valid` | M5 | `tests/physical.tcyr:145` |
+| `src/physical.rs` | `moon_elongation_full_range` | M5 | `tests/physical.tcyr:118` |
+| `src/physical.rs` | `moon_phase_meeus_48a` | M5 | `tests/physical.tcyr:164` |
+| `src/physical.rs` | `venus_illumination_meeus_41a` | M5 | `tests/physical.tcyr:164` |
+| `src/physical.rs` | `elongation_includes_latitude` | M5 | `tests/physical.tcyr:146` |
+| `src/physical.rs` | `pluto_phase_angle_supported` | M5 | `tests/physical.tcyr:98` |
+| `src/physical.rs` | `giant_planet_diameters_are_equatorial` | M5 | `tests/physical.tcyr:77` |
 | `src/planet.rs` | `planet_display` | M1 | `tests/planet.tcyr:32` |
 | `src/planet.rs` | `planet_serde_roundtrip` | M1 | `tests/planet.tcyr:47` |
 | `src/planet.rs` | `position_serde_roundtrip` | M1 | `tests/planet.tcyr:60` |

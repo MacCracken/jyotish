@@ -185,6 +185,22 @@ const _JYOTISH_NUTATION_MEEUS_THETA_3 = -0.041833;
 # 1.1.0's U01MUAS_TO_AS: units.
 const _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS = 0.0000001;
 
+# ── parallax.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's EARTH_RADIUS_KM: WGS-84.
+const _JYOTISH_PARALLAX_EARTH_RADIUS_KM = 6378.137;
+
+# The Earth's polar radius over its equatorial one, 1 − f, of WGS-84. 1.1.0 has it to eight places (ADR 002 A8, C3).
+const _JYOTISH_PARALLAX_POLAR_RATIO = 0.9966471893352525;
+
+# ── physical.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's AU_KM: IAU 2012 B2.
+const _JYOTISH_PHYSICAL_AU_KM = 149597870.7;
+
+# The arcseconds in a radian. 1.1.0 has 206265 (ADR 002 A8, F4).
+const _JYOTISH_PHYSICAL_ARCSEC_PER_RAD = 206264.80624709636;
+
 # ── refraction.rs ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's BENNETT_MIN_ALT: √7.31 − 4.4: where Bennett's formula turns.

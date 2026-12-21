@@ -41,6 +41,17 @@ fn jyotish_sun_latitude(jd: f64): f64 {
     return -lat;
 }
 
+# (jyotish_sun_longitude, jyotish_sun_latitude) at the JD `jd`, to the bit, from one evaluation of each of the Earth's
+# two series, where the two functions make three.
+#must_use
+fn _jyotish_sun_direction(jd: f64): (f64, f64) {
+    var e_lon: f64 = _jyotish_vsop87_earth_longitude(jd);
+    var e_lat: f64 = _jyotish_vsop87_earth_latitude(jd);
+    var lon, lat0 = jyotish_vsop87d_to_iau2006(e_lon, 0.0, jd);
+    var lon0, lat = jyotish_vsop87d_to_iau2006(e_lon, e_lat, jd);
+    return (jyotish_normalize_degrees(lon + 180.0), -lat);
+}
+
 # Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
 # civil time, ΔT taken off.
 fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {

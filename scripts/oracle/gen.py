@@ -82,6 +82,8 @@ def port_constants():
     from model import delta_t as DT
     from model import frames as FR
     from model import nutation as NU
+    from model import parallax as PA
+    from model import physical as PH
     meeus = [(f"MEEUS_{n.upper()}_{k + 1}", float(NU.OTHER[n][k]), f"Meeus 21.3's {sym} in arcseconds, its coefficient of T^{k + 1}: 1.1.0 has it in degrees, to seven "
               "places (ADR 002 A8, C2).") for n, sym in (("zeta", "ζ"), ("z", "z"), ("theta", "θ")) for k in range(3)]
     return {
@@ -91,6 +93,8 @@ def port_constants():
                         "seconds a year squared (ADR 002 A4)."),
                        ("CORRECTION_ORIGIN", float(P.espenak_meeus()["correction"][1]), "The year from which that correction is counted.")],
         "nutation.rs": meeus,
+        "parallax.rs": [("POLAR_RATIO", PA.POLAR_RATIO, "The Earth's polar radius over its equatorial one, 1 − f, of WGS-84. 1.1.0 has it to eight places (ADR 002 A8, C3).")],
+        "physical.rs": [("ARCSEC_PER_RAD", PH.ARCSEC_PER_RAD, "The arcseconds in a radian. 1.1.0 has 206265 (ADR 002 A8, F4).")],
         "aberration.rs": [(f"PERIHELION_{k}", AB.SUN["perihelion"][k], f"The longitude of the Earth's perihelion in degrees, its coefficient of T^{k} (Meeus, ch. 23). 1.1.0 "
                            "has the first alone (ADR 002 A7).") for k in range(3)],
         "frames.rs": [(f"DP_{k + 1}", float(FR.DP[k]), f"The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of "
@@ -618,9 +622,10 @@ COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": pari
              "src/star_tables.cyr": star_tables_file,
              **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
-           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction)
+           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
+           EO.emit_physical)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
-            "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction")   # tests/golden/modules.txt
+            "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical")   # tests/golden/modules.txt
 
 
 def committed():

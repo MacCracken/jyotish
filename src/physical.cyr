@@ -1,0 +1,143 @@
+# physical.cyr — how large a body looks, how far from the Sun, and how much of it is lit.
+# spec: physical.rs
+#
+# The values are of the geometric places at the JD `jd` of TT. Each function puts its result at `out`, an f64, and
+# returns JYOTISH_ERR_NONE. A number that is no body, and from Jupiter on a JD that is not finite, are
+# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was.
+
+# ── sizes ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The equatorial diameter of a body in km: twice the radius of the IAU's working group on cartographic coordinates, 2015
+# (Archinal et al. 2018), the Sun's being the IAU's nominal one of 2015 and the Moon's her mean one. 0 for a number that
+# is no body.
+#must_use
+fn _jyotish_equatorial_diameter_km(planet): f64 {
+    var radius: f64 = 0.0;          # lit: of no body
+    match planet {
+        JYOTISH_PLANET_SUN => { radius = 695700.0; }
+        JYOTISH_PLANET_MOON => { radius = 1737.4; }
+        JYOTISH_PLANET_MERCURY => { radius = 2440.53; }
+        JYOTISH_PLANET_VENUS => { radius = 6051.8; }
+        JYOTISH_PLANET_MARS => { radius = 3396.19; }
+        JYOTISH_PLANET_JUPITER => { radius = 71492.0; }
+        JYOTISH_PLANET_SATURN => { radius = 60268.0; }
+        JYOTISH_PLANET_URANUS => { radius = 25559.0; }
+        JYOTISH_PLANET_NEPTUNE => { radius = 24764.0; }
+        JYOTISH_PLANET_PLUTO => { radius = 1188.3; }
+        _ => { radius = 0.0; }      # lit: likewise
+    }
+    return 2.0 * radius;
+}
+
+# The apparent diameter of a body in arcseconds: the angle its globe fills, 2 asin(R / d), where 1.1.0 has the small
+# angle's D / d with 206265″ to the radian (ADR 002 A8). A distance that is not positive, which no date gives, is
+# JYOTISH_ERR_MATH.
+fn jyotish_physical_apparent_diameter(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var km: f64 = 0.0;
+    match planet {
+        JYOTISH_PLANET_MOON => {
+            km = jyotish_moon_distance_km(jd);
+            if (km <= 0.0) { return _jyotish_fail(err, JYOTISH_ERR_MATH, "lunar distance is non-positive", 0, 0); }
+        }
+        JYOTISH_PLANET_SUN => {
+            km = jyotish_sun_distance_au(jd) * _JYOTISH_PHYSICAL_AU_KM;
+            if (km <= 0.0) { return _jyotish_fail(err, JYOTISH_ERR_MATH, "solar distance is non-positive", 0, 0); }
+        }
+        _ => {
+            var p: JyotishPlanetaryPosition;
+            var e = jyotish_compute_position(&p, planet, jd, err);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            km = p.distance_au * _JYOTISH_PHYSICAL_AU_KM;
+            if (km <= 0.0) {
+                return _jyotish_fail(err, JYOTISH_ERR_MATH, "{s} distance is non-positive",
+                  _jyotish_planet_name(planet), 0);
+            }
+        }
+    }
+    var ratio: f64 = 0.5 * _jyotish_equatorial_diameter_km(planet) / km;        # lit: half the diameter (F4)
+    var half: f64 = _jyotish_asin(ratio);
+    out[0] = 2.0 * half * _JYOTISH_PHYSICAL_ARCSEC_PER_RAD;                     # lit: 2 asin(R / d) (F4)
+    return JYOTISH_ERR_NONE;
+}
+
+# ── angles ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The angle in radians, 0 to π, between two directions whose longitudes and latitudes are in degrees: atan2 of their
+# cross and dot products, which keeps its digits beside 0 and π, where 1.1.0's acos loses half of them (ADR 002 A16).
+#must_use
+fn _jyotish_separation(lon1: f64, lat1: f64, lon2: f64, lat2: f64): f64 {
+    var s1, c1 = _jyotish_sin_cos(jyotish_deg_to_rad(lat1));
+    var s2, c2 = _jyotish_sin_cos(jyotish_deg_to_rad(lat2));
+    var sd, cd = _jyotish_sin_cos(jyotish_deg_to_rad(lon1 - lon2));
+    var across: f64 = _jyotish_hypot(c1 * sd, c2 * s1 - s2 * c1 * cd);
+    return _jyotish_atan2(across, s1 * s2 + c1 * c2 * cd);
+}
+
+# The Moon's elongation from the Sun in degrees and her distance in km.
+#must_use
+fn _jyotish_moon_elongation(jd: f64): (f64, f64) {
+    var sun_lon, sun_lat = _jyotish_sun_direction(jd);
+    var lon, lat, km = jyotish_elp2000_coordinates(jd);
+    return (_jyotish_to_degrees(_jyotish_separation(lon, lat, sun_lon, sun_lat)), km);
+}
+
+# The elongation of a body from the Sun in degrees, 0 to 180: the whole angle between them as seen from the Earth,
+# latitude and all. The Sun's own is 0.
+fn jyotish_physical_elongation(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    match planet {
+        JYOTISH_PLANET_SUN => { out[0] = 0.0; }
+        JYOTISH_PLANET_MOON => {
+            var psi, km = _jyotish_moon_elongation(jd);
+            out[0] = psi;
+        }
+        _ => {
+            var p: JyotishPlanetaryPosition;
+            var e = jyotish_compute_position(&p, planet, jd, err);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var sun_lon, sun_lat = _jyotish_sun_direction(jd);
+            out[0] = _jyotish_to_degrees(_jyotish_separation(p.longitude_deg, p.latitude_deg, sun_lon, sun_lat));
+        }
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# The phase angle of a body in degrees, 0 to 180: the angle at it between the Sun and the Earth. The Sun's is 0. The
+# Moon's is Meeus 48.3's, tan i = R sin ψ / (Δ − R cos ψ) for her elongation ψ. A planet's is the angle between its
+# vectors to the Sun and to the Earth, by atan2 (ADR 002 A16).
+fn jyotish_physical_phase_angle(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    if (planet == JYOTISH_PLANET_SUN) {
+        out[0] = 0.0;
+        return JYOTISH_ERR_NONE;
+    }
+    if (planet == JYOTISH_PLANET_MOON) {
+        var psi_deg, km = _jyotish_moon_elongation(jd);
+        var sin_psi, cos_psi = _jyotish_sin_cos(jyotish_deg_to_rad(psi_deg));
+        var big_r: f64 = jyotish_sun_distance_au(jd) * _JYOTISH_PHYSICAL_AU_KM;
+        out[0] = _jyotish_to_degrees(_jyotish_atan2(big_r * sin_psi, km - big_r * cos_psi));
+        return JYOTISH_ERR_NONE;
+    }
+    var place: f64[3];
+    var code = _jyotish_heliocentric(&place, planet, jd, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    var e_lon, e_lat, e_r = _jyotish_earth_heliocentric(jd);
+    var h: f64[3];                                          # the planet from the Sun, and the Earth
+    var e: f64[3];
+    jyotish_to_cartesian(&h, place[0], place[1], place[2]);
+    jyotish_to_cartesian(&e, e_lon, e_lat, e_r);
+    var c: f64[3];
+    _jyotish_cross(&c, &e, &h);
+    var across: f64 = f64_sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+    var along: f64 = h[0] * (h[0] - e[0]) + h[1] * (h[1] - e[1]) + h[2] * (h[2] - e[2]);
+    out[0] = _jyotish_to_degrees(_jyotish_atan2(across, along));
+    return JYOTISH_ERR_NONE;
+}
+
+# How much of a body's disk is lit, 0 to 1: (1 + cos i) / 2 for its phase angle i. The Sun's is 1.
+fn jyotish_physical_illuminated_fraction(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var i: f64[1];
+    var e = jyotish_physical_phase_angle(&i, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var cos_i: f64 = _jyotish_cos(jyotish_deg_to_rad(i[0]));
+    out[0] = (1.0 + cos_i) / 2.0;
+    return JYOTISH_ERR_NONE;
+}

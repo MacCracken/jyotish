@@ -1,5 +1,6 @@
-# parity_observer.cyr — the dispatchers of the golden modules `star` and `refraction` for tests/parity.tcyr. A star is
-# its number in the catalogue. Each row leaves no block behind.
+# parity_observer.cyr — the dispatchers of the golden modules `star`, `refraction`, `parallax` and `physical` for
+# tests/parity.tcyr. A star is its number in the catalogue. A refusal is its variant and its Display text. Each row
+# leaves no block behind.
 
 # Records a star's place at the JD `jd`.
 fn _par_got_star_at(s: *JyotishStar, jd: f64): i64 {
@@ -75,8 +76,80 @@ fn _par_refraction(fp, n): i64 {
     return 0;
 }
 
-# star and refraction.
+# parallax: 1, or 0 for another function.
+fn _par_parallax(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    var o: JyotishObserver;
+    var t: JyotishTopocentricCorrection;
+    if (_par_eq(fp, n, "Observer::geocentric_params") == 1) {
+        jyotish_observer_new(&o, x, 0.0, _par_f(1));
+        var rho_sin, rho_cos = _jyotish_observer_geocentric_params(&o);
+        return 1 + _par_got_f2(rho_sin, rho_cos);
+    }
+    if (_par_eq(fp, n, "parallax::horizontal_parallax") == 1) { return 1 + _par_got_f(jyotish_horizontal_parallax(x)); }
+    if (_par_eq(fp, n, "parallax::horizontal_parallax_au") == 1) {
+        return 1 + _par_got_f(jyotish_horizontal_parallax_au(x));
+    }
+    if (_par_eq(fp, n, "parallax::parallax_in_altitude") == 1) {
+        return 1 + _par_got_f(jyotish_parallax_in_altitude(x, _par_f(1)));
+    }
+    if (_par_eq(fp, n, "parallax::topocentric_moon") == 1) {
+        jyotish_observer_new(&o, _par_f(5), _par_f(6), _par_f(7));
+        jyotish_topocentric_moon(&t, x, _par_f(1), _par_f(2), _par_f(3), _par_f(4), &o);
+        return 1 + _par_got_f2(t.longitude_deg, t.latitude_deg);
+    }
+    if (_par_eq(fp, n, "parallax::correct_lunar_position") == 1) {
+        jyotish_observer_new(&o, _par_f(1), _par_f(2), _par_f(3));
+        jyotish_correct_lunar_position(&t, x, &o, 0);
+        return 1 + _par_got_f2(t.longitude_deg, t.latitude_deg);
+    }
+    return 0;
+}
+
+# A body's number at a date, at `out`: its code, or -1 for another function.
+fn _par_physical_value(fp, n, out: *f64, err: *JyotishError): i64 {
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var jd: f64 = _par_f(1);
+    if (_par_eq(fp, n, "physical::apparent_diameter") == 1) {
+        return jyotish_physical_apparent_diameter(out, planet, jd, err);
+    }
+    if (_par_eq(fp, n, "physical::phase_angle") == 1) { return jyotish_physical_phase_angle(out, planet, jd, err); }
+    if (_par_eq(fp, n, "physical::elongation") == 1) { return jyotish_physical_elongation(out, planet, jd, err); }
+    if (_par_eq(fp, n, "physical::illuminated_fraction") == 1) {
+        return jyotish_physical_illuminated_fraction(out, planet, jd, err);
+    }
+    if (_par_eq(fp, n, "physical::equatorial_diameter_km") == 1) {
+        out[0] = _jyotish_equatorial_diameter_km(planet);
+        return JYOTISH_ERR_NONE;
+    }
+    return 0 - 1;
+}
+
+# physical: 1, or 0 for another function.
+fn _par_physical(fp, n): i64 {
+    if (_par_eq(fp, n, "physical::separation") == 1) {
+        return 1 + _par_got_f(_jyotish_separation(_par_f(0), _par_f(1), _par_f(2), _par_f(3)));
+    }
+    var live = fl_live_count();
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var x: f64[1];
+    var e = _par_physical_value(fp, n, &x, &err);
+    if (e == JYOTISH_ERR_NONE) { _par_got_f(x[0]); }
+    if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &text); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return e >= 0;
+}
+
+# star, refraction, parallax and physical.
 fn _par_observer(fp, n): i64 {
+    if (n > 10 && (memeq(fp, "parallax::", 10) == 1 || memeq(fp, "Observer::", 10) == 1)) { return _par_parallax(fp,
+          n); }
+    if (n > 10 && memeq(fp, "physical::", 10) == 1) { return _par_physical(fp, n); }
     if (n > 6 && (memeq(fp, "star::", 6) == 1 || memeq(fp, "Star::", 6) == 1)) { return _par_star(fp, n); }
     if (n > 12 && memeq(fp, "refraction::", 12) == 1) { return _par_refraction(fp, n); }
     return 0;

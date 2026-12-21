@@ -1,0 +1,98 @@
+# parallax.cyr — where a body is seen from a place on the Earth and not from its centre.
+# spec: parallax.rs
+#
+# The Moon is near enough that she shifts by up to a degree, her horizontal parallax; a planet shifts by seconds of arc,
+# and the Sun by 8.8″.
+
+# ── the observer ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A place on the Earth: 1.1.0's `Observer`. The latitude is geographic, in degrees, north positive; the longitude in
+# degrees, east positive; the height above the sea in metres.
+struct JyotishObserver { latitude_deg: f64; longitude_deg: f64; height_m: f64; }
+
+# Puts the place at `out`: Rust's `Observer::new`.
+fn jyotish_observer_new(out: *JyotishObserver, latitude_deg: f64, longitude_deg: f64, height_m: f64): i64 {
+    out.latitude_deg = latitude_deg;
+    out.longitude_deg = longitude_deg;
+    out.height_m = height_m;
+    return JYOTISH_ERR_NONE;
+}
+
+# (ρ sin φ′, ρ cos φ′) of the observer: how far from the equator's plane and from the Earth's axis, in equatorial radii,
+# on the WGS-84 ellipsoid, its flattening in full (Meeus ch. 11; ADR 002 A8).
+#must_use
+fn _jyotish_observer_geocentric_params(o: *JyotishObserver): (f64, f64) {
+    var lat: f64 = jyotish_deg_to_rad(o.latitude_deg);
+    var tan_lat: f64 = _jyotish_tan(lat);
+    var u: f64 = _jyotish_atan(_JYOTISH_PARALLAX_POLAR_RATIO * tan_lat);
+    var height: f64 = o.height_m / 1000.0 / _JYOTISH_PARALLAX_EARTH_RADIUS_KM;
+    var sin_u, cos_u = _jyotish_sin_cos(u);
+    var sin_lat, cos_lat = _jyotish_sin_cos(lat);
+    return (_JYOTISH_PARALLAX_POLAR_RATIO * sin_u + height * sin_lat, cos_u + height * cos_lat);
+}
+
+# ── the horizontal parallax ─────────────────────────────────────────────────────────────────────────────────────────
+
+# The horizontal parallax in degrees of a body `distance_km` km from the Earth's centre: the Earth's equatorial radius
+# as seen from it, about 0.95° for the Moon. Nearer than that radius there is none, and it is a NaN.
+#must_use
+fn jyotish_horizontal_parallax(distance_km: f64): f64 {
+    return jyotish_rad_to_deg(_jyotish_asin(_JYOTISH_PARALLAX_EARTH_RADIUS_KM / distance_km));
+}
+
+# The horizontal parallax in degrees of a body `distance_au` au away: 8.794″ for one.
+#must_use
+fn jyotish_horizontal_parallax_au(distance_au: f64): f64 {
+    return jyotish_horizontal_parallax(distance_au * 149597870.7);
+}
+
+# How much lower in degrees, at the altitude `apparent_alt_deg`, a body is seen than from the Earth's centre, for its
+# horizontal parallax `horizontal_parallax_deg`: P cos h, to take off the geocentric altitude. It is for the planets,
+# whose parallax is small.
+#must_use
+fn jyotish_parallax_in_altitude(apparent_alt_deg: f64, horizontal_parallax_deg: f64): f64 {
+    var alt: f64 = jyotish_deg_to_rad(apparent_alt_deg);
+    var hp: f64 = jyotish_deg_to_rad(horizontal_parallax_deg);
+    var cos_alt: f64 = _jyotish_cos(alt);
+    return jyotish_rad_to_deg(hp * cos_alt);
+}
+
+# ── the Moon ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A topocentric place on the ecliptic, in degrees: 1.1.0's `TopocentricCorrection`.
+struct JyotishTopocentricCorrection { longitude_deg: f64; latitude_deg: f64; }
+
+# Puts at `out` where the Moon is seen on the ecliptic from `observer`: her longitude in degrees in [0, 360) and
+# latitude. Her geocentric place is `geo_lon`, `geo_lat` in degrees and `distance_km`; `lst_deg` is the local sidereal
+# time and `obliquity_deg` the obliquity, in degrees. Her vector less the observer's, both on the ecliptic, in units of
+# her distance: it keeps its digits everywhere, where Meeus's way by the right ascension, which 1.1.0 takes, loses some
+# towards the ecliptic's poles (ADR 002 A16).
+fn jyotish_topocentric_moon(out: *JyotishTopocentricCorrection, geo_lon: f64, geo_lat: f64, distance_km: f64,
+  lst_deg: f64, obliquity_deg: f64, observer: *JyotishObserver): i64 {
+    var rho_sin, rho_cos = _jyotish_observer_geocentric_params(observer);
+    var sin_hp: f64 = _JYOTISH_PARALLAX_EARTH_RADIUS_KM / distance_km;
+    var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
+    var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
+    var sin_lon, cos_lon = _jyotish_sin_cos(jyotish_deg_to_rad(geo_lon));
+    var sin_lat, cos_lat = _jyotish_sin_cos(jyotish_deg_to_rad(geo_lat));
+    var ox: f64 = rho_cos * cos_lst;                       # the observer, on the equator
+    var oy: f64 = rho_cos * sin_lst;
+    var oz: f64 = rho_sin;
+    var x: f64 = cos_lat * cos_lon - sin_hp * ox;
+    var y: f64 = cos_lat * sin_lon - sin_hp * (oy * cos_eps + oz * sin_eps);
+    var z: f64 = sin_lat - sin_hp * (oz * cos_eps - oy * sin_eps);
+    out.longitude_deg = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(y, x)));
+    out.latitude_deg = jyotish_rad_to_deg(_jyotish_atan2(z, _jyotish_hypot(x, y)));
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` where the Moon is seen from `observer` at the JD `jd_tt` of TT: ELP/MPP02's geometric place, the local
+# sidereal time at the UT1 of that moment, and the true obliquity. Returns JYOTISH_ERR_NONE: 1.1.0's `Result` never
+# holds an error either, and `err` is left alone.
+fn jyotish_correct_lunar_position(out: *JyotishTopocentricCorrection, jd_tt: f64, observer: *JyotishObserver,
+  err: *JyotishError): i64 {
+    var lon, lat, km = jyotish_elp2000_coordinates(jd_tt);
+    var lst: f64 = jyotish_local_sidereal_time_tt(jd_tt, observer.longitude_deg);
+    var eps: f64 = jyotish_true_obliquity(jd_tt);
+    return jyotish_topocentric_moon(out, lon, lat, km, lst, eps, observer);
+}

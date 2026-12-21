@@ -263,6 +263,16 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M5 part 2 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `parallax` | 617 | the observer at the equator, both poles, the South Pole's height, Everest and 120 places more; the horizontal parallax from the Earth's own radius to 1e10 km, inside it, at no distance and at the infinities; the Moon from 206 places and moments, at the ecliptic's poles and infinitely far too; her corrected place at 44 dates |
+| `physical` | 823 | the four numbers of the ten bodies at 16 dates over 1500–2500, and at NaN; an infinite date refused, with 1.1.0's message; the ten globes; the angle between 157 pairs of directions, equal, opposite and 1e-9° from it among them |
+
+**Against 1.1.0's formulas**: the Moon from the ground, over 3,000 places at her own latitudes, is within 3e-6″, all of it the flattening's digits (A8). The Sun's diameter at J2000.0 is 0.0054″ more
+and the Moon's 0.0039″ (A8, F4).
+
 ## M5 part 1 (2026-12-20)
 
 | Module | Rows | What |

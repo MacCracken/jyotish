@@ -204,6 +204,22 @@ const _JYOTISH_NUTATION_MEEUS_THETA_3 = -0.041833;
 # 1.1.0's U01MUAS_TO_AS: units.
 const _JYOTISH_NUTATION_IAU2000A_U01MUAS_TO_AS = 0.0000001;
 
+# ── parallax.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's EARTH_RADIUS_KM: WGS-84.
+const _JYOTISH_PARALLAX_EARTH_RADIUS_KM = 6378.137;
+
+# The Earth's polar radius over its equatorial one, 1 − f, of WGS-84. 1.1.0 has it to eight places (ADR 002 A8, C3).
+const _JYOTISH_PARALLAX_POLAR_RATIO = 0.9966471893352525;
+
+# ── physical.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's AU_KM: IAU 2012 B2.
+const _JYOTISH_PHYSICAL_AU_KM = 149597870.7;
+
+# The arcseconds in a radian. 1.1.0 has 206265 (ADR 002 A8, F4).
+const _JYOTISH_PHYSICAL_ARCSEC_PER_RAD = 206264.80624709636;
+
 # ── refraction.rs ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's BENNETT_MIN_ALT: √7.31 − 4.4: where Bennett's formula turns.
@@ -31436,6 +31452,17 @@ fn jyotish_sun_latitude(jd: f64): f64 {
     return -lat;
 }
 
+# (jyotish_sun_longitude, jyotish_sun_latitude) at the JD `jd`, to the bit, from one evaluation of each of the Earth's
+# two series, where the two functions make three.
+#must_use
+fn _jyotish_sun_direction(jd: f64): (f64, f64) {
+    var e_lon: f64 = _jyotish_vsop87_earth_longitude(jd);
+    var e_lat: f64 = _jyotish_vsop87_earth_latitude(jd);
+    var lon, lat0 = jyotish_vsop87d_to_iau2006(e_lon, 0.0, jd);
+    var lon0, lat = jyotish_vsop87d_to_iau2006(e_lon, e_lat, jd);
+    return (jyotish_normalize_degrees(lon + 180.0), -lat);
+}
+
 # Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
 # civil time, ΔT taken off.
 fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
@@ -33139,4 +33166,251 @@ fn jyotish_refraction_with_conditions(alt_deg: f64, pressure_mbar: f64, temp_cel
     if (pressure_mbar <= 0.0 || temp_celsius <= -273.0) { return 0.0; }
     var factor: f64 = (pressure_mbar / _JYOTISH_REFRACTION_STANDARD_PRESSURE_MBAR) * (283.0 / (273.0 + temp_celsius));
     return base * factor;
+}
+
+# --- parallax.cyr ---
+
+# parallax.cyr — where a body is seen from a place on the Earth and not from its centre.
+# spec: parallax.rs
+#
+# The Moon is near enough that she shifts by up to a degree, her horizontal parallax; a planet shifts by seconds of arc,
+# and the Sun by 8.8″.
+
+# ── the observer ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A place on the Earth: 1.1.0's `Observer`. The latitude is geographic, in degrees, north positive; the longitude in
+# degrees, east positive; the height above the sea in metres.
+struct JyotishObserver { latitude_deg: f64; longitude_deg: f64; height_m: f64; }
+
+# Puts the place at `out`: Rust's `Observer::new`.
+fn jyotish_observer_new(out: *JyotishObserver, latitude_deg: f64, longitude_deg: f64, height_m: f64): i64 {
+    out.latitude_deg = latitude_deg;
+    out.longitude_deg = longitude_deg;
+    out.height_m = height_m;
+    return JYOTISH_ERR_NONE;
+}
+
+# (ρ sin φ′, ρ cos φ′) of the observer: how far from the equator's plane and from the Earth's axis, in equatorial radii,
+# on the WGS-84 ellipsoid, its flattening in full (Meeus ch. 11; ADR 002 A8).
+#must_use
+fn _jyotish_observer_geocentric_params(o: *JyotishObserver): (f64, f64) {
+    var lat: f64 = jyotish_deg_to_rad(o.latitude_deg);
+    var tan_lat: f64 = _jyotish_tan(lat);
+    var u: f64 = _jyotish_atan(_JYOTISH_PARALLAX_POLAR_RATIO * tan_lat);
+    var height: f64 = o.height_m / 1000.0 / _JYOTISH_PARALLAX_EARTH_RADIUS_KM;
+    var sin_u, cos_u = _jyotish_sin_cos(u);
+    var sin_lat, cos_lat = _jyotish_sin_cos(lat);
+    return (_JYOTISH_PARALLAX_POLAR_RATIO * sin_u + height * sin_lat, cos_u + height * cos_lat);
+}
+
+# ── the horizontal parallax ─────────────────────────────────────────────────────────────────────────────────────────
+
+# The horizontal parallax in degrees of a body `distance_km` km from the Earth's centre: the Earth's equatorial radius
+# as seen from it, about 0.95° for the Moon. Nearer than that radius there is none, and it is a NaN.
+#must_use
+fn jyotish_horizontal_parallax(distance_km: f64): f64 {
+    return jyotish_rad_to_deg(_jyotish_asin(_JYOTISH_PARALLAX_EARTH_RADIUS_KM / distance_km));
+}
+
+# The horizontal parallax in degrees of a body `distance_au` au away: 8.794″ for one.
+#must_use
+fn jyotish_horizontal_parallax_au(distance_au: f64): f64 {
+    return jyotish_horizontal_parallax(distance_au * 149597870.7);
+}
+
+# How much lower in degrees, at the altitude `apparent_alt_deg`, a body is seen than from the Earth's centre, for its
+# horizontal parallax `horizontal_parallax_deg`: P cos h, to take off the geocentric altitude. It is for the planets,
+# whose parallax is small.
+#must_use
+fn jyotish_parallax_in_altitude(apparent_alt_deg: f64, horizontal_parallax_deg: f64): f64 {
+    var alt: f64 = jyotish_deg_to_rad(apparent_alt_deg);
+    var hp: f64 = jyotish_deg_to_rad(horizontal_parallax_deg);
+    var cos_alt: f64 = _jyotish_cos(alt);
+    return jyotish_rad_to_deg(hp * cos_alt);
+}
+
+# ── the Moon ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A topocentric place on the ecliptic, in degrees: 1.1.0's `TopocentricCorrection`.
+struct JyotishTopocentricCorrection { longitude_deg: f64; latitude_deg: f64; }
+
+# Puts at `out` where the Moon is seen on the ecliptic from `observer`: her longitude in degrees in [0, 360) and
+# latitude. Her geocentric place is `geo_lon`, `geo_lat` in degrees and `distance_km`; `lst_deg` is the local sidereal
+# time and `obliquity_deg` the obliquity, in degrees. Her vector less the observer's, both on the ecliptic, in units of
+# her distance: it keeps its digits everywhere, where Meeus's way by the right ascension, which 1.1.0 takes, loses some
+# towards the ecliptic's poles (ADR 002 A16).
+fn jyotish_topocentric_moon(out: *JyotishTopocentricCorrection, geo_lon: f64, geo_lat: f64, distance_km: f64,
+  lst_deg: f64, obliquity_deg: f64, observer: *JyotishObserver): i64 {
+    var rho_sin, rho_cos = _jyotish_observer_geocentric_params(observer);
+    var sin_hp: f64 = _JYOTISH_PARALLAX_EARTH_RADIUS_KM / distance_km;
+    var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
+    var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
+    var sin_lon, cos_lon = _jyotish_sin_cos(jyotish_deg_to_rad(geo_lon));
+    var sin_lat, cos_lat = _jyotish_sin_cos(jyotish_deg_to_rad(geo_lat));
+    var ox: f64 = rho_cos * cos_lst;                       # the observer, on the equator
+    var oy: f64 = rho_cos * sin_lst;
+    var oz: f64 = rho_sin;
+    var x: f64 = cos_lat * cos_lon - sin_hp * ox;
+    var y: f64 = cos_lat * sin_lon - sin_hp * (oy * cos_eps + oz * sin_eps);
+    var z: f64 = sin_lat - sin_hp * (oz * cos_eps - oy * sin_eps);
+    out.longitude_deg = jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(y, x)));
+    out.latitude_deg = jyotish_rad_to_deg(_jyotish_atan2(z, _jyotish_hypot(x, y)));
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` where the Moon is seen from `observer` at the JD `jd_tt` of TT: ELP/MPP02's geometric place, the local
+# sidereal time at the UT1 of that moment, and the true obliquity. Returns JYOTISH_ERR_NONE: 1.1.0's `Result` never
+# holds an error either, and `err` is left alone.
+fn jyotish_correct_lunar_position(out: *JyotishTopocentricCorrection, jd_tt: f64, observer: *JyotishObserver,
+  err: *JyotishError): i64 {
+    var lon, lat, km = jyotish_elp2000_coordinates(jd_tt);
+    var lst: f64 = jyotish_local_sidereal_time_tt(jd_tt, observer.longitude_deg);
+    var eps: f64 = jyotish_true_obliquity(jd_tt);
+    return jyotish_topocentric_moon(out, lon, lat, km, lst, eps, observer);
+}
+
+# --- physical.cyr ---
+
+# physical.cyr — how large a body looks, how far from the Sun, and how much of it is lit.
+# spec: physical.rs
+#
+# The values are of the geometric places at the JD `jd` of TT. Each function puts its result at `out`, an f64, and
+# returns JYOTISH_ERR_NONE. A number that is no body, and from Jupiter on a JD that is not finite, are
+# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was.
+
+# ── sizes ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The equatorial diameter of a body in km: twice the radius of the IAU's working group on cartographic coordinates, 2015
+# (Archinal et al. 2018), the Sun's being the IAU's nominal one of 2015 and the Moon's her mean one. 0 for a number that
+# is no body.
+#must_use
+fn _jyotish_equatorial_diameter_km(planet): f64 {
+    var radius: f64 = 0.0;          # lit: of no body
+    match planet {
+        JYOTISH_PLANET_SUN => { radius = 695700.0; }
+        JYOTISH_PLANET_MOON => { radius = 1737.4; }
+        JYOTISH_PLANET_MERCURY => { radius = 2440.53; }
+        JYOTISH_PLANET_VENUS => { radius = 6051.8; }
+        JYOTISH_PLANET_MARS => { radius = 3396.19; }
+        JYOTISH_PLANET_JUPITER => { radius = 71492.0; }
+        JYOTISH_PLANET_SATURN => { radius = 60268.0; }
+        JYOTISH_PLANET_URANUS => { radius = 25559.0; }
+        JYOTISH_PLANET_NEPTUNE => { radius = 24764.0; }
+        JYOTISH_PLANET_PLUTO => { radius = 1188.3; }
+        _ => { radius = 0.0; }      # lit: likewise
+    }
+    return 2.0 * radius;
+}
+
+# The apparent diameter of a body in arcseconds: the angle its globe fills, 2 asin(R / d), where 1.1.0 has the small
+# angle's D / d with 206265″ to the radian (ADR 002 A8). A distance that is not positive, which no date gives, is
+# JYOTISH_ERR_MATH.
+fn jyotish_physical_apparent_diameter(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var km: f64 = 0.0;
+    match planet {
+        JYOTISH_PLANET_MOON => {
+            km = jyotish_moon_distance_km(jd);
+            if (km <= 0.0) { return _jyotish_fail(err, JYOTISH_ERR_MATH, "lunar distance is non-positive", 0, 0); }
+        }
+        JYOTISH_PLANET_SUN => {
+            km = jyotish_sun_distance_au(jd) * _JYOTISH_PHYSICAL_AU_KM;
+            if (km <= 0.0) { return _jyotish_fail(err, JYOTISH_ERR_MATH, "solar distance is non-positive", 0, 0); }
+        }
+        _ => {
+            var p: JyotishPlanetaryPosition;
+            var e = jyotish_compute_position(&p, planet, jd, err);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            km = p.distance_au * _JYOTISH_PHYSICAL_AU_KM;
+            if (km <= 0.0) {
+                return _jyotish_fail(err, JYOTISH_ERR_MATH, "{s} distance is non-positive",
+                  _jyotish_planet_name(planet), 0);
+            }
+        }
+    }
+    var ratio: f64 = 0.5 * _jyotish_equatorial_diameter_km(planet) / km;        # lit: half the diameter (F4)
+    var half: f64 = _jyotish_asin(ratio);
+    out[0] = 2.0 * half * _JYOTISH_PHYSICAL_ARCSEC_PER_RAD;                     # lit: 2 asin(R / d) (F4)
+    return JYOTISH_ERR_NONE;
+}
+
+# ── angles ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The angle in radians, 0 to π, between two directions whose longitudes and latitudes are in degrees: atan2 of their
+# cross and dot products, which keeps its digits beside 0 and π, where 1.1.0's acos loses half of them (ADR 002 A16).
+#must_use
+fn _jyotish_separation(lon1: f64, lat1: f64, lon2: f64, lat2: f64): f64 {
+    var s1, c1 = _jyotish_sin_cos(jyotish_deg_to_rad(lat1));
+    var s2, c2 = _jyotish_sin_cos(jyotish_deg_to_rad(lat2));
+    var sd, cd = _jyotish_sin_cos(jyotish_deg_to_rad(lon1 - lon2));
+    var across: f64 = _jyotish_hypot(c1 * sd, c2 * s1 - s2 * c1 * cd);
+    return _jyotish_atan2(across, s1 * s2 + c1 * c2 * cd);
+}
+
+# The Moon's elongation from the Sun in degrees and her distance in km.
+#must_use
+fn _jyotish_moon_elongation(jd: f64): (f64, f64) {
+    var sun_lon, sun_lat = _jyotish_sun_direction(jd);
+    var lon, lat, km = jyotish_elp2000_coordinates(jd);
+    return (_jyotish_to_degrees(_jyotish_separation(lon, lat, sun_lon, sun_lat)), km);
+}
+
+# The elongation of a body from the Sun in degrees, 0 to 180: the whole angle between them as seen from the Earth,
+# latitude and all. The Sun's own is 0.
+fn jyotish_physical_elongation(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    match planet {
+        JYOTISH_PLANET_SUN => { out[0] = 0.0; }
+        JYOTISH_PLANET_MOON => {
+            var psi, km = _jyotish_moon_elongation(jd);
+            out[0] = psi;
+        }
+        _ => {
+            var p: JyotishPlanetaryPosition;
+            var e = jyotish_compute_position(&p, planet, jd, err);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var sun_lon, sun_lat = _jyotish_sun_direction(jd);
+            out[0] = _jyotish_to_degrees(_jyotish_separation(p.longitude_deg, p.latitude_deg, sun_lon, sun_lat));
+        }
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# The phase angle of a body in degrees, 0 to 180: the angle at it between the Sun and the Earth. The Sun's is 0. The
+# Moon's is Meeus 48.3's, tan i = R sin ψ / (Δ − R cos ψ) for her elongation ψ. A planet's is the angle between its
+# vectors to the Sun and to the Earth, by atan2 (ADR 002 A16).
+fn jyotish_physical_phase_angle(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    if (planet == JYOTISH_PLANET_SUN) {
+        out[0] = 0.0;
+        return JYOTISH_ERR_NONE;
+    }
+    if (planet == JYOTISH_PLANET_MOON) {
+        var psi_deg, km = _jyotish_moon_elongation(jd);
+        var sin_psi, cos_psi = _jyotish_sin_cos(jyotish_deg_to_rad(psi_deg));
+        var big_r: f64 = jyotish_sun_distance_au(jd) * _JYOTISH_PHYSICAL_AU_KM;
+        out[0] = _jyotish_to_degrees(_jyotish_atan2(big_r * sin_psi, km - big_r * cos_psi));
+        return JYOTISH_ERR_NONE;
+    }
+    var place: f64[3];
+    var code = _jyotish_heliocentric(&place, planet, jd, err);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    var e_lon, e_lat, e_r = _jyotish_earth_heliocentric(jd);
+    var h: f64[3];                                          # the planet from the Sun, and the Earth
+    var e: f64[3];
+    jyotish_to_cartesian(&h, place[0], place[1], place[2]);
+    jyotish_to_cartesian(&e, e_lon, e_lat, e_r);
+    var c: f64[3];
+    _jyotish_cross(&c, &e, &h);
+    var across: f64 = f64_sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+    var along: f64 = h[0] * (h[0] - e[0]) + h[1] * (h[1] - e[1]) + h[2] * (h[2] - e[2]);
+    out[0] = _jyotish_to_degrees(_jyotish_atan2(across, along));
+    return JYOTISH_ERR_NONE;
+}
+
+# How much of a body's disk is lit, 0 to 1: (1 + cos i) / 2 for its phase angle i. The Sun's is 1.
+fn jyotish_physical_illuminated_fraction(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var i: f64[1];
+    var e = jyotish_physical_phase_angle(&i, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var cos_i: f64 = _jyotish_cos(jyotish_deg_to_rad(i[0]));
+    out[0] = (1.0 + cos_i) / 2.0;
+    return JYOTISH_ERR_NONE;
 }

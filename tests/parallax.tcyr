@@ -1,0 +1,90 @@
+# parallax.tcyr — parallax and the observer: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/parallax.cyr"
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/parallax.rs: horizontal_parallax_moon, horizontal_parallax_sun
+fn horizontal() {
+    test_group("the horizontal parallax");
+    assert_eq(close(jyotish_horizontal_parallax(384400.0), 0.95, 0.05), 1, "the Moon's is about 0.95°");
+    assert_eq(close(jyotish_horizontal_parallax_au(1.0), 8.794 / 3600.0, 0.1 / 3600.0), 1, "and the Sun's 8.794″");
+}
+
+# rust src/parallax.rs: observer_geocentric_params, observer_at_pole
+fn observers() {
+    test_group("the observer");
+    var o: JyotishObserver;
+    jyotish_observer_new(&o, 0.0, 0.0, 0.0);
+    var rho_sin, rho_cos = _jyotish_observer_geocentric_params(&o);
+    assert(rho_cos > 0.99 && rho_cos < 1.01 && f64_abs(rho_sin) < 0.01, "on the equator, one radius from the axis");
+    jyotish_observer_new(&o, 90.0, 0.0, 0.0);
+    var pole_sin, pole_cos = _jyotish_observer_geocentric_params(&o);
+    assert(pole_sin > 0.99 && f64_abs(pole_cos) < 0.01, "at the pole, on it");
+    assert_eq(close(pole_sin, 0.99664718933525, 0.00000000000001), 1,
+      "and 1 − f from the centre, on WGS-84 (ADR 002 A8)");
+}
+
+# rust src/parallax.rs: topocentric_moon_correction_nonzero, topocentric_moon_at_geocenter
+# rust src/parallax.rs: correct_lunar_position_convenience
+fn moon() {
+    test_group("the Moon from the ground");
+    var o: JyotishObserver;
+    var t: JyotishTopocentricCorrection;
+    jyotish_observer_new(&o, 51.5, -0.1, 0.0);
+    jyotish_topocentric_moon(&t, 133.162, -3.229, 368410.0, 197.0, 23.44, &o);
+    var dlon: f64 = t.longitude_deg - 133.162;
+    var dlat: f64 = t.latitude_deg + 3.229;
+    assert(f64_abs(dlon) > 0.001 || f64_abs(dlat) > 0.001, "from London she is not where the Earth's centre sees her");
+    assert(f64_abs(dlon) < 2.0, "but within 2°");
+    assert_eq(jyotish_correct_lunar_position(&t, 2451545.0, &o, 0), JYOTISH_ERR_NONE, "her place at J2000.0");
+    assert(t.longitude_deg >= 0.0 && t.longitude_deg < 360.0 && f64_abs(t.latitude_deg) < 10.0, "is on the zodiac");
+    jyotish_observer_new(&o, 0.0, 0.0, 0.0);
+    jyotish_topocentric_moon(&t, 100.0, 0.0, 384400.0, 100.0, 23.44, &o);
+    assert(t.longitude_deg >= 0.0 && t.longitude_deg < 360.0, "and so is she from the equator");
+    jyotish_topocentric_moon(&t, 120.0, 90.0, 384400.0, 30.0, 23.44, &o);
+    assert(t.latitude_deg > 88.0 && t.latitude_deg <= 90.0, "at the ecliptic's pole she stays by it (ADR 002 A16)");
+}
+
+# rust src/parallax.rs: parallax_in_altitude_horizon, parallax_in_altitude_zenith
+fn altitude() {
+    test_group("the parallax in altitude");
+    assert_eq(close(jyotish_parallax_in_altitude(0.0, 0.95), 0.95, 0.01), 1, "at the horizon it is the horizontal one");
+    var zenith: f64 = jyotish_parallax_in_altitude(90.0, 0.95);
+    assert(f64_abs(zenith) < 0.001, "and at the zenith none");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    horizontal();
+    observers();
+    moon();
+    altitude();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
