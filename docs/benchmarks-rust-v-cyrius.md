@@ -36,8 +36,8 @@ gated.
 | `apparent_moon` | 42.81 µs | 79.7 µs |
 | `apply_aberration` | 192.3 ns | 300 ns |
 | `light_time_correction` | 133.76 µs | 469 µs |
-| `placidus_houses` | 3.77 µs | — |
-| `whole_sign_houses` | 283.5 ns | — |
+| `placidus_houses` | 3.77 µs | 3.62 µs |
+| `whole_sign_houses` | 283.5 ns | 750 ns |
 | `sun_rise_set` | 20.19 µs | — |
 | `next_vernal_equinox` | 122.63 µs | — |
 | `lunar_phase_angle` | 58.46 µs | — |
@@ -54,7 +54,7 @@ gated.
 | `brightest_stars_10` | 2.39 µs | 65 ns |
 | `star_position_at` | 41.8 ns | 89 ns |
 | `sidereal_sign` | 3.59 µs | 8.7 µs |
-| `find_all_aspects` | 79.0 ns | — |
+| `find_all_aspects` | 79.0 ns | 145 ns |
 | `daily_motion_mars` | 119.44 µs | — |
 | `next_ingress_mars` | 612.87 µs | — |
 | `icrs_to_mean_ecliptic_matrix` | 211.8 ns | 943 ns |
@@ -93,3 +93,7 @@ gated.
   from an order that is generated, where 1.1.0 sorts the 58 at each call.
 - **M5 part 3, 2026-12-20** (`tests/zodiac.bcyr`; the least window, load average 1; a second run gave 9.1 µs): `sidereal_sign` is one IAU 2000B nutation, 77 sin_cos,
   and P6's floor for it is 7.4 µs.
+- **M5 part 4, 2026-12-20** (`tests/house.bcyr`, `tests/aspect.bcyr`; the least window, load average 1; a second run, beside other work,
+  gave 3.77 µs, 783 ns and 147 ns): `placidus_houses` is under P6's floor of 4.0 µs, which counts
+  1.1.0's passes, because Newton's method takes fewer (A14). 1.1.0's bench gives the obliquity as −0.1°, where either takes few. `whole_sign_houses` has a floor of
+  572 ns, the two angles'. `find_all_aspects` makes its list and frees it, as Rust's does.

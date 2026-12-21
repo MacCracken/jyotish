@@ -65,11 +65,7 @@ fn _jyotish_planet_check(planet, err: *JyotishError): i64 {
 # Appends the body's name to `out`: Rust's `planet.to_string()`, "Mars". JYOTISH_ERR_INVALID_PARAMETER, with nothing
 # written, for a number that is no body; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
 fn jyotish_planet_display(planet, out: *JyotishBuf): i64 {
-    if (_jyotish_planet_valid(planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
-    var before = out.len;
-    var e = _jyotish_buf_cstr(out, _jyotish_planet_name(planet));
-    if (e != JYOTISH_ERR_NONE) { out.len = before; }
-    return e;
+    return _jyotish_buf_name(out, _jyotish_planet_name(planet));
 }
 
 # Appends the body as serde_json writes it: `"Mars"`. Refuses as jyotish_planet_display does.

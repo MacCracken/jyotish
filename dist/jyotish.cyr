@@ -696,6 +696,14 @@ fn _jyotish_buf_cstr(b: *JyotishBuf, s: cstring): i64 {
     return _jyotish_buf_append(b, s, strlen(s), 1);
 }
 
+# Appends an enum member's `name`; for "", which is a number that is no member's, JYOTISH_ERR_INVALID_PARAMETER.
+# On either refusal `b` is as it was.
+#must_use
+fn _jyotish_buf_name(b: *JyotishBuf, name: cstring): i64 {
+    if (strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    return _jyotish_buf_cstr(b, name);
+}
+
 # Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, its capacity src's length.
 # JYOTISH_ERR_OUT_OF_MEMORY leaves `dst` empty.
 #must_use
@@ -1489,11 +1497,7 @@ fn _jyotish_planet_check(planet, err: *JyotishError): i64 {
 # Appends the body's name to `out`: Rust's `planet.to_string()`, "Mars". JYOTISH_ERR_INVALID_PARAMETER, with nothing
 # written, for a number that is no body; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
 fn jyotish_planet_display(planet, out: *JyotishBuf): i64 {
-    if (_jyotish_planet_valid(planet) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
-    var before = out.len;
-    var e = _jyotish_buf_cstr(out, _jyotish_planet_name(planet));
-    if (e != JYOTISH_ERR_NONE) { out.len = before; }
-    return e;
+    return _jyotish_buf_name(out, _jyotish_planet_name(planet));
 }
 
 # Appends the body as serde_json writes it: `"Mars"`. Refuses as jyotish_planet_display does.
@@ -33577,28 +33581,18 @@ fn _jyotish_modality_name(k): cstring {
     return "";
 }
 
-# Appends the member's `name` to `out`; for "", a number that is no member, JYOTISH_ERR_INVALID_PARAMETER with nothing
-# written.
-fn _jyotish_name_display(name: cstring, out: *JyotishBuf): i64 {
-    if (strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
-    var before = out.len;
-    var e = _jyotish_buf_cstr(out, name);
-    if (e != JYOTISH_ERR_NONE) { out.len = before; }
-    return e;
-}
-
 # Appends the sign's name to `out`: Rust's `sign.to_string()`, "Leo". JYOTISH_ERR_INVALID_PARAMETER, with nothing
 # written, for a number that is no sign; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
-fn jyotish_sign_display(sign, out: *JyotishBuf): i64 { return _jyotish_name_display(_jyotish_sign_name(sign), out); }
+fn jyotish_sign_display(sign, out: *JyotishBuf): i64 { return _jyotish_buf_name(out, _jyotish_sign_name(sign)); }
 
 # Appends the element's name to `out`: Rust's `element.to_string()`, "Fire". Refuses as jyotish_sign_display does.
 fn jyotish_element_display(element, out: *JyotishBuf): i64 {
-    return _jyotish_name_display(_jyotish_element_name(element), out);
+    return _jyotish_buf_name(out, _jyotish_element_name(element));
 }
 
 # Appends the modality's name to `out`: Rust's `modality.to_string()`, "Fixed". Refuses as jyotish_sign_display does.
 fn jyotish_modality_display(modality, out: *JyotishBuf): i64 {
-    return _jyotish_name_display(_jyotish_modality_name(modality), out);
+    return _jyotish_buf_name(out, _jyotish_modality_name(modality));
 }
 
 # ── their JSON ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -33699,3 +33693,443 @@ fn jyotish_sidereal_to_tropical(longitude_deg: f64, jd: f64): f64 {
     var ayanamsa: f64 = jyotish_lahiri_ayanamsa_true(jd);
     return jyotish_normalize_degrees(longitude_deg + ayanamsa);
 }
+
+# --- house.cyr ---
+
+# house.cyr — the Ascendant, the Midheaven and the twelve houses, by Placidus, Equal, Whole Sign and Porphyry.
+# spec: house.rs
+#
+# Longitudes are ecliptic, in degrees in [0, 360). A local sidereal time is in degrees: jyotish_local_sidereal_time
+# gives it from UT1, and jyotish_local_sidereal_time_tt from TT.
+
+# A system of houses: 1.1.0's `HouseSystem`. Its members are append-only, and a number that is none of them is refused
+# (ADR 002 row 8).
+enum JyotishHouseSystem {
+    # Placidus: each point's own arc above or below the horizon, in three.
+    JYOTISH_HOUSE_SYSTEM_PLACIDUS = 0;
+    # Equal houses: 30° each from the Ascendant.
+    JYOTISH_HOUSE_SYSTEM_EQUAL = 1;
+    # Whole Sign: the Ascendant's sign is the first house.
+    JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN = 2;
+    # Porphyry: each quadrant between the angles, in three.
+    JYOTISH_HOUSE_SYSTEM_PORPHYRY = 3;
+}
+
+# How many systems `JyotishHouseSystem` has.
+const _JYOTISH_HOUSE_SYSTEMS = 4;
+
+# The name of the system `k`, as 1.1.0's serde writes it; "" for a number that is no system.
+#must_use
+fn _jyotish_house_system_name(k): cstring {
+    match k {
+        JYOTISH_HOUSE_SYSTEM_PLACIDUS => { return "Placidus"; }
+        JYOTISH_HOUSE_SYSTEM_EQUAL => { return "Equal"; }
+        JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN => { return "WholeSign"; }
+        JYOTISH_HOUSE_SYSTEM_PORPHYRY => { return "Porphyry"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the system as serde_json writes it: `"WholeSign"`. JYOTISH_ERR_INVALID_PARAMETER, with nothing written, for a
+# number that is no system; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_house_system_to_json(system, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(system, &_jyotish_house_system_name, _JYOTISH_HOUSE_SYSTEMS, out);
+}
+
+# Reads the `n` bytes at `p`, `"Equal"` or `{"Equal":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_house_system_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_house_system_name, _JYOTISH_HOUSE_SYSTEMS);
+}
+
+# The houses of a moment and a place: 1.1.0's `HouseCusps`. cusps[0] begins the first house. The Ascendant is cusps[0]
+# and the Midheaven cusps[9] in Placidus and Porphyry; in Equal the Ascendant is, and in Whole Sign neither has to be.
+struct JyotishHouseCusps { system; cusps: f64[12]; ascendant: f64; midheaven: f64; }
+
+# ── the angles ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Ascendant in degrees: the point of the ecliptic that rises in the east at the local sidereal time `lst_deg`, from
+# the geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
+#must_use
+fn jyotish_ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64): f64 {
+    var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
+    var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat_deg));
+    var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
+    var down: f64 = sin_lst * cos_eps + tan_lat * sin_eps;
+    return jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(cos_lst, -down)));
+}
+
+# The Midheaven in degrees: the point of the ecliptic on the meridian above the pole, at the local sidereal time
+# `lst_deg`, for the obliquity `obliquity_deg`, both in degrees.
+#must_use
+fn jyotish_midheaven(lst_deg: f64, obliquity_deg: f64): f64 {
+    var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
+    var cos_eps: f64 = _jyotish_cos(jyotish_deg_to_rad(obliquity_deg));
+    return jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(sin_lst, cos_lst * cos_eps)));
+}
+
+# ── the systems ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Twelve cusps 30° apart from `first`.
+fn _jyotish_even_houses(cusps: *f64, first: f64): i64 {
+    for (var i = 0; i < 12; i += 1) { cusps[i] = jyotish_normalize_degrees(first + f64_from(i) * 30.0); }
+    return JYOTISH_ERR_NONE;
+}
+
+# The arc in degrees from one longitude on to another.
+#must_use
+fn _jyotish_arc_between(from: f64, to: f64): f64 {
+    var arc: f64 = to - from;
+    if (arc < 0.0) { return arc + 360.0; }
+    return arc;
+}
+
+# The three cusps from the angle `start` on towards the angle `end`: it, and the thirds of the arc between them.
+fn _jyotish_quadrant(cusps: *f64, start: f64, end: f64): i64 {
+    var arc: f64 = _jyotish_arc_between(start, end);
+    cusps[0] = start;
+    cusps[1] = jyotish_normalize_degrees(start + arc / 3.0);
+    cusps[2] = jyotish_normalize_degrees(start + 2.0 * arc / 3.0);
+    return JYOTISH_ERR_NONE;
+}
+
+# Porphyry's cusps: the Ascendant, the lower Midheaven, the Descendant and the Midheaven, with each quadrant in three.
+fn _jyotish_porphyry_houses(cusps: *f64, asc: f64, mc: f64): i64 {
+    var dsc: f64 = jyotish_normalize_degrees(asc + 180.0);
+    var ic: f64 = jyotish_normalize_degrees(mc + 180.0);
+    _jyotish_quadrant(cusps, asc, ic);
+    _jyotish_quadrant(cusps + 3, ic, dsc);
+    _jyotish_quadrant(cusps + 6, dsc, mc);
+    return _jyotish_quadrant(cusps + 9, mc, asc);
+}
+
+# One of Placidus's cusps in degrees, and 1; or (0, 0) if 200 steps do not bring it, as for a NaN. `ramc` is the
+# sidereal time in radians, `k` is tan φ tan ε, under 1, and `cos_eps` cos ε. The cusp's right ascension α is `fraction`
+# of its own arc from the meridian to the horizon: α = RAMC + f (π/2 + asin(k sin α)) when `above` is 1, and else α =
+# RAMC + π − f (π/2 − asin(k sin α)). It is found by Newton's method, whose slope here is never under 1/3, where 1.1.0
+# goes round the equation up to seventy times and stops 4e-7″ short (ADR 002 A14).
+#must_use
+fn _jyotish_placidus_cusp(ramc: f64, fraction: f64, above, k: f64, cos_eps: f64): (f64, i64) {
+    var half_pi: f64 = _JYOTISH_PI / 2.0;
+    var ra: f64 = ramc + _JYOTISH_PI - fraction * _JYOTISH_PI / 2.0;
+    if (above == 1) { ra = ramc + fraction * _JYOTISH_PI / 2.0; }
+    for (var pass = 0; pass < 200; pass += 1) {
+        var sin_ra, cos_ra = _jyotish_sin_cos(ra);
+        var lead: f64 = k * sin_ra;
+        var arc: f64 = _jyotish_asin(lead);
+        var target: f64 = ramc + _JYOTISH_PI - fraction * (half_pi - arc);
+        if (above == 1) { target = ramc + fraction * (half_pi + arc); }
+        var root: f64 = f64_sqrt(1.0 - lead * lead);                                    # lit: asin's slope (A14)
+        var step: f64 = (ra - target) / (1.0 - fraction * k * cos_ra / root);           # lit: Newton's (A14)
+        ra = ra - step;
+        if (f64_abs(step) < 0.000000001) {                                              # lit: the next is 1e-18 (A14)
+            var sin_at, cos_at = _jyotish_sin_cos(ra);
+            var lon: f64 = _jyotish_atan2(sin_at, cos_at * cos_eps);
+            return (jyotish_normalize_degrees(jyotish_rad_to_deg(lon)), 1);
+        }
+    }
+    return (0.0, 0);                                        # lit: of no cusp
+}
+
+# Placidus's cusps: the 11th and 12th are a third and two thirds of their own arc past the Midheaven, the 3rd and 2nd as
+# much before the lower one, and the others opposite. Where parts of the ecliptic never rise or set, from 90° − ε of
+# latitude on, there are none: JYOTISH_ERR_INVALID_PARAMETER. A cusp that is not found, as for a sidereal time that is
+# not finite, is JYOTISH_ERR_MATH.
+fn _jyotish_placidus_houses(cusps: *f64, asc: f64, mc: f64, lst_deg: f64, lat_deg: f64, obliquity_deg: f64,
+  err: *JyotishError): i64 {
+    var limit: f64 = 90.0 - f64_abs(obliquity_deg);
+    if (f64_abs(lat_deg) >= limit) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+          "Placidus houses undefined at latitude {}° (|φ| must be < {:.2}°)", lat_deg, limit);
+    }
+    var ramc: f64 = jyotish_deg_to_rad(lst_deg);
+    var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat_deg));
+    var eps: f64 = jyotish_deg_to_rad(obliquity_deg);
+    var tan_eps: f64 = _jyotish_tan(eps);
+    var cos_eps: f64 = _jyotish_cos(eps);
+    cusps[0] = asc;
+    cusps[3] = jyotish_normalize_degrees(mc + 180.0);
+    cusps[6] = jyotish_normalize_degrees(asc + 180.0);
+    cusps[9] = mc;
+    for (var j = 0; j < 4; j += 1) {
+        var at = 10;                                        # the 11th, the 12th, the 2nd and the 3rd
+        var above = 1;
+        var fraction: f64 = 1.0 / 3.0;
+        if (j == 1) { at = 11; }
+        if (j == 2) { at = 1; }
+        if (j == 3) { at = 2; }
+        if (j > 1) { above = 0; }
+        if (at == 11 || at == 1) { fraction = 2.0 / 3.0; }
+        var cusp, found = _jyotish_placidus_cusp(ramc, fraction, above, tan_lat * tan_eps, cos_eps);
+        if (found == 0) {
+            #ifdef JYOTISH_LOGGING
+            _jyotish_event(SK_ERROR, "jyotish::house", "Placidus iteration did not converge",
+              "cusp={i} lst_deg={} lat_deg={}", at + 1, lst_deg, lat_deg);
+            #endif
+            return _jyotish_fail(err, JYOTISH_ERR_MATH, "Placidus cusp {i} did not converge (latitude {}°)", at + 1,
+              lat_deg);
+        }
+        cusps[at] = cusp;
+        cusps[(at + 6) % 12] = jyotish_normalize_degrees(cusp + 180.0);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the houses of the JYOTISH_HOUSE_SYSTEM_* `system` at the local sidereal time `lst_deg`, from the
+# geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
+# JYOTISH_ERR_INVALID_PARAMETER for a number that is no system, and for Placidus from 90° − ε of latitude on, where it
+# has no houses; JYOTISH_ERR_MATH for Placidus at a sidereal time or a latitude that is not finite. The reason is in
+# `err`, which may be 0, and `out` is as it was.
+fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg: f64, obliquity_deg: f64,
+  err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::house::compute_houses");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var asc: f64 = jyotish_ascendant(lst_deg, lat_deg, obliquity_deg);
+    var mc: f64 = jyotish_midheaven(lst_deg, obliquity_deg);
+    var cusps: f64[12];
+    var e = JYOTISH_ERR_NONE;
+    match system {
+        JYOTISH_HOUSE_SYSTEM_PLACIDUS => {
+            e = _jyotish_placidus_houses(&cusps, asc, mc, lst_deg, lat_deg, obliquity_deg, err);
+        }
+        JYOTISH_HOUSE_SYSTEM_EQUAL => { _jyotish_even_houses(&cusps, asc); }
+        JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN => {
+            var sign: f64 = f64_floor(asc / 30.0);
+            _jyotish_even_houses(&cusps, sign * 30.0);
+        }
+        JYOTISH_HOUSE_SYSTEM_PORPHYRY => { _jyotish_porphyry_houses(&cusps, asc, mc); }
+        _ => {
+            e = _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "{i} is no system of JyotishHouseSystem", system, 0);
+        }
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.system = system;
+    for (var i = 0; i < 12; i += 1) { out.cusps[i] = cusps[i]; }
+    out.ascendant = asc;
+    out.midheaven = mc;
+    return JYOTISH_ERR_NONE;
+}
+
+# --- aspect.cyr ---
+
+# aspect.cyr — the five aspects between two longitudes, with their orbs and strengths.
+# spec: aspect.rs
+
+# ── the aspects ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# An aspect of two bodies: 1.1.0's `AspectKind`. Its members are append-only, and a number that is none of them is
+# refused (ADR 002 row 8).
+enum JyotishAspectKind {
+    # Conjunction, 0°.
+    JYOTISH_ASPECT_KIND_CONJUNCTION = 0;
+    # Sextile, 60°.
+    JYOTISH_ASPECT_KIND_SEXTILE = 1;
+    # Square, 90°.
+    JYOTISH_ASPECT_KIND_SQUARE = 2;
+    # Trine, 120°.
+    JYOTISH_ASPECT_KIND_TRINE = 3;
+    # Opposition, 180°.
+    JYOTISH_ASPECT_KIND_OPPOSITION = 4;
+}
+
+# How many aspects `JyotishAspectKind` has.
+const _JYOTISH_ASPECT_KINDS = 5;
+
+# The aspects in order: 1.1.0's `AspectKind::ALL`. The library does not read it, so a program may.
+var JYOTISH_ASPECT_KIND_ALL: i64[5] = {
+    JYOTISH_ASPECT_KIND_CONJUNCTION, JYOTISH_ASPECT_KIND_SEXTILE, JYOTISH_ASPECT_KIND_SQUARE,
+    JYOTISH_ASPECT_KIND_TRINE, JYOTISH_ASPECT_KIND_OPPOSITION
+};
+
+# The separation in degrees of the exact aspect `kind`; a NaN for a number that is no aspect.
+#must_use
+fn jyotish_aspect_kind_angle(kind): f64 {
+    match kind {
+        JYOTISH_ASPECT_KIND_CONJUNCTION => { return 0.0; }
+        JYOTISH_ASPECT_KIND_SEXTILE => { return 60.0; }
+        JYOTISH_ASPECT_KIND_SQUARE => { return 90.0; }
+        JYOTISH_ASPECT_KIND_TRINE => { return 120.0; }
+        JYOTISH_ASPECT_KIND_OPPOSITION => { return 180.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# The orb in degrees that is usual for `kind`: how far from exact it still counts. A NaN for a number that is no aspect.
+#must_use
+fn jyotish_aspect_kind_default_orb(kind): f64 {
+    match kind {
+        JYOTISH_ASPECT_KIND_CONJUNCTION => { return 10.0; }
+        JYOTISH_ASPECT_KIND_SEXTILE => { return 6.0; }
+        JYOTISH_ASPECT_KIND_SQUARE => { return 8.0; }
+        JYOTISH_ASPECT_KIND_TRINE => { return 8.0; }
+        JYOTISH_ASPECT_KIND_OPPOSITION => { return 10.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# The name of the aspect `k`, as 1.1.0's Display and serde write it; "" for a number that is no aspect.
+#must_use
+fn _jyotish_aspect_kind_name(k): cstring {
+    match k {
+        JYOTISH_ASPECT_KIND_CONJUNCTION => { return "Conjunction"; }
+        JYOTISH_ASPECT_KIND_SEXTILE => { return "Sextile"; }
+        JYOTISH_ASPECT_KIND_SQUARE => { return "Square"; }
+        JYOTISH_ASPECT_KIND_TRINE => { return "Trine"; }
+        JYOTISH_ASPECT_KIND_OPPOSITION => { return "Opposition"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the aspect's name to `out`: Rust's `kind.to_string()`, "Trine". JYOTISH_ERR_INVALID_PARAMETER, with nothing
+# written, for a number that is no aspect; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_aspect_kind_display(kind, out: *JyotishBuf): i64 {
+    return _jyotish_buf_name(out, _jyotish_aspect_kind_name(kind));
+}
+
+# Appends the aspect as serde_json writes it: `"Trine"`. Refuses as jyotish_aspect_kind_display does.
+fn jyotish_aspect_kind_to_json(kind, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(kind, &_jyotish_aspect_kind_name, _JYOTISH_ASPECT_KINDS, out);
+}
+
+# Reads the `n` bytes at `p`, `"Trine"` or `{"Trine":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_aspect_kind_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_aspect_kind_name, _JYOTISH_ASPECT_KINDS);
+}
+
+# ── finding them ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# An aspect that was found: 1.1.0's `Aspect`. The kind is a JYOTISH_ASPECT_KIND_*, the separation of the two longitudes
+# and the orb, how far that is from exact, are in degrees, and the strength goes from 0 at the limit of the orb to 1.
+struct JyotishAspect { kind; separation: f64; orb: f64; strength: f64; }
+
+# An aspect to look for and the orb in degrees it may have: the pair `(AspectKind, f64)` of 1.1.0's slices.
+struct JyotishAspectOrb { kind; max_orb: f64; }
+
+# The shorter arc between two ecliptic longitudes, in degrees in [0, 180].
+#must_use
+fn jyotish_angular_separation(lon1: f64, lon2: f64): f64 {
+    var diff: f64 = jyotish_normalize_degrees(lon1 - lon2);
+    if (diff > 180.0) { return 360.0 - diff; }
+    return diff;
+}
+
+# The strength of an aspect `orb` from exact where `max_orb` is allowed: 1 when exact, and 0 at the limit. With no orb
+# allowed only the exact one is let through, and it has 1.
+#must_use
+fn _jyotish_aspect_strength(orb: f64, max_orb: f64): f64 {
+    if (max_orb > 0.0) { return 1.0 - orb / max_orb; }
+    return 1.0;
+}
+
+# 1, with the aspect at `out`, when the separation `sep` is within the orb of `want`, and 0, with `out` as it was, when
+# it is not.
+#must_use
+fn _jyotish_aspect_within(out: *JyotishAspect, sep: f64, want: *JyotishAspectOrb): i64 {
+    var angle: f64 = jyotish_aspect_kind_angle(want.kind);
+    var orb: f64 = f64_abs(sep - angle);
+    if (orb <= want.max_orb) {
+        out.kind = want.kind;
+        out.separation = sep;
+        out.orb = orb;
+        out.strength = _jyotish_aspect_strength(orb, want.max_orb);
+        return 1;
+    }
+    return 0;
+}
+
+# Puts the five aspects with their usual orbs at `orbs`.
+fn _jyotish_default_orbs(orbs: *JyotishAspectOrb): i64 {
+    for (var k = 0; k < _JYOTISH_ASPECT_KINDS; k += 1) {
+        var o: *JyotishAspectOrb = orbs + k;
+        o.kind = k;
+        o.max_orb = jyotish_aspect_kind_default_orb(k);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# 1 when the kind of each of the `n` orbs at `orbs` is a member of JyotishAspectKind.
+#must_use
+fn _jyotish_orbs_valid(orbs: *JyotishAspectOrb, n): i64 {
+    for (var k = 0; k < n; k += 1) {
+        var o: *JyotishAspectOrb = orbs + k;
+        if (o.kind < 0 || o.kind >= _JYOTISH_ASPECT_KINDS) { return 0; }
+    }
+    return 1;
+}
+
+# 1, with the strongest aspect of the two longitudes at `out`, or 0, with `out` as it was, when there is none: Rust's
+# `find_aspect`, with the usual orbs.
+#must_use
+fn jyotish_find_aspect(out: *JyotishAspect, lon1: f64, lon2: f64): i64 {
+    var orbs: JyotishAspectOrb[_JYOTISH_ASPECT_KINDS];
+    _jyotish_default_orbs(&orbs);
+    return jyotish_find_aspect_with_orbs(out, lon1, lon2, &orbs, _JYOTISH_ASPECT_KINDS);
+}
+
+# 1, with the strongest aspect of the two longitudes at `out`, the first of equals, or 0 when there is none among the
+# `n` aspects at `orbs`: Rust's `find_aspect_with_orbs`. -1 when the kind of one of them is no aspect. Only 1 writes to
+# `out`.
+#must_use
+fn jyotish_find_aspect_with_orbs(out: *JyotishAspect, lon1: f64, lon2: f64, orbs: *JyotishAspectOrb, n): i64 {
+    if (_jyotish_orbs_valid(orbs, n) == 0) { return 0 - 1; }
+    var sep: f64 = jyotish_angular_separation(lon1, lon2);
+    var found = 0;
+    var best: f64 = 0.0;
+    for (var k = 0; k < n; k += 1) {
+        var a: JyotishAspect;
+        if (_jyotish_aspect_within(&a, sep, orbs + k) == 1 && (found == 0 || a.strength > best)) {
+            found = 1;
+            best = a.strength;
+            out.kind = a.kind;
+            out.separation = sep;
+            out.orb = a.orb;
+            out.strength = best;
+        }
+    }
+    return found;
+}
+
+# Puts in `out`, an array that jyotish_buf_init has made, every aspect of the two longitudes by the usual orbs, the
+# strongest first: Rust's `find_all_aspects`. An element is a JyotishAspect. What `out` held is replaced.
+# JYOTISH_ERR_OUT_OF_MEMORY leaves it as it was.
+fn jyotish_find_all_aspects(out: *JyotishBuf, lon1: f64, lon2: f64): i64 {
+    var orbs: JyotishAspectOrb[_JYOTISH_ASPECT_KINDS];
+    _jyotish_default_orbs(&orbs);
+    return jyotish_find_all_aspects_with_orbs(out, lon1, lon2, &orbs, _JYOTISH_ASPECT_KINDS);
+}
+
+# jyotish_find_all_aspects for the `n` aspects at `orbs`, a handful, equals staying in their order: Rust's
+# `find_all_aspects_with_orbs`. JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was, when the kind of one is no aspect
+# or `n` is negative.
+fn jyotish_find_all_aspects_with_orbs(out: *JyotishBuf, lon1: f64, lon2: f64, orbs: *JyotishAspectOrb, n): i64 {
+    if (n < 0 || _jyotish_orbs_valid(orbs, n) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var size = sizeof(JyotishAspect);
+    var e = _jyotish_buf_reserve(out, n, size);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var sep: f64 = jyotish_angular_separation(lon1, lon2);
+    out.len = 0;
+    for (var k = 0; k < n; k += 1) {
+        var a: JyotishAspect;
+        if (_jyotish_aspect_within(&a, sep, orbs + k) == 1) {
+            var at = out.len;                               # past the last that is no weaker
+            while (at > 0 && _jyotish_aspect_strength_at(out.ptr + (at - 1) * size) < a.strength) {
+                memcpy(out.ptr + at * size, out.ptr + (at - 1) * size, size);
+                at -= 1;
+            }
+            memcpy(out.ptr + at * size, &a, size);
+            out.len += 1;
+        }
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# The strength of the aspect at `a`.
+#must_use
+fn _jyotish_aspect_strength_at(a: *JyotishAspect): f64 { return a.strength; }

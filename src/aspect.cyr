@@ -1,0 +1,218 @@
+# aspect.cyr — the five aspects between two longitudes, with their orbs and strengths.
+# spec: aspect.rs
+
+# ── the aspects ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# An aspect of two bodies: 1.1.0's `AspectKind`. Its members are append-only, and a number that is none of them is
+# refused (ADR 002 row 8).
+enum JyotishAspectKind {
+    # Conjunction, 0°.
+    JYOTISH_ASPECT_KIND_CONJUNCTION = 0;
+    # Sextile, 60°.
+    JYOTISH_ASPECT_KIND_SEXTILE = 1;
+    # Square, 90°.
+    JYOTISH_ASPECT_KIND_SQUARE = 2;
+    # Trine, 120°.
+    JYOTISH_ASPECT_KIND_TRINE = 3;
+    # Opposition, 180°.
+    JYOTISH_ASPECT_KIND_OPPOSITION = 4;
+}
+
+# How many aspects `JyotishAspectKind` has.
+const _JYOTISH_ASPECT_KINDS = 5;
+
+# The aspects in order: 1.1.0's `AspectKind::ALL`. The library does not read it, so a program may.
+var JYOTISH_ASPECT_KIND_ALL: i64[5] = {
+    JYOTISH_ASPECT_KIND_CONJUNCTION, JYOTISH_ASPECT_KIND_SEXTILE, JYOTISH_ASPECT_KIND_SQUARE,
+    JYOTISH_ASPECT_KIND_TRINE, JYOTISH_ASPECT_KIND_OPPOSITION
+};
+
+# The separation in degrees of the exact aspect `kind`; a NaN for a number that is no aspect.
+#must_use
+fn jyotish_aspect_kind_angle(kind): f64 {
+    match kind {
+        JYOTISH_ASPECT_KIND_CONJUNCTION => { return 0.0; }
+        JYOTISH_ASPECT_KIND_SEXTILE => { return 60.0; }
+        JYOTISH_ASPECT_KIND_SQUARE => { return 90.0; }
+        JYOTISH_ASPECT_KIND_TRINE => { return 120.0; }
+        JYOTISH_ASPECT_KIND_OPPOSITION => { return 180.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# The orb in degrees that is usual for `kind`: how far from exact it still counts. A NaN for a number that is no aspect.
+#must_use
+fn jyotish_aspect_kind_default_orb(kind): f64 {
+    match kind {
+        JYOTISH_ASPECT_KIND_CONJUNCTION => { return 10.0; }
+        JYOTISH_ASPECT_KIND_SEXTILE => { return 6.0; }
+        JYOTISH_ASPECT_KIND_SQUARE => { return 8.0; }
+        JYOTISH_ASPECT_KIND_TRINE => { return 8.0; }
+        JYOTISH_ASPECT_KIND_OPPOSITION => { return 10.0; }
+        _ => { return F64_NAN; }
+    }
+    return F64_NAN;
+}
+
+# The name of the aspect `k`, as 1.1.0's Display and serde write it; "" for a number that is no aspect.
+#must_use
+fn _jyotish_aspect_kind_name(k): cstring {
+    match k {
+        JYOTISH_ASPECT_KIND_CONJUNCTION => { return "Conjunction"; }
+        JYOTISH_ASPECT_KIND_SEXTILE => { return "Sextile"; }
+        JYOTISH_ASPECT_KIND_SQUARE => { return "Square"; }
+        JYOTISH_ASPECT_KIND_TRINE => { return "Trine"; }
+        JYOTISH_ASPECT_KIND_OPPOSITION => { return "Opposition"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the aspect's name to `out`: Rust's `kind.to_string()`, "Trine". JYOTISH_ERR_INVALID_PARAMETER, with nothing
+# written, for a number that is no aspect; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_aspect_kind_display(kind, out: *JyotishBuf): i64 {
+    return _jyotish_buf_name(out, _jyotish_aspect_kind_name(kind));
+}
+
+# Appends the aspect as serde_json writes it: `"Trine"`. Refuses as jyotish_aspect_kind_display does.
+fn jyotish_aspect_kind_to_json(kind, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(kind, &_jyotish_aspect_kind_name, _JYOTISH_ASPECT_KINDS, out);
+}
+
+# Reads the `n` bytes at `p`, `"Trine"` or `{"Trine":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_aspect_kind_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_aspect_kind_name, _JYOTISH_ASPECT_KINDS);
+}
+
+# ── finding them ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# An aspect that was found: 1.1.0's `Aspect`. The kind is a JYOTISH_ASPECT_KIND_*, the separation of the two longitudes
+# and the orb, how far that is from exact, are in degrees, and the strength goes from 0 at the limit of the orb to 1.
+struct JyotishAspect { kind; separation: f64; orb: f64; strength: f64; }
+
+# An aspect to look for and the orb in degrees it may have: the pair `(AspectKind, f64)` of 1.1.0's slices.
+struct JyotishAspectOrb { kind; max_orb: f64; }
+
+# The shorter arc between two ecliptic longitudes, in degrees in [0, 180].
+#must_use
+fn jyotish_angular_separation(lon1: f64, lon2: f64): f64 {
+    var diff: f64 = jyotish_normalize_degrees(lon1 - lon2);
+    if (diff > 180.0) { return 360.0 - diff; }
+    return diff;
+}
+
+# The strength of an aspect `orb` from exact where `max_orb` is allowed: 1 when exact, and 0 at the limit. With no orb
+# allowed only the exact one is let through, and it has 1.
+#must_use
+fn _jyotish_aspect_strength(orb: f64, max_orb: f64): f64 {
+    if (max_orb > 0.0) { return 1.0 - orb / max_orb; }
+    return 1.0;
+}
+
+# 1, with the aspect at `out`, when the separation `sep` is within the orb of `want`, and 0, with `out` as it was, when
+# it is not.
+#must_use
+fn _jyotish_aspect_within(out: *JyotishAspect, sep: f64, want: *JyotishAspectOrb): i64 {
+    var angle: f64 = jyotish_aspect_kind_angle(want.kind);
+    var orb: f64 = f64_abs(sep - angle);
+    if (orb <= want.max_orb) {
+        out.kind = want.kind;
+        out.separation = sep;
+        out.orb = orb;
+        out.strength = _jyotish_aspect_strength(orb, want.max_orb);
+        return 1;
+    }
+    return 0;
+}
+
+# Puts the five aspects with their usual orbs at `orbs`.
+fn _jyotish_default_orbs(orbs: *JyotishAspectOrb): i64 {
+    for (var k = 0; k < _JYOTISH_ASPECT_KINDS; k += 1) {
+        var o: *JyotishAspectOrb = orbs + k;
+        o.kind = k;
+        o.max_orb = jyotish_aspect_kind_default_orb(k);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# 1 when the kind of each of the `n` orbs at `orbs` is a member of JyotishAspectKind.
+#must_use
+fn _jyotish_orbs_valid(orbs: *JyotishAspectOrb, n): i64 {
+    for (var k = 0; k < n; k += 1) {
+        var o: *JyotishAspectOrb = orbs + k;
+        if (o.kind < 0 || o.kind >= _JYOTISH_ASPECT_KINDS) { return 0; }
+    }
+    return 1;
+}
+
+# 1, with the strongest aspect of the two longitudes at `out`, or 0, with `out` as it was, when there is none: Rust's
+# `find_aspect`, with the usual orbs.
+#must_use
+fn jyotish_find_aspect(out: *JyotishAspect, lon1: f64, lon2: f64): i64 {
+    var orbs: JyotishAspectOrb[_JYOTISH_ASPECT_KINDS];
+    _jyotish_default_orbs(&orbs);
+    return jyotish_find_aspect_with_orbs(out, lon1, lon2, &orbs, _JYOTISH_ASPECT_KINDS);
+}
+
+# 1, with the strongest aspect of the two longitudes at `out`, the first of equals, or 0 when there is none among the
+# `n` aspects at `orbs`: Rust's `find_aspect_with_orbs`. -1 when the kind of one of them is no aspect. Only 1 writes to
+# `out`.
+#must_use
+fn jyotish_find_aspect_with_orbs(out: *JyotishAspect, lon1: f64, lon2: f64, orbs: *JyotishAspectOrb, n): i64 {
+    if (_jyotish_orbs_valid(orbs, n) == 0) { return 0 - 1; }
+    var sep: f64 = jyotish_angular_separation(lon1, lon2);
+    var found = 0;
+    var best: f64 = 0.0;
+    for (var k = 0; k < n; k += 1) {
+        var a: JyotishAspect;
+        if (_jyotish_aspect_within(&a, sep, orbs + k) == 1 && (found == 0 || a.strength > best)) {
+            found = 1;
+            best = a.strength;
+            out.kind = a.kind;
+            out.separation = sep;
+            out.orb = a.orb;
+            out.strength = best;
+        }
+    }
+    return found;
+}
+
+# Puts in `out`, an array that jyotish_buf_init has made, every aspect of the two longitudes by the usual orbs, the
+# strongest first: Rust's `find_all_aspects`. An element is a JyotishAspect. What `out` held is replaced.
+# JYOTISH_ERR_OUT_OF_MEMORY leaves it as it was.
+fn jyotish_find_all_aspects(out: *JyotishBuf, lon1: f64, lon2: f64): i64 {
+    var orbs: JyotishAspectOrb[_JYOTISH_ASPECT_KINDS];
+    _jyotish_default_orbs(&orbs);
+    return jyotish_find_all_aspects_with_orbs(out, lon1, lon2, &orbs, _JYOTISH_ASPECT_KINDS);
+}
+
+# jyotish_find_all_aspects for the `n` aspects at `orbs`, a handful, equals staying in their order: Rust's
+# `find_all_aspects_with_orbs`. JYOTISH_ERR_INVALID_PARAMETER, with `out` as it was, when the kind of one is no aspect
+# or `n` is negative.
+fn jyotish_find_all_aspects_with_orbs(out: *JyotishBuf, lon1: f64, lon2: f64, orbs: *JyotishAspectOrb, n): i64 {
+    if (n < 0 || _jyotish_orbs_valid(orbs, n) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var size = sizeof(JyotishAspect);
+    var e = _jyotish_buf_reserve(out, n, size);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var sep: f64 = jyotish_angular_separation(lon1, lon2);
+    out.len = 0;
+    for (var k = 0; k < n; k += 1) {
+        var a: JyotishAspect;
+        if (_jyotish_aspect_within(&a, sep, orbs + k) == 1) {
+            var at = out.len;                               # past the last that is no weaker
+            while (at > 0 && _jyotish_aspect_strength_at(out.ptr + (at - 1) * size) < a.strength) {
+                memcpy(out.ptr + at * size, out.ptr + (at - 1) * size, size);
+                at -= 1;
+            }
+            memcpy(out.ptr + at * size, &a, size);
+            out.len += 1;
+        }
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# The strength of the aspect at `a`.
+#must_use
+fn _jyotish_aspect_strength_at(a: *JyotishAspect): f64 { return a.strength; }

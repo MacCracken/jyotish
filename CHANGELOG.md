@@ -78,6 +78,9 @@ release milestone.
   of the two modules are ported.
 - **M5 part 3, the zodiac**: `src/zodiac.cyr`, with the twelve signs, their elements, modalities, names and JSON, and the Lahiri ayanamsa, mean and true. 1,098 golden
   rows replay bit for bit; 1.1.0's 14 tests of the module and its bench are ported.
+- **M5 part 4, houses and aspects**: `src/house.cyr`, with the Ascendant, the Midheaven and the houses of Placidus, by Newton's method (ADR 002 A14), Equal, Whole Sign
+  and Porphyry, and `src/aspect.cyr`, with the five aspects, their orbs and strengths. 2,160 golden rows replay bit for bit; 1.1.0's 27 tests of the two modules and
+  their three benches are ported. M5 is whole.
 
 ### Changed
 

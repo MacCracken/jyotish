@@ -1,0 +1,155 @@
+# aspect.tcyr — the aspects: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/aspect.cyr"
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# 1 when the strongest aspect of the two longitudes is `kind`, `orb` from exact.
+fn is_aspect(lon1: f64, lon2: f64, kind, orb: f64): i64 {
+    var a: JyotishAspect;
+    if (jyotish_find_aspect(&a, lon1, lon2) != 1) { return 0; }
+    return a.kind == kind && close(a.orb, orb, 0.0000000001) == 1;
+}
+
+# The strength of the strongest aspect of the two longitudes, or −1 when there is none.
+fn strength(lon1: f64, lon2: f64): f64 {
+    var a: JyotishAspect;
+    if (jyotish_find_aspect(&a, lon1, lon2) != 1) { return -1.0; }
+    return a.strength;
+}
+
+# The kind of the aspect at `a`.
+fn kind_at(a: *JyotishAspect): i64 { return a.kind; }
+
+# The strength of the aspect at `a`.
+fn strength_at(a: *JyotishAspect): f64 { return a.strength; }
+
+# rust src/aspect.rs: angular_separation_basic
+fn separations() {
+    test_group("the shorter arc");
+    var ok = jyotish_angular_separation(0.0, 0.0) == 0.0;
+    ok += jyotish_angular_separation(0.0, 180.0) == 180.0;
+    ok += jyotish_angular_separation(10.0, 350.0) == 20.0;
+    ok += jyotish_angular_separation(350.0, 10.0) == 20.0;
+    assert_eq(ok, 4, "0°, 180°, and 20° across 0° both ways");
+}
+
+# rust src/aspect.rs: find_conjunction, find_trine, find_opposition, find_square, find_sextile, no_aspect_found
+fn kinds() {
+    test_group("the five by their usual orbs");
+    assert_eq(is_aspect(100.0, 103.0, JYOTISH_ASPECT_KIND_CONJUNCTION, 3.0), 1, "3° is a conjunction");
+    assert_eq(is_aspect(0.0, 120.5, JYOTISH_ASPECT_KIND_TRINE, 0.5), 1, "120.5° a trine");
+    assert_eq(is_aspect(10.0, 191.0, JYOTISH_ASPECT_KIND_OPPOSITION, 1.0), 1, "181° an opposition");
+    assert_eq(is_aspect(0.0, 88.0, JYOTISH_ASPECT_KIND_SQUARE, 2.0), 1, "88° a square");
+    assert_eq(is_aspect(0.0, 62.0, JYOTISH_ASPECT_KIND_SEXTILE, 2.0), 1, "62° a sextile");
+    var a: JyotishAspect;
+    a.kind = 77;
+    assert(jyotish_find_aspect(&a, 0.0, 45.0) == 0 && a.kind == 77, "and 45° nothing, with nothing written");
+}
+
+# rust src/aspect.rs: exact_aspect_strength_is_one, aspect_strength_at_orb_limit
+fn strengths() {
+    test_group("how strong");
+    assert(is_aspect(0.0, 120.0, JYOTISH_ASPECT_KIND_TRINE, 0.0) == 1 && strength(0.0, 120.0) == 1.0,
+      "an exact trine is 1");
+    assert(is_aspect(0.0, 128.0, JYOTISH_ASPECT_KIND_TRINE, 8.0) == 1 && strength(0.0, 128.0) == 0.0,
+      "and one 8° off is 0");
+}
+
+# rust src/aspect.rs: find_all_aspects_multiple, custom_orbs, zero_orb_exact_aspect_has_finite_strength
+fn lists() {
+    test_group("all of them, and orbs of one's own");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var all: JyotishBuf;
+    jyotish_buf_init(&all, 0);
+    var e = jyotish_find_all_aspects(&all, 0.0, 0.5);
+    assert(e == JYOTISH_ERR_NONE && all.len == 1 && kind_at(all.ptr) == JYOTISH_ASPECT_KIND_CONJUNCTION,
+      "0.5° is one, a conjunction");
+    var a: JyotishAspect;
+    var orbs: JyotishAspectOrb[2];
+    var o: *JyotishAspectOrb = &orbs;
+    o.kind = JYOTISH_ASPECT_KIND_CONJUNCTION;
+    o.max_orb = 1.0;
+    var ok = jyotish_find_aspect_with_orbs(&a, 0.0, 5.0, &orbs, 1) == 0;
+    ok += jyotish_find_aspect_with_orbs(&a, 0.0, 0.5, &orbs, 1) == 1;
+    assert_eq(ok, 2, "an orb of 1° lets 0.5° through and not 5°");
+    o.max_orb = 0.0;
+    ok = jyotish_find_aspect_with_orbs(&a, 10.0, 10.0, &orbs, 1) == 1 && a.strength == 1.0;
+    ok += jyotish_find_aspect_with_orbs(&a, 10.0, 10.5, &orbs, 1) == 0;
+    assert_eq(ok, 2, "an orb of 0° only the exact one, whose strength is 1");
+    o.kind = JYOTISH_ASPECT_KIND_OPPOSITION;
+    e = jyotish_find_all_aspects_with_orbs(&all, 10.0, 190.0, &orbs, 1);
+    assert(e == JYOTISH_ERR_NONE && all.len == 1 && strength_at(all.ptr) == 1.0, "in the list too");
+    o.max_orb = 200.0;
+    o = o + 1;
+    o.kind = JYOTISH_ASPECT_KIND_TRINE;
+    o.max_orb = 90.0;
+    e = jyotish_find_all_aspects_with_orbs(&all, 0.0, 125.0, &orbs, 2);
+    var second = kind_at(all.ptr + sizeof(JyotishAspect));
+    assert(e == JYOTISH_ERR_NONE && all.len == 2 && kind_at(all.ptr) == JYOTISH_ASPECT_KIND_TRINE,
+      "the strongest is first");
+    assert_eq(second, JYOTISH_ASPECT_KIND_OPPOSITION, "and the weaker second");
+    o.kind = 5;
+    assert_eq(jyotish_find_aspect_with_orbs(&a, 0.0, 125.0, &orbs, 2), 0 - 1, "a kind that is none is refused");
+    e = jyotish_find_all_aspects_with_orbs(&all, 0.0, 125.0, &orbs, 2);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && all.len == 2, "and leaves the list as it was");
+    jyotish_buf_drop(&all);
+    fl_fail_after(0);
+    e = jyotish_find_all_aspects(&all, 0.0, 0.5);
+    fl_fail_after(0 - 1);
+    assert(e == JYOTISH_ERR_OUT_OF_MEMORY && all.len == 0 && all.ptr == 0, "without memory there is no list");
+    assert_eq(fl_live_count(), live, "and nothing is left behind");
+}
+
+# rust src/aspect.rs: aspect_kind_display, aspect_kind_serde
+fn texts() {
+    test_group("the names, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_aspect_kind_display(JYOTISH_ASPECT_KIND_CONJUNCTION, &text);
+    e = e | jyotish_aspect_kind_display(JYOTISH_ASPECT_KIND_OPPOSITION, &text);
+    assert(e == JYOTISH_ERR_NONE && text.len == 21 && memeq(text.ptr, "ConjunctionOpposition", 21) == 1,
+      "Conjunction and Opposition");
+    text.len = 0;
+    var back = 9;
+    e = jyotish_aspect_kind_to_json(JYOTISH_ASPECT_KIND_TRINE, &text);
+    e = e | jyotish_aspect_kind_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_ASPECT_KIND_TRINE, "Trine");
+    text.len = 0;
+    e = jyotish_aspect_kind_display(5, &text);
+    var angle: f64 = jyotish_aspect_kind_angle(5);
+    var orb: f64 = jyotish_aspect_kind_default_orb(0 - 1);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && jyotish_aspect_kind_to_json(5, &text) == e && text.len == 0,
+      "a number that is none has no name");
+    assert(angle != angle && orb != orb, "and no angle or orb");
+    jyotish_buf_drop(&text);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    separations();
+    kinds();
+    strengths();
+    lists();
+    texts();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

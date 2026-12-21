@@ -1,0 +1,60 @@
+# aspect.bcyr — the twin of 1.1.0's bench of the aspects.
+# rust benches/benchmarks.rs: find_all_aspects
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+# The list is made and dropped each call, as Rust's Vec is.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/aspect.cyr"
+
+const CALLS = 65536;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var lon1_in: f64 = 10.0;
+var lon2_in: f64 = 129.0;
+var sink = 0;
+
+# `aspect::find_all_aspects(10.0, 129.0)`.
+fn b_find_all_aspects(x): i64 {
+    var all: JyotishBuf;
+    jyotish_buf_init(&all, 0);
+    jyotish_find_all_aspects(&all, lon1_in, lon2_in);
+    var n = all.len + load64(all.ptr + 16);
+    jyotish_buf_drop(&all);
+    return n;
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times it.
+fn main(): i64 {
+    alloc_init();
+    measure("find_all_aspects", &b_find_all_aspects, CALLS);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -1,6 +1,7 @@
-"""The golden module `zodiac`, by its model, which the truth gate holds to the exact values. The signs, with their elements, modalities and
-cusps from what 1.1.0 documents of each and not from its formulas, are class A; a sign from a longitude and the mean ayanamsa, class B;
-whatever has the nutation in it, class C.
+"""The golden modules `zodiac`, `house` and `aspect`, by their models, which the truth gate holds to the exact values. The signs, with their
+elements, modalities and cusps, and the aspects' angles, from what 1.1.0 documents of each and not from its formulas, are class A, and so are
+the refusals; a sign from a longitude, the mean ayanamsa and the aspects found, class B; the houses, and whatever has the nutation in it,
+class C.
 """
 import math
 import random
@@ -8,6 +9,9 @@ import re
 
 import golden as G
 import rustsrc as R
+from emit.calendar import outcome
+from model import aspect as AS
+from model import house as HO
 from model import zodiac as ZO
 
 SPECIAL = [math.nan, math.inf, -math.inf]
@@ -64,4 +68,55 @@ def emit_zodiac():
         m.row("zodiac::tropical_to_sidereal", "C", f(x, jd), f(ZO.tropical_to_sidereal(x, jd)))
         m.row("zodiac::sidereal_to_tropical", "C", f(x, jd), f(ZO.sidereal_to_tropical(x, jd)))
         m.row("zodiac::sidereal_sign", "C", f(x, jd), sign_at(ZO.sidereal_sign(x, jd)))
+    return m
+
+
+def emit_house():
+    m = G.Module("house")
+    rng = random.Random(4)
+    corners = [(197.693, 51.5, 23.44), (0.0, 51.533, 23.45), (0.0, 0.0, 23.44), (90.0, 0.0, 23.44), (180.0, 45.0, 23.44), (270.0, 45.0, 23.44), (270.0, -45.0, 23.44),
+               (100.0, 40.0, 23.44), (10.0, -33.9, 23.44), (300.0, 20.0, 23.44), (2451545.0, 51.5, -0.1), (45.0, 30.0, 0.0), (-720.5, 12.0, 23.4)]
+    places = corners + [(rng.uniform(0.0, 360.0), rng.uniform(-66.0, 66.0), rng.uniform(22.5, 24.5)) for _ in range(140)]
+    edge = [(x, s * lat, 23.44) for x in (0.0, 77.0, 180.0, 269.5) for s in (1.0, -1.0) for lat in (66.5, 66.55, math.nextafter(90.0 - 23.44, 0.0))]
+    beyond = [(197.693, 66.56, 23.44), (197.693, 66.6, 23.44), (197.693, -66.6, 23.44), (197.693, 80.0, 23.44), (10.0, 90.0, 23.44), (10.0, -90.0, 23.44), (10.0, 0.0, 90.0), (10.0, 51.5, -40.0),
+              (10.0, math.inf, 23.44), (10.0, 51.5, math.inf), (math.nan, 51.5, 23.44), (math.inf, -12.25, 23.44), (10.0, math.nan, 23.44), (10.0, 51.5, math.nan)]
+    for lst, lat, eps in places + edge + beyond:
+        m.row("house::ascendant", "C", f(lst, lat, eps), f(HO.ascendant(lst, lat, eps)))
+        m.row("house::midheaven", "C", f(lst, eps), f(HO.midheaven(lst, eps)))
+        for system in HO.SYSTEMS:
+            refused = system == "Placidus" and (lst, lat, eps) in beyond
+            m.row("house::compute_houses", "A" if refused else "C", [G.e("HouseSystem", system), *f(lst, lat, eps)], outcome(HO.compute_houses, system, lst, lat, eps, kinds="f" * 14))
+    return m
+
+
+def emit_aspect():
+    m = G.Module("aspect")
+    rng = random.Random(5)
+    text = (R.SRC / "aspect.rs").read_text(encoding="utf-8")
+    kinds = next(value for _, name, _, _, value, _ in R.consts("aspect.rs") if name == "ALL")
+    for k, kind in enumerate(kinds):
+        exact = float(re.search(rf"/// {kind} \((\d+)°\)\n\s*{kind},", text)[1])
+        m.row("AspectKind::ALL", "A", [G.i(k)], [G.e("AspectKind", kind)])
+        m.row("AspectKind::angle", "A", [G.e("AspectKind", kind)], f(exact))
+        m.row("AspectKind::default_orb", "A", [G.e("AspectKind", kind)], f(AS.ORB[kind]))
+        m.row("AspectKind::to_string", "A", [G.e("AspectKind", kind)], [G.s(kind)])
+    one = lambda a: [G.e("AspectKind", a[0]), *f(*a[1:])]  # noqa: E731
+    best = lambda a: one(a) if a else ["n:"]  # noqa: E731
+    every = lambda got: [G.i(len(got)), *(t for a in got for t in one(a))]  # noqa: E731
+    pairs = [(0.0, 0.0), (0.0, 180.0), (10.0, 350.0), (350.0, 10.0), (100.0, 103.0), (0.0, 120.5), (10.0, 191.0), (0.0, 88.0), (0.0, 62.0), (0.0, 45.0), (0.0, 120.0), (0.0, 128.0), (0.0, 0.5),
+             (10.0, 129.0), (0.0, 10.0), (0.0, math.nextafter(10.0, 11.0)), (0.0, 66.0), (0.0, 98.0), (0.0, 170.0), (0.0, 1e300), (-1e-15, 0.0), *((x, 1.0) for x in SPECIAL)]
+    pairs += [(a, a + rng.choice((0.0, 60.0, 90.0, 120.0, 180.0, -90.0)) + rng.uniform(-12.0, 12.0)) for a in (rng.uniform(0.0, 360.0) for _ in range(160))]
+    for a, b in pairs:
+        m.row("aspect::angular_separation", "B", f(a, b), f(AS.angular_separation(a, b)))
+        m.row("aspect::find_aspect", "B", f(a, b), best(AS.find_aspect(a, b)))
+        m.row("aspect::find_all_aspects", "B", f(a, b), every(AS.find_all_aspects(a, b)))
+    wide = [[("Sextile", 30.0), ("Square", 30.0)], [("Square", 30.0), ("Sextile", 30.0)], [("Trine", 0.0), ("Trine", 45.0), ("Trine", 45.0)], [(k, 180.0) for k in kinds],
+            [(k, 360.0) for k in reversed(kinds)], [("Opposition", math.inf), ("Conjunction", 200.0)], [("Square", -1.0), ("Square", math.nan), ("Square", 5.0)], []]
+    lists = [((0.0, 75.0), w) for w in wide] + [((10.0, 10.0), [("Conjunction", 0.0)]), ((10.0, 190.0), [("Opposition", 0.0)]), ((10.0, 10.5), [("Conjunction", 0.0)]), ((0.0, 120.0), wide[2]),
+                                                ((0.0, 5.0), [("Conjunction", 1.0)]), ((0.0, 0.5), [("Conjunction", 1.0)]), ((math.nan, 0.0), wide[3])]
+    lists += [((rng.uniform(0.0, 360.0), float(rng.randrange(360))), [(rng.choice(kinds), rng.choice((rng.uniform(0.0, 90.0), 60.0, 0.0))) for _ in range(rng.randrange(1, 12))]) for _ in range(150)]
+    for (a, b), orbs in lists:
+        given = [*f(a, b), *(t for k, x in orbs for t in (G.e("AspectKind", k), G.f(x)))]
+        m.row("aspect::find_aspect_with_orbs", "B", given, best(AS.find_aspect_with_orbs(a, b, orbs)))
+        m.row("aspect::find_all_aspects_with_orbs", "B", given, every(AS.find_all_aspects_with_orbs(a, b, orbs)))
     return m

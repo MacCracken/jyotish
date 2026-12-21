@@ -88,6 +88,14 @@ fn _jyotish_buf_cstr(b: *JyotishBuf, s: cstring): i64 {
     return _jyotish_buf_append(b, s, strlen(s), 1);
 }
 
+# Appends an enum member's `name`; for "", which is a number that is no member's, JYOTISH_ERR_INVALID_PARAMETER.
+# On either refusal `b` is as it was.
+#must_use
+fn _jyotish_buf_name(b: *JyotishBuf, name: cstring): i64 {
+    if (strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    return _jyotish_buf_cstr(b, name);
+}
+
 # Makes `dst`, a new record, a copy of `src` with memory of its own from the same owner, its capacity src's length.
 # JYOTISH_ERR_OUT_OF_MEMORY leaves `dst` empty.
 #must_use

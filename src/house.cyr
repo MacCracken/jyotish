@@ -1,0 +1,216 @@
+# house.cyr — the Ascendant, the Midheaven and the twelve houses, by Placidus, Equal, Whole Sign and Porphyry.
+# spec: house.rs
+#
+# Longitudes are ecliptic, in degrees in [0, 360). A local sidereal time is in degrees: jyotish_local_sidereal_time
+# gives it from UT1, and jyotish_local_sidereal_time_tt from TT.
+
+# A system of houses: 1.1.0's `HouseSystem`. Its members are append-only, and a number that is none of them is refused
+# (ADR 002 row 8).
+enum JyotishHouseSystem {
+    # Placidus: each point's own arc above or below the horizon, in three.
+    JYOTISH_HOUSE_SYSTEM_PLACIDUS = 0;
+    # Equal houses: 30° each from the Ascendant.
+    JYOTISH_HOUSE_SYSTEM_EQUAL = 1;
+    # Whole Sign: the Ascendant's sign is the first house.
+    JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN = 2;
+    # Porphyry: each quadrant between the angles, in three.
+    JYOTISH_HOUSE_SYSTEM_PORPHYRY = 3;
+}
+
+# How many systems `JyotishHouseSystem` has.
+const _JYOTISH_HOUSE_SYSTEMS = 4;
+
+# The name of the system `k`, as 1.1.0's serde writes it; "" for a number that is no system.
+#must_use
+fn _jyotish_house_system_name(k): cstring {
+    match k {
+        JYOTISH_HOUSE_SYSTEM_PLACIDUS => { return "Placidus"; }
+        JYOTISH_HOUSE_SYSTEM_EQUAL => { return "Equal"; }
+        JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN => { return "WholeSign"; }
+        JYOTISH_HOUSE_SYSTEM_PORPHYRY => { return "Porphyry"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the system as serde_json writes it: `"WholeSign"`. JYOTISH_ERR_INVALID_PARAMETER, with nothing written, for a
+# number that is no system; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
+fn jyotish_house_system_to_json(system, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(system, &_jyotish_house_system_name, _JYOTISH_HOUSE_SYSTEMS, out);
+}
+
+# Reads the `n` bytes at `p`, `"Equal"` or `{"Equal":null}` as serde_json reads a unit variant, into the word at `out`.
+# Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_house_system_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_house_system_name, _JYOTISH_HOUSE_SYSTEMS);
+}
+
+# The houses of a moment and a place: 1.1.0's `HouseCusps`. cusps[0] begins the first house. The Ascendant is cusps[0]
+# and the Midheaven cusps[9] in Placidus and Porphyry; in Equal the Ascendant is, and in Whole Sign neither has to be.
+struct JyotishHouseCusps { system; cusps: f64[12]; ascendant: f64; midheaven: f64; }
+
+# ── the angles ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Ascendant in degrees: the point of the ecliptic that rises in the east at the local sidereal time `lst_deg`, from
+# the geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
+#must_use
+fn jyotish_ascendant(lst_deg: f64, lat_deg: f64, obliquity_deg: f64): f64 {
+    var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
+    var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat_deg));
+    var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(obliquity_deg));
+    var down: f64 = sin_lst * cos_eps + tan_lat * sin_eps;
+    return jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(cos_lst, -down)));
+}
+
+# The Midheaven in degrees: the point of the ecliptic on the meridian above the pole, at the local sidereal time
+# `lst_deg`, for the obliquity `obliquity_deg`, both in degrees.
+#must_use
+fn jyotish_midheaven(lst_deg: f64, obliquity_deg: f64): f64 {
+    var sin_lst, cos_lst = _jyotish_sin_cos(jyotish_deg_to_rad(lst_deg));
+    var cos_eps: f64 = _jyotish_cos(jyotish_deg_to_rad(obliquity_deg));
+    return jyotish_normalize_degrees(jyotish_rad_to_deg(_jyotish_atan2(sin_lst, cos_lst * cos_eps)));
+}
+
+# ── the systems ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Twelve cusps 30° apart from `first`.
+fn _jyotish_even_houses(cusps: *f64, first: f64): i64 {
+    for (var i = 0; i < 12; i += 1) { cusps[i] = jyotish_normalize_degrees(first + f64_from(i) * 30.0); }
+    return JYOTISH_ERR_NONE;
+}
+
+# The arc in degrees from one longitude on to another.
+#must_use
+fn _jyotish_arc_between(from: f64, to: f64): f64 {
+    var arc: f64 = to - from;
+    if (arc < 0.0) { return arc + 360.0; }
+    return arc;
+}
+
+# The three cusps from the angle `start` on towards the angle `end`: it, and the thirds of the arc between them.
+fn _jyotish_quadrant(cusps: *f64, start: f64, end: f64): i64 {
+    var arc: f64 = _jyotish_arc_between(start, end);
+    cusps[0] = start;
+    cusps[1] = jyotish_normalize_degrees(start + arc / 3.0);
+    cusps[2] = jyotish_normalize_degrees(start + 2.0 * arc / 3.0);
+    return JYOTISH_ERR_NONE;
+}
+
+# Porphyry's cusps: the Ascendant, the lower Midheaven, the Descendant and the Midheaven, with each quadrant in three.
+fn _jyotish_porphyry_houses(cusps: *f64, asc: f64, mc: f64): i64 {
+    var dsc: f64 = jyotish_normalize_degrees(asc + 180.0);
+    var ic: f64 = jyotish_normalize_degrees(mc + 180.0);
+    _jyotish_quadrant(cusps, asc, ic);
+    _jyotish_quadrant(cusps + 3, ic, dsc);
+    _jyotish_quadrant(cusps + 6, dsc, mc);
+    return _jyotish_quadrant(cusps + 9, mc, asc);
+}
+
+# One of Placidus's cusps in degrees, and 1; or (0, 0) if 200 steps do not bring it, as for a NaN. `ramc` is the
+# sidereal time in radians, `k` is tan φ tan ε, under 1, and `cos_eps` cos ε. The cusp's right ascension α is `fraction`
+# of its own arc from the meridian to the horizon: α = RAMC + f (π/2 + asin(k sin α)) when `above` is 1, and else α =
+# RAMC + π − f (π/2 − asin(k sin α)). It is found by Newton's method, whose slope here is never under 1/3, where 1.1.0
+# goes round the equation up to seventy times and stops 4e-7″ short (ADR 002 A14).
+#must_use
+fn _jyotish_placidus_cusp(ramc: f64, fraction: f64, above, k: f64, cos_eps: f64): (f64, i64) {
+    var half_pi: f64 = _JYOTISH_PI / 2.0;
+    var ra: f64 = ramc + _JYOTISH_PI - fraction * _JYOTISH_PI / 2.0;
+    if (above == 1) { ra = ramc + fraction * _JYOTISH_PI / 2.0; }
+    for (var pass = 0; pass < 200; pass += 1) {
+        var sin_ra, cos_ra = _jyotish_sin_cos(ra);
+        var lead: f64 = k * sin_ra;
+        var arc: f64 = _jyotish_asin(lead);
+        var target: f64 = ramc + _JYOTISH_PI - fraction * (half_pi - arc);
+        if (above == 1) { target = ramc + fraction * (half_pi + arc); }
+        var root: f64 = f64_sqrt(1.0 - lead * lead);                                    # lit: asin's slope (A14)
+        var step: f64 = (ra - target) / (1.0 - fraction * k * cos_ra / root);           # lit: Newton's (A14)
+        ra = ra - step;
+        if (f64_abs(step) < 0.000000001) {                                              # lit: the next is 1e-18 (A14)
+            var sin_at, cos_at = _jyotish_sin_cos(ra);
+            var lon: f64 = _jyotish_atan2(sin_at, cos_at * cos_eps);
+            return (jyotish_normalize_degrees(jyotish_rad_to_deg(lon)), 1);
+        }
+    }
+    return (0.0, 0);                                        # lit: of no cusp
+}
+
+# Placidus's cusps: the 11th and 12th are a third and two thirds of their own arc past the Midheaven, the 3rd and 2nd as
+# much before the lower one, and the others opposite. Where parts of the ecliptic never rise or set, from 90° − ε of
+# latitude on, there are none: JYOTISH_ERR_INVALID_PARAMETER. A cusp that is not found, as for a sidereal time that is
+# not finite, is JYOTISH_ERR_MATH.
+fn _jyotish_placidus_houses(cusps: *f64, asc: f64, mc: f64, lst_deg: f64, lat_deg: f64, obliquity_deg: f64,
+  err: *JyotishError): i64 {
+    var limit: f64 = 90.0 - f64_abs(obliquity_deg);
+    if (f64_abs(lat_deg) >= limit) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+          "Placidus houses undefined at latitude {}° (|φ| must be < {:.2}°)", lat_deg, limit);
+    }
+    var ramc: f64 = jyotish_deg_to_rad(lst_deg);
+    var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat_deg));
+    var eps: f64 = jyotish_deg_to_rad(obliquity_deg);
+    var tan_eps: f64 = _jyotish_tan(eps);
+    var cos_eps: f64 = _jyotish_cos(eps);
+    cusps[0] = asc;
+    cusps[3] = jyotish_normalize_degrees(mc + 180.0);
+    cusps[6] = jyotish_normalize_degrees(asc + 180.0);
+    cusps[9] = mc;
+    for (var j = 0; j < 4; j += 1) {
+        var at = 10;                                        # the 11th, the 12th, the 2nd and the 3rd
+        var above = 1;
+        var fraction: f64 = 1.0 / 3.0;
+        if (j == 1) { at = 11; }
+        if (j == 2) { at = 1; }
+        if (j == 3) { at = 2; }
+        if (j > 1) { above = 0; }
+        if (at == 11 || at == 1) { fraction = 2.0 / 3.0; }
+        var cusp, found = _jyotish_placidus_cusp(ramc, fraction, above, tan_lat * tan_eps, cos_eps);
+        if (found == 0) {
+            #ifdef JYOTISH_LOGGING
+            _jyotish_event(SK_ERROR, "jyotish::house", "Placidus iteration did not converge",
+              "cusp={i} lst_deg={} lat_deg={}", at + 1, lst_deg, lat_deg);
+            #endif
+            return _jyotish_fail(err, JYOTISH_ERR_MATH, "Placidus cusp {i} did not converge (latitude {}°)", at + 1,
+              lat_deg);
+        }
+        cusps[at] = cusp;
+        cusps[(at + 6) % 12] = jyotish_normalize_degrees(cusp + 180.0);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the houses of the JYOTISH_HOUSE_SYSTEM_* `system` at the local sidereal time `lst_deg`, from the
+# geographic latitude `lat_deg`, north positive, for the obliquity `obliquity_deg`, all in degrees.
+# JYOTISH_ERR_INVALID_PARAMETER for a number that is no system, and for Placidus from 90° − ε of latitude on, where it
+# has no houses; JYOTISH_ERR_MATH for Placidus at a sidereal time or a latitude that is not finite. The reason is in
+# `err`, which may be 0, and `out` is as it was.
+fn jyotish_compute_houses(out: *JyotishHouseCusps, system, lst_deg: f64, lat_deg: f64, obliquity_deg: f64,
+  err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::house::compute_houses");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var asc: f64 = jyotish_ascendant(lst_deg, lat_deg, obliquity_deg);
+    var mc: f64 = jyotish_midheaven(lst_deg, obliquity_deg);
+    var cusps: f64[12];
+    var e = JYOTISH_ERR_NONE;
+    match system {
+        JYOTISH_HOUSE_SYSTEM_PLACIDUS => {
+            e = _jyotish_placidus_houses(&cusps, asc, mc, lst_deg, lat_deg, obliquity_deg, err);
+        }
+        JYOTISH_HOUSE_SYSTEM_EQUAL => { _jyotish_even_houses(&cusps, asc); }
+        JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN => {
+            var sign: f64 = f64_floor(asc / 30.0);
+            _jyotish_even_houses(&cusps, sign * 30.0);
+        }
+        JYOTISH_HOUSE_SYSTEM_PORPHYRY => { _jyotish_porphyry_houses(&cusps, asc, mc); }
+        _ => {
+            e = _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "{i} is no system of JyotishHouseSystem", system, 0);
+        }
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.system = system;
+    for (var i = 0; i < 12; i += 1) { out.cusps[i] = cusps[i]; }
+    out.ascendant = asc;
+    out.midheaven = mc;
+    return JYOTISH_ERR_NONE;
+}

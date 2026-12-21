@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**230 of 404 tests, 0 of 114 documentation examples, 35 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**257 of 404 tests, 0 of 114 documentation examples, 38 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -13,7 +13,7 @@
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
-| M5 | 75 of 102 |  | 7 of 10 |
+| M5 | 102 of 102 |  | 10 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
@@ -37,20 +37,20 @@
 | `src/apparent.rs` | `timestamps_are_utc_not_tt` | M4 | `tests/apparent.tcyr:85` |
 | `src/apparent.rs` | `moon_gets_no_solar_aberration` | M4 | `tests/apparent.tcyr:68` |
 | `src/apparent.rs` | `moon_light_time_shortcut_matches_iteration` | M4 | `tests/apparent.tcyr:101` |
-| `src/aspect.rs` | `angular_separation_basic` | M5 | — |
-| `src/aspect.rs` | `find_conjunction` | M5 | — |
-| `src/aspect.rs` | `find_trine` | M5 | — |
-| `src/aspect.rs` | `find_opposition` | M5 | — |
-| `src/aspect.rs` | `find_square` | M5 | — |
-| `src/aspect.rs` | `find_sextile` | M5 | — |
-| `src/aspect.rs` | `no_aspect_found` | M5 | — |
-| `src/aspect.rs` | `exact_aspect_strength_is_one` | M5 | — |
-| `src/aspect.rs` | `aspect_strength_at_orb_limit` | M5 | — |
-| `src/aspect.rs` | `find_all_aspects_multiple` | M5 | — |
-| `src/aspect.rs` | `aspect_kind_display` | M5 | — |
-| `src/aspect.rs` | `aspect_kind_serde` | M5 | — |
-| `src/aspect.rs` | `custom_orbs` | M5 | — |
-| `src/aspect.rs` | `zero_orb_exact_aspect_has_finite_strength` | M5 | — |
+| `src/aspect.rs` | `angular_separation_basic` | M5 | `tests/aspect.tcyr:40` |
+| `src/aspect.rs` | `find_conjunction` | M5 | `tests/aspect.tcyr:50` |
+| `src/aspect.rs` | `find_trine` | M5 | `tests/aspect.tcyr:50` |
+| `src/aspect.rs` | `find_opposition` | M5 | `tests/aspect.tcyr:50` |
+| `src/aspect.rs` | `find_square` | M5 | `tests/aspect.tcyr:50` |
+| `src/aspect.rs` | `find_sextile` | M5 | `tests/aspect.tcyr:50` |
+| `src/aspect.rs` | `no_aspect_found` | M5 | `tests/aspect.tcyr:50` |
+| `src/aspect.rs` | `exact_aspect_strength_is_one` | M5 | `tests/aspect.tcyr:63` |
+| `src/aspect.rs` | `aspect_strength_at_orb_limit` | M5 | `tests/aspect.tcyr:63` |
+| `src/aspect.rs` | `find_all_aspects_multiple` | M5 | `tests/aspect.tcyr:72` |
+| `src/aspect.rs` | `aspect_kind_display` | M5 | `tests/aspect.tcyr:118` |
+| `src/aspect.rs` | `aspect_kind_serde` | M5 | `tests/aspect.tcyr:118` |
+| `src/aspect.rs` | `custom_orbs` | M5 | `tests/aspect.tcyr:72` |
+| `src/aspect.rs` | `zero_orb_exact_aspect_has_finite_strength` | M5 | `tests/aspect.tcyr:72` |
 | `src/calendar.rs` | `gregorian_jdn_j2000` | M2 | `tests/calendar.tcyr:59` |
 | `src/calendar.rs` | `gregorian_jdn_unix_epoch` | M2 | `tests/calendar.tcyr:59` |
 | `src/calendar.rs` | `gregorian_jdn_reform_date` | M2 | `tests/calendar.tcyr:60` |
@@ -139,19 +139,19 @@
 | `src/frames.rs` | `icrs_to_ecliptic_at_j2000_is_bias_plus_obliquity` | M2 | `tests/frames.tcyr:71` |
 | `src/frames.rs` | `spherical_roundtrip` | M2 | `tests/frames.tcyr:87` |
 | `src/frames.rs` | `vsop87_fk5_correction_meeus_32a` | M2 | `tests/frames.tcyr:102` |
-| `src/house.rs` | `ascendant_in_range` | M5 | — |
-| `src/house.rs` | `midheaven_in_range` | M5 | — |
-| `src/house.rs` | `equal_houses_30_degree_spacing` | M5 | — |
-| `src/house.rs` | `whole_sign_houses_aligned_to_signs` | M5 | — |
-| `src/house.rs` | `porphyry_houses_quadrant_trisection` | M5 | — |
-| `src/house.rs` | `placidus_houses_basic` | M5 | — |
-| `src/house.rs` | `placidus_fails_at_poles` | M5 | — |
-| `src/house.rs` | `raphael_london_ramc_zero` | M5 | — |
-| `src/house.rs` | `ascendant_rises_in_the_east` | M5 | — |
-| `src/house.rs` | `placidus_cusps_trisect_semi_arcs` | M5 | — |
-| `src/house.rs` | `all_systems_produce_12_cusps` | M5 | — |
-| `src/house.rs` | `house_system_serde` | M5 | — |
-| `src/house.rs` | `ascendant_varies_with_latitude` | M5 | — |
+| `src/house.rs` | `ascendant_in_range` | M5 | `tests/house.tcyr:35` |
+| `src/house.rs` | `midheaven_in_range` | M5 | `tests/house.tcyr:35` |
+| `src/house.rs` | `equal_houses_30_degree_spacing` | M5 | `tests/house.tcyr:67` |
+| `src/house.rs` | `whole_sign_houses_aligned_to_signs` | M5 | `tests/house.tcyr:67` |
+| `src/house.rs` | `porphyry_houses_quadrant_trisection` | M5 | `tests/house.tcyr:68` |
+| `src/house.rs` | `placidus_houses_basic` | M5 | `tests/house.tcyr:68` |
+| `src/house.rs` | `placidus_fails_at_poles` | M5 | `tests/house.tcyr:139` |
+| `src/house.rs` | `raphael_london_ramc_zero` | M5 | `tests/house.tcyr:95` |
+| `src/house.rs` | `ascendant_rises_in_the_east` | M5 | `tests/house.tcyr:44` |
+| `src/house.rs` | `placidus_cusps_trisect_semi_arcs` | M5 | `tests/house.tcyr:121` |
+| `src/house.rs` | `all_systems_produce_12_cusps` | M5 | `tests/house.tcyr:68` |
+| `src/house.rs` | `house_system_serde` | M5 | `tests/house.tcyr:166` |
+| `src/house.rs` | `ascendant_varies_with_latitude` | M5 | `tests/house.tcyr:35` |
 | `src/moon.rs` | `lunar_longitude_meeus_47a` | M4 | `tests/moon.tcyr:32` |
 | `src/moon.rs` | `lunar_latitude_meeus_47a` | M4 | `tests/moon.tcyr:32` |
 | `src/moon.rs` | `lunar_distance_meeus_47a` | M4 | `tests/moon.tcyr:32` |
@@ -566,8 +566,8 @@
 | `benches/benchmarks.rs` | `apparent_moon` | M4 | `tests/apparent.bcyr:2` |
 | `benches/benchmarks.rs` | `apply_aberration` | M4 | `tests/aberration.bcyr:2` |
 | `benches/benchmarks.rs` | `light_time_correction` | M4 | `tests/aberration.bcyr:2` |
-| `benches/benchmarks.rs` | `placidus_houses` | M5 | — |
-| `benches/benchmarks.rs` | `whole_sign_houses` | M5 | — |
+| `benches/benchmarks.rs` | `placidus_houses` | M5 | `tests/house.bcyr:2` |
+| `benches/benchmarks.rs` | `whole_sign_houses` | M5 | `tests/house.bcyr:2` |
 | `benches/benchmarks.rs` | `sun_rise_set` | M6 | — |
 | `benches/benchmarks.rs` | `next_vernal_equinox` | M6 | — |
 | `benches/benchmarks.rs` | `lunar_phase_angle` | M6 | — |
@@ -585,6 +585,6 @@
 | `benches/benchmarks.rs` | `star_position_at` | M5 | `tests/star.bcyr:2` |
 | `benches/benchmarks.rs` | `icrs_to_mean_ecliptic_matrix` | M2 | `tests/frames.bcyr:2` |
 | `benches/benchmarks.rs` | `sidereal_sign` | M5 | `tests/zodiac.bcyr:2` |
-| `benches/benchmarks.rs` | `find_all_aspects` | M5 | — |
+| `benches/benchmarks.rs` | `find_all_aspects` | M5 | `tests/aspect.bcyr:2` |
 | `benches/benchmarks.rs` | `daily_motion_mars` | M6 | — |
 | `benches/benchmarks.rs` | `next_ingress_mars` | M6 | — |

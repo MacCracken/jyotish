@@ -263,6 +263,14 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M5 part 4 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `house` | 1,146 | the angles and the four systems at 177 places and times: 1.1.0's tests' and bench's, the equator, no obliquity, 140 more within 66°, 24 just inside the polar circles; Placidus on and past them, and at NaN and the infinities, refused with 1.1.0's messages |
+| `aspect` | 902 | the five aspects' angles, as 1.1.0 documents them, orbs and names; the separation, the strongest aspect and all of them for 184 pairs of longitudes, at the orbs' limits and just past them among them; 165 lists of orbs: none, zero, negative, NaN, infinite, the same aspect twice, and equal strengths in both orders |
+| `json` | +112 | `HouseSystem` and `AspectKind` as serde_json writes and reads them |
+
 ## M5 part 3 (2026-12-20)
 
 | Module | Rows | What |

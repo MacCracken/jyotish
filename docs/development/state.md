@@ -35,11 +35,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M4 part 4: `apparent`, the sky gate | done 2026-12-20 (75e9c56) |
 | M5 part 1: `star` and `refraction` | done 2026-12-20 (59b0f94) |
 | M5 part 2: `parallax` and `physical` | done 2026-12-20 (412be06) |
-| M5 part 3: `zodiac` | done 2026-12-20, not yet committed |
-| M5, the rest: `house`, `aspect` | — |
+| M5 part 3: `zodiac` | done 2026-12-20 (b910998) |
+| M5 part 4: `house` and `aspect` | done 2026-12-20, not yet committed |
 | M6–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M5 part 4, 2026-12-20
+
+- **M5 is whole**: 102 of 102 items of its surface, its 102 tests and its ten benches.
+- **`src/house.cyr`**: the Ascendant, the Midheaven and the twelve houses by Placidus, Equal, Whole Sign and Porphyry. Placidus's cusps are found by Newton's method
+  (A14), so they are thirds of their own arcs to 1e-10°, where 1.1.0's test asks 1e-6°.
+- **`compute_houses` is the first of 1.1.0's `#[instrument]` functions to land**: its span closes on every way out, and the event of a cusp that is not found is
+  1.1.0's, both tested. Only a sidereal time or a latitude that is not finite brings it.
+- **`src/aspect.cyr`**: the five aspects, their orbs and strengths. The pairs of 1.1.0's `&[(AspectKind, f64)]` are records, `JyotishAspectOrb`, passed with their
+  count (ADR 002 row 4); a list of aspects is an owned array of `JyotishAspect` (row 7).
+- `owned` gains `_jyotish_buf_name`, an enum's Display, which `planet`, `zodiac` and `aspect` share.
+- **The bits gate**: 41,518 rows, 1,146 of them `house`'s, 902 `aspect`'s and 112 the two enums' JSON. **Tests**: 1.1.0's 13 and 14, and what is refused. **Benches**:
+  `placidus_houses` takes 3.6 to 3.8 µs, as 1.1.0's does, `whole_sign_houses` 750 ns and `find_all_aspects` 145 ns.
 
 ### M5 part 3, 2026-12-20
 
@@ -323,13 +336,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 39 files in `[lib]`, through M5 part 3: 4,720 lines by hand, and 28,848 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 41 files in `[lib]`, through M5: 5,148 lines by hand, and 28,848 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-25 suites, 631 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 230 are ported, and 35
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 39,358 rows, bit for bit, and the sky gate 11,318 places.
+27 suites, 685 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 257 are ported, and 38
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 41,518 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -343,7 +356,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M5 part 4**: `house`, the four house systems with Placidus's iteration (A14), and `aspect`, which end M5.
+**M6 part 1**: `event`, the seasons, conjunctions and oppositions, and `phase`, the Moon's. Then `transit`, `phenomena` (A15), `riseset` (A2, A5) and `eclipse`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

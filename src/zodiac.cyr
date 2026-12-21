@@ -150,28 +150,18 @@ fn _jyotish_modality_name(k): cstring {
     return "";
 }
 
-# Appends the member's `name` to `out`; for "", a number that is no member, JYOTISH_ERR_INVALID_PARAMETER with nothing
-# written.
-fn _jyotish_name_display(name: cstring, out: *JyotishBuf): i64 {
-    if (strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
-    var before = out.len;
-    var e = _jyotish_buf_cstr(out, name);
-    if (e != JYOTISH_ERR_NONE) { out.len = before; }
-    return e;
-}
-
 # Appends the sign's name to `out`: Rust's `sign.to_string()`, "Leo". JYOTISH_ERR_INVALID_PARAMETER, with nothing
 # written, for a number that is no sign; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
-fn jyotish_sign_display(sign, out: *JyotishBuf): i64 { return _jyotish_name_display(_jyotish_sign_name(sign), out); }
+fn jyotish_sign_display(sign, out: *JyotishBuf): i64 { return _jyotish_buf_name(out, _jyotish_sign_name(sign)); }
 
 # Appends the element's name to `out`: Rust's `element.to_string()`, "Fire". Refuses as jyotish_sign_display does.
 fn jyotish_element_display(element, out: *JyotishBuf): i64 {
-    return _jyotish_name_display(_jyotish_element_name(element), out);
+    return _jyotish_buf_name(out, _jyotish_element_name(element));
 }
 
 # Appends the modality's name to `out`: Rust's `modality.to_string()`, "Fixed". Refuses as jyotish_sign_display does.
 fn jyotish_modality_display(modality, out: *JyotishBuf): i64 {
-    return _jyotish_name_display(_jyotish_modality_name(modality), out);
+    return _jyotish_buf_name(out, _jyotish_modality_name(modality));
 }
 
 # ── their JSON ──────────────────────────────────────────────────────────────────────────────────────────────────────

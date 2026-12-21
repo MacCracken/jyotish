@@ -36,6 +36,7 @@ include "src/sun.cyr"
 include "src/aberration.cyr"
 include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
+include "src/house.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
@@ -212,6 +213,32 @@ fn kepler_event() {
     return 0;
 }
 
+# compute_houses, the first of 1.1.0's `#[instrument]` functions: its span on every way out, and the event of a cusp
+# that is not found, inside it.
+fn house_span() {
+    test_group("the span of compute_houses, and its event");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var h: JyotishHouseCusps;
+    var both = "10:jyotish::house::compute_houses 11:jyotish::house::compute_houses ";
+    forget(SK_DEBUG);
+    jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, 197.5, 51.5, 23.44, 0);
+    assert_streq(&trail, both, "an ENTER and an EXIT at debug");
+    forget(SK_DEBUG);
+    jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, 197.5, 80.0, 23.44, 0);
+    assert_streq(&trail, both, "past the polar circle too");
+    forget(SK_INFO);
+    jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_EQUAL, 197.5, 51.5, 23.44, 0);
+    assert_eq(seen, 0, "and none at info");
+    forget(SK_ERROR);
+    jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, F64_NAN, 51.5, 23.44, 0);
+    assert_streq(&trail, "1:jyotish::house: Placidus iteration did not converge cusp=11 lst_deg=NaN lat_deg=51.5 ",
+      "at error, the cusp that is not found, with its fields");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    assert_eq(fl_live_count(), live, "and the event's text freed");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -221,6 +248,7 @@ fn main(): i64 {
     spans_balance();
     delta_t_event();
     kepler_event();
+    house_span();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

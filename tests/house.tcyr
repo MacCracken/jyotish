@@ -1,0 +1,204 @@
+# house.tcyr — the houses: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/house.cyr"
+include "src/aspect.cyr"
+
+var LST: f64 = 197.693;      # 1.1.0's tests' sidereal time, latitude and obliquity: about London's
+var LAT: f64 = 51.5;
+var EPS: f64 = 23.44;
+
+# The latitudes of ascendant_rises_in_the_east, and the places of placidus_cusps_trisect_semi_arcs.
+var EAST_LATS: f64[6] = { -60.0, -33.9, 0.0, 20.0, 51.5, 60.0 };
+var THIRDS_RAMC: f64[4] = { 197.693, 100.0, 10.0, 300.0 };
+var THIRDS_LAT: f64[4] = { 51.5, 40.0, -33.9, 20.0 };
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The code of the houses of `system` at `lst` and `lat`, put at `h`.
+fn houses(h: *JyotishHouseCusps, system, lst: f64, lat: f64): i64 {
+    return jyotish_compute_houses(h, system, lst, lat, EPS, 0);
+}
+
+# rust src/house.rs: ascendant_in_range, midheaven_in_range, ascendant_varies_with_latitude
+fn angles() {
+    test_group("the angles");
+    var asc: f64 = jyotish_ascendant(LST, LAT, EPS);
+    var mc: f64 = jyotish_midheaven(LST, EPS);
+    assert(asc >= 0.0 && asc < 360.0 && mc >= 0.0 && mc < 360.0, "are longitudes");
+    assert_eq(close(asc, jyotish_ascendant(LST, 0.0, EPS), 1.0), 0, "and the Ascendant goes with the latitude");
+}
+
+# rust src/house.rs: ascendant_rises_in_the_east
+fn east() {
+    test_group("the Ascendant rises in the east");
+    var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(EPS));
+    var level = 0;
+    var east = 0;
+    for (var k = 0; k < 144; k += 1) {
+        var ramc: f64 = 15.0 * f64_from(k / 6);
+        var sin_lon, cos_lon = _jyotish_sin_cos(jyotish_deg_to_rad(jyotish_ascendant(ramc, EAST_LATS[k % 6], EPS)));
+        var ra: f64 = _jyotish_atan2(sin_lon * cos_eps, cos_lon);
+        var sin_dec: f64 = sin_eps * sin_lon;
+        var cos_dec: f64 = f64_sqrt(1.0 - sin_dec * sin_dec);
+        var ha: f64 = jyotish_normalize_degrees(ramc - jyotish_rad_to_deg(ra));
+        var sin_lat, cos_lat = _jyotish_sin_cos(jyotish_deg_to_rad(EAST_LATS[k % 6]));
+        var cos_ha: f64 = _jyotish_cos(jyotish_deg_to_rad(ha));
+        var alt: f64 = _jyotish_asin(sin_lat * sin_dec + cos_lat * cos_dec * cos_ha);
+        level += close(jyotish_rad_to_deg(alt), 0.0, 0.000000001);
+        east += ha > 180.0;
+    }
+    assert_eq(level, 144, "it is on the horizon at 24 sidereal times and six latitudes");
+    assert_eq(east, 144, "and east of the meridian");
+}
+
+# rust src/house.rs: equal_houses_30_degree_spacing, whole_sign_houses_aligned_to_signs
+# rust src/house.rs: porphyry_houses_quadrant_trisection, placidus_houses_basic, all_systems_produce_12_cusps
+fn systems() {
+    test_group("the four systems over London");
+    var h: JyotishHouseCusps;
+    var even = 0;
+    houses(&h, JYOTISH_HOUSE_SYSTEM_EQUAL, LST, LAT);
+    for (var i = 0; i < 11; i += 1) {
+        even += close(_jyotish_arc_between(h.cusps[i], h.cusps[i + 1]), 30.0, 0.0000000001);
+    }
+    assert_eq(even, 11, "Equal's houses are 30° each");
+    var signs = 0;
+    houses(&h, JYOTISH_HOUSE_SYSTEM_WHOLE_SIGN, LST, LAT);
+    for (var i = 0; i < 12; i += 1) { signs += f64_floor(h.cusps[i] / 30.0) * 30.0 == h.cusps[i]; }
+    assert_eq(signs, 12, "Whole Sign's begin where signs do");
+    houses(&h, JYOTISH_HOUSE_SYSTEM_PORPHYRY, LST, LAT);
+    var ic: f64 = jyotish_normalize_degrees(h.midheaven + 180.0);
+    assert(h.cusps[0] == h.ascendant && h.cusps[3] == ic, "Porphyry's first and fourth begin at the angles");
+    houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, LST, LAT);
+    assert(h.cusps[0] == h.ascendant && h.cusps[9] == h.midheaven, "and Placidus's first and tenth");
+    var ok = 0;
+    for (var s = JYOTISH_HOUSE_SYSTEM_PLACIDUS; s <= JYOTISH_HOUSE_SYSTEM_PORPHYRY; s += 1) {
+        ok += houses(&h, s, LST, LAT) == JYOTISH_ERR_NONE && h.system == s;
+        for (var i = 0; i < 12; i += 1) { ok += h.cusps[i] >= 0.0 && h.cusps[i] < 360.0; }
+    }
+    assert_eq(ok, 52, "each system gives twelve longitudes");
+}
+
+# rust src/house.rs: raphael_london_ramc_zero
+fn raphael() {
+    test_group("Raphael's tables for London, at sidereal time 0h");
+    var h: JyotishHouseCusps;
+    jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, 0.0, 51.533, 23.45, 0);
+    assert(jyotish_angular_separation(h.cusps[0], 116.6) < 0.1, "the Ascendant is Cancer 26°36′");
+    assert(jyotish_angular_separation(h.cusps[9], 0.0) < 0.01, "the tenth Aries 0°");
+    assert(jyotish_angular_separation(h.cusps[10], 39.0) < 0.7, "the eleventh Taurus 9°");
+    assert(jyotish_angular_separation(h.cusps[11], 82.0) < 0.7, "the twelfth Gemini 22°");
+    assert(jyotish_angular_separation(h.cusps[1], 132.0) < 0.7, "the second Leo 12°");
+    assert(jyotish_angular_separation(h.cusps[2], 153.0) < 0.7, "and the third Virgo 3°");
+}
+
+# How far in degrees the cusp `lon` is from `f` of its own arc from the meridian at `ramc`, above or below the horizon.
+fn off_its_arc(lon: f64, f: f64, above, ramc: f64, lat: f64): f64 {
+    var sin_lon, cos_lon = _jyotish_sin_cos(jyotish_deg_to_rad(lon));
+    var sin_eps, cos_eps = _jyotish_sin_cos(jyotish_deg_to_rad(EPS));
+    var ra: f64 = jyotish_rad_to_deg(_jyotish_atan2(sin_lon * cos_eps, cos_lon));
+    var tan_dec: f64 = _jyotish_tan(_jyotish_asin(sin_eps * sin_lon));
+    var tan_lat: f64 = _jyotish_tan(jyotish_deg_to_rad(lat));
+    var dsa: f64 = 90.0 + jyotish_rad_to_deg(_jyotish_asin(tan_lat * tan_dec));
+    var want: f64 = f * dsa;
+    if (above == 0) { want = 180.0 - f * (180.0 - dsa); }
+    return jyotish_normalize_degrees(ra - ramc) - want;
+}
+
+# rust src/house.rs: placidus_cusps_trisect_semi_arcs
+fn thirds() {
+    test_group("Placidus's cusps are thirds of their own arcs");
+    var third: f64 = 1.0 / 3.0;
+    var ok = 0;
+    for (var k = 0; k < 4; k += 1) {
+        var h: JyotishHouseCusps;
+        var ramc: f64 = THIRDS_RAMC[k];
+        var lat: f64 = THIRDS_LAT[k];
+        houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, ramc, lat);
+        ok += close(off_its_arc(h.cusps[10], third, 1, ramc, lat), 0.0, 0.0000000001);
+        ok += close(off_its_arc(h.cusps[11], 2.0 * third, 1, ramc, lat), 0.0, 0.0000000001);
+        ok += close(off_its_arc(h.cusps[2], third, 0, ramc, lat), 0.0, 0.0000000001);
+        ok += close(off_its_arc(h.cusps[1], 2.0 * third, 0, ramc, lat), 0.0, 0.0000000001);
+    }
+    assert_eq(ok, 16, "to 1e-10°, where 1.1.0's are to 1e-6° (ADR 002 A14)");
+}
+
+# rust src/house.rs: placidus_fails_at_poles
+fn poles() {
+    test_group("Placidus by the polar circles");
+    var h: JyotishHouseCusps;
+    h.system = 77;
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var refused = houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, LST, 80.0) == JYOTISH_ERR_INVALID_PARAMETER;
+    refused += houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, LST, 66.6) == JYOTISH_ERR_INVALID_PARAMETER;
+    refused += houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, LST, -66.6) == JYOTISH_ERR_INVALID_PARAMETER;
+    assert_eq(refused, 3, "there are none past 66.56°");
+    var e = jyotish_compute_houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, F64_NAN, LAT, EPS, &err);
+    assert(e == JYOTISH_ERR_MATH && err.code == e && err.msg.len > 0, "nor at a sidereal time that is a NaN");
+    e = jyotish_compute_houses(&h, 4, LST, LAT, EPS, &err);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && err.code == e, "and a number that is no system is refused");
+    assert_eq(h.system, 77, "none of these writes anything");
+    jyotish_error_drop(&err);
+    var ok = 0;
+    for (var ramc = 0; ramc < 360; ramc += 5) {
+        ok += houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, f64_from(ramc), 66.5) == JYOTISH_ERR_NONE;
+        ok += houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, f64_from(ramc), -66.5) == JYOTISH_ERR_NONE;
+        ok += houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, f64_from(ramc), 66.1) == JYOTISH_ERR_NONE;
+        ok += houses(&h, JYOTISH_HOUSE_SYSTEM_PLACIDUS, f64_from(ramc), -66.1) == JYOTISH_ERR_NONE;
+    }
+    assert_eq(ok, 288, "just short of it there are, at every sidereal time");
+}
+
+# rust src/house.rs: house_system_serde
+fn json() {
+    test_group("a system to JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var back = 9;
+    var e = jyotish_house_system_to_json(JYOTISH_HOUSE_SYSTEM_PORPHYRY, &text);
+    e = e | jyotish_house_system_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_HOUSE_SYSTEM_PORPHYRY, "Porphyry");
+    text.len = 0;
+    e = jyotish_house_system_to_json(4, &text);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && text.len == 0, "and a number that is none is refused");
+    jyotish_buf_drop(&text);
+}
+
+#ifdef JYOTISH_LOGGING
+# sakshi's hook: drops the event of the cusp that poles() has not found. tests/logging.tcyr reads it.
+fn quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&quiet);
+    #endif
+    angles();
+    east();
+    systems();
+    raphael();
+    thirds();
+    poles();
+    json();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
