@@ -13,3 +13,50 @@ const _JYOTISH_RADS_PER_DEG = 0.017453292519943295;
 
 # 180/π as Rust's f64::to_degrees has it: 180 divided by π's double, rounded once.
 const _JYOTISH_DEGS_PER_RAD = 57.29577951308232;
+
+# ── calendar.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's J2000_0: by definition.
+const JYOTISH_J2000_0 = 2451545.0;
+
+# 1.1.0's JD_UNIX_EPOCH: by definition.
+const JYOTISH_JD_UNIX_EPOCH = 2440587.5;
+
+# 1.1.0's DAYS_PER_JULIAN_CENTURY: by definition.
+const JYOTISH_DAYS_PER_JULIAN_CENTURY = 36525.0;
+
+# 1.1.0's MAX_JDN: a clamp.
+const _JYOTISH_CALENDAR_MAX_JDN = 780000000000;
+
+# 1.1.0's GREGORIAN_CYCLES: a shift.
+const _JYOTISH_CALENDAR_GREGORIAN_CYCLES = 6000000;
+
+# 1.1.0's JULIAN_CYCLES: a shift.
+const _JYOTISH_CALENDAR_JULIAN_CYCLES = 600000000;
+
+# 1.1.0's GREGORIAN_REFORM_JDN: 1582-10-15.
+const JYOTISH_GREGORIAN_REFORM_JDN = 2299161;
+
+# Of GMST in degrees, the IAU 1982 definition's value at J2000.0 (Meeus 12.4 rounds them; ADR 002 A8, C1).
+const _JYOTISH_CALENDAR_GMST_0 = 280.460618375;
+
+# Of GMST in degrees, the IAU 1982 definition's rate a day of UT1 (Meeus 12.4 rounds them; ADR 002 A8, C1).
+const _JYOTISH_CALENDAR_GMST_1 = 360.98564736628634;
+
+# Of GMST in degrees, the IAU 1982 definition's coefficient of T² (Meeus 12.4 rounds them; ADR 002 A8, C1).
+const _JYOTISH_CALENDAR_GMST_2 = 0.00038793333333333335;
+
+# Of GMST in degrees, the IAU 1982 definition's coefficient of T³ (Meeus 12.4 rounds them; ADR 002 A8, C1).
+const _JYOTISH_CALENDAR_GMST_3 = -0.000000025833333333333333;
+
+# ── delta_t.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's LONG_TERM_JOIN: Espenak & Meeus: the parabola from 2150.
+const _JYOTISH_DELTA_T_LONG_TERM_JOIN = 2150.0;
+
+# Espenak and Meeus's own correction before 1955 for ELP/MPP02's lunar acceleration of −25.858″/cy², in seconds a year
+# squared (ADR 002 A4).
+const _JYOTISH_DELTA_T_CORRECTION = 0.000012932;
+
+# The year from which that correction is counted.
+const _JYOTISH_DELTA_T_CORRECTION_ORIGIN = 1955.0;

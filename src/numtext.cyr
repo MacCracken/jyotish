@@ -1,5 +1,6 @@
 # numtext.cyr — the text Rust's `{}` gives an f64 in 1.1.0's messages (D10), which bayan has. The other that messages
-# use, `{:.N}`, is lib/float_text.cyr's, and src/owned.cyr appends both to a buffer. own: no number but a buffer's size
+# use, `{:.N}`, is lib/float_text.cyr's, and src/owned.cyr appends both to a buffer.
+# own: no number but a buffer's size
 
 # The longest `{}` is 327 bytes, the negative smallest subnormal's. bayan asks for 330.
 const _JYOTISH_F64_TEXT = 336;

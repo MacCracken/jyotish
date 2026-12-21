@@ -22,10 +22,28 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M0 part 5: `gates.sh`, the ledgers, planted faults; CI runs the gates | done 2026-12-20 (a758ea8) |
 | M1 part 1: the math primitives, `num` and `coords`, the bundle | done 2026-12-20 (3ab9853) |
 | M1 part 2: `error`, JSON, owned memory, `planet` | done 2026-12-20 (27d4033) |
-| M1 part 3: `logging`; the gate and CI in minutes | done 2026-12-20, not yet committed |
-| M2–M8 | — |
+| M1 part 3: `logging`; the gate and CI in minutes | done 2026-12-20 (ad8632d) |
+| M2 part 1: `calendar` and `delta_t` | done 2026-12-20, not yet committed |
+| M2 part 2: `nutation` with IAU 2000A | — |
+| M2 part 3: `frames` | — |
+| M3–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M2 part 1, 2026-12-20
+
+- **`src/calendar.cyr`**: dates and JDNs both ways in both calendars, Unix time, dates with a time of day, Julian centuries and sidereal time. Its integer steps
+  are exact in an i64 over 1.1.0's whole range, ±7.8e11 days. GMST takes the IAU 1982 definition's numbers in full (A8, C1). `jd_to_gregorian`'s six results are a
+  record, `JyotishDateTime` (row 4), and a year past an i32 is refused (row 9).
+- **`src/delta_t.cyr`**: the USNO's 681 observations, the prediction to 2150, and Espenak and Meeus before 1955 with their own correction for ELP/MPP02's lunar
+  acceleration (A4), about 12 s in 1000. The two modules land together: each calls the other.
+- **Generated**: the observations as a table of bit patterns, `src/delta_t_observed.cyr` (ADR 006), and in `src/constants.cyr` each landed module's constants from
+  their sources, its guards as 1.1.0 has them, and the numbers of the formulas the port repairs. **The first event**: ΔT outside −500…2150, at debug, with its year.
+- **The bits gate**: 22,557 rows, 3,867 of them `calendar`'s and 1,939 `delta_t`'s, 74 of those refusals with 1.1.0's text. **Tests**: 1.1.0's 27 of `calendar`
+  and 11 of `delta_t`; the event in `logging.tcyr`. **Benches**: six twins, in [`benchmarks-rust-v-cyrius.md`](../benchmarks-rust-v-cyrius.md).
+- **The gate needs the published sources** from now on: the generator reads the tables from them. It stops at once without them and names the fetch; CI keeps them
+  in a cache, and a fetch that fails fails the job.
+- Found by the gates and fixed: the comment rewrapping of parts 2 and 3 had folded the `# spec:` and `# own:` lines of three files into their paragraphs.
 
 ### M1 part 3, 2026-12-20
 
@@ -168,8 +186,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M1 is complete** once part 3 is committed. Then **M2, time and frames** (plan §5): `calendar`, `delta_t`, `nutation` with IAU 2000A, and `frames`. Their
-constants join `src/constants.cyr` from their sources, `delta_t` brings the first event, and the observed ΔT and nutation tables are the first generated tables.
+**M2 part 2**: `nutation` with IAU 2000A: the 2000B and 2000A series as generated tables, precession, and their 18 + 7 tests and three benches. Then part 3,
+`frames`, and M3, the theories.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -179,7 +197,7 @@ Each part ends with the full gate run, a summary and a request to commit.
   workers) and `records.py --write truth .` (30 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
   when they end: an empty log is not a hang.
 - `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's.
-- The models read the published files, so a host or a CI runner without `scripts/oracle/downloads/` skips the truth gate by name. CI keeps them in a cache.
+- The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.
 

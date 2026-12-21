@@ -119,6 +119,12 @@ run deps-locked '.' cyrius deps --locked
 stop_if_failed "lib/ or cyrius.lock is not what the pin resolves, and a build would write over it"
 
 # ── 1. The reference ────────────────────────────────────────────────────────────────────────────────────────────────
+# The models and the generated tables read the publishers' own files (theories.py), so nothing here runs without them: 76 files
+# at pinned hashes, fetched once by published.py --fetch, which checks every one.
+if ! $PY -c 'import sys; sys.path.insert(0, "scripts/oracle"); import published as P; sys.exit(not P.have(*P.SOURCES))'; then
+    fail "the published sources are missing: python3 -I -B scripts/oracle/published.py --fetch ."
+    stop_if_failed "the generator, the models and the tables need them"
+fi
 run gen-committed '^gen --committed: .* 0 not current$' $PY scripts/oracle/gen.py --committed .
 stop_if_failed "a committed generated file is stale, and writing the corpus would repair it"
 run gen-write '^gen --write: ' $PY scripts/oracle/gen.py --write .
@@ -142,17 +148,9 @@ beside test-ledger '^rust test ledger: .* 0 problems$' $PY scripts/rust_test_led
 beside upstream-self-test 'ok \(' $PY scripts/upstream_ledger.py --self-test
 beside upstream-ledger '^upstream ledger: .* 0 problems' $PY scripts/upstream_ledger.py --check
 beside doc-links '^doc links: [1-9][0-9]* .* 0 broken, [0-9]* names, 0 unknown$' $PY scripts/doc_links.py .
-# The models read their series from the publishers' own files (theories.py), so without them the checks below are skipped. The files
-# are 76 at pinned hashes, fetched once: published.py --fetch checks every one.
-SOURCES=0
-$PY -c 'import sys; sys.path.insert(0, "scripts/oracle"); import published as P; sys.exit(not P.have(*P.SOURCES))' && SOURCES=1
-if [ $SOURCES -eq 0 ]; then
-    skip "the models, the tables and JSON (published sources missing: scripts/oracle/published.py --fetch .)"
-else
-    beside model-check '^model_check: .* 0 problems$' $PY scripts/oracle/model_check.py
-    beside published '^published --check: .* 0 differ from the record$' $PY scripts/oracle/published.py --check .
-    beside theories '^theories --check: 0 problems$' $PY scripts/oracle/theories.py --check .
-fi
+beside model-check '^model_check: .* 0 problems$' $PY scripts/oracle/model_check.py
+beside published '^published --check: .* 0 differ from the record$' $PY scripts/oracle/published.py --check .
+beside theories '^theories --check: 0 problems$' $PY scripts/oracle/theories.py --check .
 
 # ── 2. The build and the bundle ─────────────────────────────────────────────────────────────────────────────────────
 run build 'OK \(' cyrius build src/main.cyr build/jyotish
@@ -218,7 +216,7 @@ diff <(told "$OUT/steps/test-elf.out") <(told "$OUT/steps/test-logging.out") > "
 
 # ── 4. The probes and the correctly rounded functions, on the three targets ─────────────────────────────────────────
 run probes '^probes: all pass$' bash scripts/probes/run.sh
-[ $SOURCES -eq 0 ] || run json '^p5_json pe: [1-9][0-9,]* documents of 16 types and [1-9][0-9,]* values, 0 differ$' $PY scripts/probes/p5_json.py
+run json '^p5_json pe: [1-9][0-9,]* documents of 16 types and [1-9][0-9,]* values, 0 differ$' $PY scripts/probes/p5_json.py
 WANT=1 run cr-verify-tampered ', 1 problems \(one result tampered\)$' $PY scripts/oracle/cr_verify.py --quick --only tan --tamper tan --targets elf
 run hygiene '^hygiene: .* 0 failures$' bash scripts/hygiene.sh
 join

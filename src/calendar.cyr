@@ -1,0 +1,269 @@
+# calendar.cyr — Julian and Gregorian dates, Julian Day Numbers, Unix time, and sidereal time (Meeus, Astronomical
+# Algorithms, 2nd ed.).
+# spec: calendar.rs
+#
+# A JDN (Julian Day Number) counts whole days from 1 January 4713 BC (Julian), 24 November 4714 BC (Gregorian); a JD
+# (Julian Date) is a JDN and a fraction, noon being .0. Years are 1.1.0's i32, months, days, hours and minutes its u32:
+# a year past an i32 is refused, as a value the Rust type cannot hold (ADR 002 row 9). Every integer step is exact in an
+# i64: the shifts by whole cycles keep what is divided non-negative, as 1.1.0's unsigned division needs.
+
+# A civil date and time: what 1.1.0's `jd_to_gregorian` returns as a tuple of six (ADR 002 row 4).
+struct JyotishDateTime { year; month; day; hour; minute; second: f64; }
+
+# The least and the greatest i32, the range of 1.1.0's years.
+const _JYOTISH_I32_MIN = 0 - 2147483648;
+const _JYOTISH_I32_MAX = 2147483647;
+
+# ── checks ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# JYOTISH_ERR_NONE when `year`, `month` and `day` are a date of the Gregorian calendar, or with `julian` of the Julian
+# one; otherwise JYOTISH_ERR_INVALID_PARAMETER with 1.1.0's message.
+fn _jyotish_validate_date_parts(year, month, day, julian, err: *JyotishError): i64 {
+    if (year < _JYOTISH_I32_MIN || year > _JYOTISH_I32_MAX) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "year {i} not in the range of an i32", year, 0);
+    }
+    if (month < 1 || month > 12) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "month {i} not in 1..=12", month, 0);
+    }
+    var max_day = 31;
+    if (month == 4 || month == 6 || month == 9 || month == 11) { max_day = 30; }
+    if (month == 2) {
+        var leap = jyotish_is_gregorian_leap_year(year);
+        if (julian == 1) { leap = jyotish_is_julian_leap_year(year); }
+        max_day = 28 + leap;
+    }
+    if (day < 1 || day > max_day) {
+        return _jyotish_fail4(err, JYOTISH_ERR_INVALID_PARAMETER, "day {i} not valid for month {i} (max {i})", day,
+          month, max_day, 0);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# JYOTISH_ERR_NONE when `hour`, `minute` and `second` are a time of day, a leap second's 60 included; otherwise
+# JYOTISH_ERR_INVALID_PARAMETER with 1.1.0's message.
+fn _jyotish_validate_time_parts(hour, minute, second: f64, err: *JyotishError): i64 {
+    if (hour < 0 || hour > 23) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "hour {i} not in 0..=23", hour, 0);
+    }
+    if (minute < 0 || minute > 59) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "minute {i} not in 0..=59", minute, 0);
+    }
+    if ((second >= 0.0 && second <= 60.0) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "second {} not in 0.0..=60.0", second, 0);
+    }
+    return JYOTISH_ERR_NONE;
+}
+
+# `jdn` held to ±MAX_JDN, about ±2.1 billion years, so a year fits in an i32 and no step overflows.
+#must_use
+fn _jyotish_clamp_jdn(jdn): i64 {
+    if (jdn < 0 - _JYOTISH_CALENDAR_MAX_JDN) { return 0 - _JYOTISH_CALENDAR_MAX_JDN; }
+    if (jdn > _JYOTISH_CALENDAR_MAX_JDN) { return _JYOTISH_CALENDAR_MAX_JDN; }
+    return jdn;
+}
+
+# ── Gregorian and Julian dates ──────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the JDN of the Gregorian date `year`-`month`-`day`, proleptic before 1582-10-15.
+# JYOTISH_ERR_INVALID_PARAMETER for a month not in 1..=12, or a day the month has not.
+fn jyotish_gregorian_to_jdn(out, year, month, day, err: *JyotishError): i64 {
+    var e = _jyotish_validate_date_parts(year, month, day, 0, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var a = (14 - month) / 12;
+    var y = year + 4800 - a;
+    var m = month + 12 * a - 3;
+    var ys = y + 400 * _JYOTISH_CALENDAR_GREGORIAN_CYCLES;
+    var leap_days = ys / 4 - ys / 100 + ys / 400 - 97 * _JYOTISH_CALENDAR_GREGORIAN_CYCLES;
+    store64(out, day + (153 * m + 2) / 5 + 365 * y + leap_days - 32045);
+    return JYOTISH_ERR_NONE;
+}
+
+# (year, month, day) of the JDN `jdn` in the Gregorian calendar, proleptic before the reform; a JDN past ±7.8e11 is
+# clamped. Richards's algorithm.
+#must_use
+fn jyotish_jdn_to_gregorian(jdn): (i64, i64, i64) {
+    var a = _jyotish_clamp_jdn(jdn) + 32044 + 146097 * _JYOTISH_CALENDAR_GREGORIAN_CYCLES;
+    var b = (4 * a + 3) / 146097;
+    var c = a - 146097 * b / 4;
+    var d = (4 * c + 3) / 1461;
+    var e = c - 1461 * d / 4;
+    var m = (5 * e + 2) / 153;
+    var day = e - (153 * m + 2) / 5 + 1;
+    var month = m + 3 - 12 * (m / 10);
+    var year = 100 * b + d + m / 10 - 4800 - 400 * _JYOTISH_CALENDAR_GREGORIAN_CYCLES;
+    return (year, month, day);
+}
+
+# Puts at `out` the JDN of the Julian date `year`-`month`-`day`. Refuses as jyotish_gregorian_to_jdn does, by the Julian
+# leap rule.
+fn jyotish_julian_to_jdn(out, year, month, day, err: *JyotishError): i64 {
+    var e = _jyotish_validate_date_parts(year, month, day, 1, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var a = (14 - month) / 12;
+    var y = year + 4800 - a;
+    var m = month + 12 * a - 3;
+    var ys = y + 4 * _JYOTISH_CALENDAR_JULIAN_CYCLES;
+    store64(out, day + (153 * m + 2) / 5 + 365 * y + ys / 4 - _JYOTISH_CALENDAR_JULIAN_CYCLES - 32083);
+    return JYOTISH_ERR_NONE;
+}
+
+# (year, month, day) of the JDN `jdn` in the Julian calendar; a JDN past ±7.8e11 is clamped.
+#must_use
+fn jyotish_jdn_to_julian(jdn): (i64, i64, i64) {
+    var c = _jyotish_clamp_jdn(jdn) + 32082 + 1461 * _JYOTISH_CALENDAR_JULIAN_CYCLES;
+    var d = (4 * c + 3) / 1461;
+    var e = c - 1461 * d / 4;
+    var m = (5 * e + 2) / 153;
+    var day = e - (153 * m + 2) / 5 + 1;
+    var month = m + 3 - 12 * (m / 10);
+    var year = d + m / 10 - 4800 - 4 * _JYOTISH_CALENDAR_JULIAN_CYCLES;
+    return (year, month, day);
+}
+
+# ── Unix time ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The JD of the Unix time `timestamp`, in seconds since 1970-01-01T00:00:00 UTC.
+#must_use
+fn jyotish_unix_to_jd(timestamp): f64 {
+    var t: f64 = f64_from(timestamp);
+    return JYOTISH_JD_UNIX_EPOCH + t / 86400.0;
+}
+
+# The Unix time of the JD `jd`, its fraction of a second floored toward −∞. A value within 1 ms of a whole second goes
+# to it first, which absorbs the 40 µs a JD of now resolves, so jyotish_jd_to_unix(jyotish_unix_to_jd(t)) is t. A NaN
+# gives 0, and a value past an i64 the nearest one.
+#must_use
+fn jyotish_jd_to_unix(jd: f64): i64 {
+    var s: f64 = (jd - JYOTISH_JD_UNIX_EPOCH) * 86400.0;
+    var r: f64 = _jyotish_round(s);
+    var off: f64 = f64_abs(s - r);
+    var whole: f64 = f64_floor(s);
+    if (off < 0.001) { whole = r; }
+    return f64_to_i64_sat(whole);
+}
+
+# ── dates with a time of day ────────────────────────────────────────────────────────────────────────────────────────
+
+# The day's fraction of `hour`:`minute`:`second`.
+#must_use
+fn _jyotish_time_to_day_fraction(hour, minute, second: f64): f64 {
+    var h: f64 = f64_from(hour);
+    var m: f64 = f64_from(minute);
+    return (h + m / 60.0 + second / 3600.0) / 24.0;
+}
+
+# (hour, minute, second) of the day's fraction `frac`, the hour and the minute truncated as Rust's `as u32` does: a NaN
+# to 0.
+#must_use
+fn _jyotish_day_fraction_to_time(frac: f64): (i64, i64, f64) {
+    var total: f64 = frac * 86400.0;
+    var hour = f64_to_u32_sat(total / 3600.0);
+    var hours: f64 = f64_from(hour);
+    var minute = f64_to_u32_sat((total - hours * 3600.0) / 60.0);
+    var minutes: f64 = f64_from(minute);
+    var second: f64 = total - hours * 3600.0 - minutes * 60.0;
+    return (hour, minute, second);
+}
+
+# Puts at `out` the JD of the Gregorian date and the UTC time of day given. Refuses an hour not in 0..=23, a minute not
+# in 0..=59, a second not in 0..=60, and a date jyotish_gregorian_to_jdn refuses.
+fn jyotish_gregorian_to_jd(out: *f64, year, month, day, hour, minute, second: f64, err: *JyotishError): i64 {
+    var e = _jyotish_validate_time_parts(hour, minute, second, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var jdn = 0;
+    e = jyotish_gregorian_to_jdn(&jdn, year, month, day, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var frac: f64 = _jyotish_time_to_day_fraction(hour, minute, second);
+    var whole: f64 = f64_from(jdn);
+    out[0] = whole - 0.5 + frac;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the Gregorian date and time of the JD `jd`. A JD that is not finite or past ±7.8e11 gives a clamped
+# date, an hour and a minute of 0 and a NaN second: check that `jd` is finite first if it is not to be trusted.
+fn jyotish_jd_to_gregorian(out: *JyotishDateTime, jd: f64): i64 {
+    var shifted: f64 = jd + 0.5;
+    var jdn_f: f64 = f64_floor(shifted);
+    var frac: f64 = F64_NAN;
+    var limit: f64 = f64_from(_JYOTISH_CALENDAR_MAX_JDN);
+    var size: f64 = f64_abs(jdn_f);
+    if (size <= limit) { frac = shifted - jdn_f; }
+    var y, m, d = jyotish_jdn_to_gregorian(f64_to_i64_sat(jdn_f));
+    var hour, minute, second = _jyotish_day_fraction_to_time(frac);
+    out.year = y;
+    out.month = m;
+    out.day = d;
+    out.hour = hour;
+    out.minute = minute;
+    out.second = second;
+    return JYOTISH_ERR_NONE;
+}
+
+# ── centuries and sidereal time ─────────────────────────────────────────────────────────────────────────────────────
+
+# Julian centuries since J2000.0, the T of most astronomical formulae.
+#must_use
+fn jyotish_julian_centuries(jd: f64): f64 {
+    return (jd - JYOTISH_J2000_0) / JYOTISH_DAYS_PER_JULIAN_CENTURY;
+}
+
+# Greenwich mean sidereal time in degrees, in [0, 360), at the JD `jd_ut1` of UT1: the IAU 1982 definition (Meeus eq.
+# 12.4), its numbers in full where Meeus rounds them (ADR 002 A8). From TT, take jyotish_gmst_degrees_tt.
+#must_use
+fn jyotish_gmst_degrees(jd_ut1: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd_ut1);
+    var gmst: f64 = _JYOTISH_CALENDAR_GMST_0 + _JYOTISH_CALENDAR_GMST_1 * (jd_ut1 - JYOTISH_J2000_0)
+    + (_JYOTISH_CALENDAR_GMST_3 * t + _JYOTISH_CALENDAR_GMST_2) * t * t;
+    return jyotish_normalize_degrees(gmst);
+}
+
+# Greenwich mean sidereal time in degrees at the JD `jd_tt` of TT, taken to UT1 by ΔT first.
+#must_use
+fn jyotish_gmst_degrees_tt(jd_tt: f64): f64 {
+    var jd_ut1: f64 = jyotish_tt_to_ut1(jd_tt);
+    return jyotish_gmst_degrees(jd_ut1);
+}
+
+# Greenwich mean sidereal time in hours at the JD `jd_ut1` of UT1.
+#must_use
+fn jyotish_gmst_hours(jd_ut1: f64): f64 {
+    var gmst: f64 = jyotish_gmst_degrees(jd_ut1);
+    return gmst / 15.0;
+}
+
+# Local sidereal time in degrees, in [0, 360), at the JD `jd_ut1` of UT1 and the longitude `longitude_deg`, east
+# positive.
+#must_use
+fn jyotish_local_sidereal_time(jd_ut1: f64, longitude_deg: f64): f64 {
+    var gmst: f64 = jyotish_gmst_degrees(jd_ut1);
+    return jyotish_normalize_degrees(gmst + longitude_deg);
+}
+
+# Local sidereal time in degrees at the JD `jd_tt` of TT, taken to UT1 by ΔT first.
+#must_use
+fn jyotish_local_sidereal_time_tt(jd_tt: f64, longitude_deg: f64): f64 {
+    var jd_ut1: f64 = jyotish_tt_to_ut1(jd_tt);
+    return jyotish_local_sidereal_time(jd_ut1, longitude_deg);
+}
+
+# ── leap years and weekdays ─────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 when `year` is a leap year of the Gregorian calendar. For a year past an i32 it answers for the integer it is given.
+#must_use
+fn jyotish_is_gregorian_leap_year(year): i64 {
+    return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+}
+
+# 1 when `year` is a leap year of the Julian calendar.
+#must_use
+fn jyotish_is_julian_leap_year(year): i64 {
+    return year % 4 == 0;
+}
+
+# The day of the week of the JDN `jdn`: 0 for Monday to 6 for Sunday.
+#must_use
+fn jyotish_day_of_week(jdn): i64 {
+    var r = jdn % 7;
+    if (r < 0) { r = r + 7; }
+    return r;
+}

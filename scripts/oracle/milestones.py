@@ -5,7 +5,7 @@ rust_test_ledger.py its tests and benches. (falak 2.0.1's script, for jyotish's 
 """
 
 # Module files whose part has landed, and "M8" for the integration tests and the documentation's examples.
-LANDED = ["num.rs", "coords.rs", "error.rs", "planet.rs", "lib.rs", "logging.rs"]
+LANDED = ["num.rs", "coords.rs", "error.rs", "planet.rs", "lib.rs", "logging.rs", "calendar.rs", "delta_t.rs"]
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "held"]
 FILES = {

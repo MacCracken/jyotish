@@ -1,0 +1,103 @@
+# parity_time.cyr — how tests/parity.tcyr replays the golden modules `calendar` and `delta_t`. A refusal is its variant
+# and its Display text, 1.1.0's message byte for byte. Each row leaves no block behind.
+
+# Records a refusal: the code's variant, from the record that must hold it, and the record's Display text.
+fn _par_got_error(e, err: *JyotishError, out: *JyotishBuf): i64 {
+    var name = "another code in the record";
+    if (err.code == e) { name = jyotish_error_name(e); }
+    _par_got_bytes(69, name, strlen(name));
+    out.len = 0;
+    if (jyotish_error_display(err, out) == JYOTISH_ERR_NONE) { _par_got_buf(out); }
+    return 0;
+}
+
+# Input k as an integer.
+#must_use
+fn _par_i(k): i64 {
+    return load64(&_par_in_val + 8 * k);
+}
+
+# Records three integers.
+fn _par_got3(a, b, c): i64 {
+    return _par_got(105, a) + _par_got(105, b) + _par_got(105, c);
+}
+
+# The conversions of dates that can refuse: 1, or 0 for another function.
+fn _par_dates(fp, n, err: *JyotishError, out: *JyotishBuf): i64 {
+    var e = JYOTISH_ERR_NONE;
+    var jdn = 0;
+    if (_par_eq(fp, n, "calendar::gregorian_to_jdn") == 1) {
+        e = jyotish_gregorian_to_jdn(&jdn, _par_i(0), _par_i(1), _par_i(2), err);
+    } elif (_par_eq(fp, n, "calendar::julian_to_jdn") == 1) {
+        e = jyotish_julian_to_jdn(&jdn, _par_i(0), _par_i(1), _par_i(2), err);
+    } elif (_par_eq(fp, n, "calendar::gregorian_to_jd") == 1) {
+        var jd: f64[1];
+        e = jyotish_gregorian_to_jd(&jd, _par_i(0), _par_i(1), _par_i(2), _par_i(3), _par_i(4), _par_f(5), err);
+        if (e == JYOTISH_ERR_NONE) { return 1 + _par_got_f(jd[0]); }
+        return 1 + _par_got_error(e, err, out);
+    } else {
+        return 0;
+    }
+    if (e == JYOTISH_ERR_NONE) { return 1 + _par_got(105, jdn); }
+    return 1 + _par_got_error(e, err, out);
+}
+
+# What cannot refuse: 1, or 0 for another function.
+fn _par_times(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    var k = _par_i(0);
+    if (_par_eq(fp, n, "calendar::jdn_to_gregorian") == 1) {
+        var gy, gm, gd = jyotish_jdn_to_gregorian(k);
+        return 1 + _par_got3(gy, gm, gd);
+    }
+    if (_par_eq(fp, n, "calendar::jdn_to_julian") == 1) {
+        var jy, jm, jd = jyotish_jdn_to_julian(k);
+        return 1 + _par_got3(jy, jm, jd);
+    }
+    if (_par_eq(fp, n, "calendar::jd_to_gregorian") == 1) {
+        var t: JyotishDateTime;
+        jyotish_jd_to_gregorian(&t, x);
+        return 1 + _par_got3(t.year, t.month, t.day) + _par_got(105, t.hour) + _par_got(105,
+          t.minute) + _par_got_f(t.second);
+    }
+    if (_par_eq(fp, n, "calendar::day_of_week") == 1) { return 1 + _par_got(105, jyotish_day_of_week(k)); }
+    if (_par_eq(fp, n, "calendar::is_gregorian_leap_year") == 1) { return 1 + _par_got(105,
+          jyotish_is_gregorian_leap_year(k)); }
+    if (_par_eq(fp, n, "calendar::is_julian_leap_year") == 1) { return 1 + _par_got(105,
+          jyotish_is_julian_leap_year(k)); }
+    if (_par_eq(fp, n, "calendar::unix_to_jd") == 1) { return 1 + _par_got_f(jyotish_unix_to_jd(k)); }
+    if (_par_eq(fp, n, "calendar::jd_to_unix") == 1) { return 1 + _par_got(105, jyotish_jd_to_unix(x)); }
+    if (_par_eq(fp, n, "calendar::julian_centuries") == 1) { return 1 + _par_got_f(jyotish_julian_centuries(x)); }
+    if (_par_eq(fp, n, "calendar::gmst_degrees") == 1) { return 1 + _par_got_f(jyotish_gmst_degrees(x)); }
+    if (_par_eq(fp, n, "calendar::gmst_hours") == 1) { return 1 + _par_got_f(jyotish_gmst_hours(x)); }
+    if (_par_eq(fp, n, "calendar::gmst_degrees_tt") == 1) { return 1 + _par_got_f(jyotish_gmst_degrees_tt(x)); }
+    if (_par_eq(fp, n, "calendar::local_sidereal_time") == 1) {
+        return 1 + _par_got_f(jyotish_local_sidereal_time(x, y));
+    }
+    if (_par_eq(fp, n, "calendar::local_sidereal_time_tt") == 1) {
+        return 1 + _par_got_f(jyotish_local_sidereal_time_tt(x, y));
+    }
+    if (_par_eq(fp, n, "delta_t::delta_t") == 1) { return 1 + _par_got_f(jyotish_delta_t(x)); }
+    if (_par_eq(fp, n, "delta_t::delta_t_jd") == 1) { return 1 + _par_got_f(jyotish_delta_t_jd(x)); }
+    if (_par_eq(fp, n, "delta_t::ut1_to_tt") == 1) { return 1 + _par_got_f(jyotish_ut1_to_tt(x)); }
+    if (_par_eq(fp, n, "delta_t::tt_to_ut1") == 1) { return 1 + _par_got_f(jyotish_tt_to_ut1(x)); }
+    if (_par_eq(fp, n, "delta_t::tt_to_unix") == 1) { return 1 + _par_got(105, _jyotish_tt_to_unix(x)); }
+    return 0;
+}
+
+# calendar and delta_t, each row leaving no block behind.
+fn _par_time(fp, n): i64 {
+    if (n < 9 || (memeq(fp, "calendar:", 9) == 0 && memeq(fp, "delta_t::", 9) == 0)) { return 0; }
+    var live = fl_live_count();
+    var err: JyotishError;
+    var out: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&out, 0);
+    var known = _par_dates(fp, n, &err, &out);
+    if (known == 0) { known = _par_times(fp, n); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&out);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known;
+}

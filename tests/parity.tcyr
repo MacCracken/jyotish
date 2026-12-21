@@ -13,11 +13,16 @@ include "src/coords.cyr"
 include "src/numtext.cyr"
 include "src/owned.cyr"
 include "src/error.cyr"
+include "src/logging.cyr"
 include "src/json.cyr"
 include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_json.cyr"
+include "tests/parity_time.cyr"
 
 # Records an f64 output.
 fn _par_got_f(x: f64): i64 {
@@ -238,6 +243,7 @@ fn _par_dispatch(fp, n): i64 {
     if (_par_text(fp, n) == 1) { return 1; }
     if (_par_error(fp, n) == 1) { return 1; }
     if (_par_json(fp, n) == 1) { return 1; }
+    if (_par_time(fp, n) == 1) { return 1; }
     return _par_planet(fp, n);
 }
 
@@ -268,7 +274,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert(modules >= 9, "modules.txt lists the golden modules");
+    assert(modules >= 11, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");

@@ -1,0 +1,286 @@
+# calendar.tcyr — dates, Julian dates and sidereal time: 1.1.0's tests, and what the port refuses past them. Values are
+# parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+
+# The JDN of a Gregorian date, which must be one.
+fn gjdn(y, m, d): i64 {
+    var jdn = 0;
+    if (jyotish_gregorian_to_jdn(&jdn, y, m, d, 0) != JYOTISH_ERR_NONE) { return 0 - 999999999; }
+    return jdn;
+}
+
+# The JDN of a Julian date, which must be one.
+fn jjdn(y, m, d): i64 {
+    var jdn = 0;
+    if (jyotish_julian_to_jdn(&jdn, y, m, d, 0) != JYOTISH_ERR_NONE) { return 0 - 999999999; }
+    return jdn;
+}
+
+# 1 when the Gregorian date is refused.
+fn g_refused(y, m, d): i64 {
+    var jdn = 0;
+    return jyotish_gregorian_to_jdn(&jdn, y, m, d, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+}
+
+# 1 when the Julian date is refused.
+fn j_refused(y, m, d): i64 {
+    var jdn = 0;
+    return jyotish_julian_to_jdn(&jdn, y, m, d, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+}
+
+# 1 when the date and time are refused.
+fn t_refused(h, mi, s: f64): i64 {
+    var jd: f64[1];
+    return jyotish_gregorian_to_jd(&jd, 2000, 1, 1, h, mi, s, 0) == JYOTISH_ERR_INVALID_PARAMETER;
+}
+
+# 1 when jyotish_jdn_to_gregorian(jdn) is (y, m, d).
+fn g_is(jdn, y, m, d): i64 {
+    var a, b, c = jyotish_jdn_to_gregorian(jdn);
+    return a == y && b == m && c == d;
+}
+
+# 1 when jyotish_jdn_to_julian(jdn) is (y, m, d).
+fn j_is(jdn, y, m, d): i64 {
+    var a, b, c = jyotish_jdn_to_julian(jdn);
+    return a == y && b == m && c == d;
+}
+
+# rust src/calendar.rs: gregorian_jdn_j2000, gregorian_jdn_unix_epoch
+# rust src/calendar.rs: gregorian_jdn_reform_date, jdn_to_gregorian_roundtrip
+fn gregorian_jdn() {
+    test_group("Gregorian dates and JDNs");
+    assert_eq(gjdn(2000, 1, 1), 2451545, "J2000.0's day");
+    assert_eq(gjdn(1970, 1, 1), 2440588, "the Unix epoch's");
+    assert_eq(gjdn(1582, 10, 15), JYOTISH_GREGORIAN_REFORM_JDN, "the reform's");
+    var trips = g_is(gjdn(2000, 1, 1), 2000, 1, 1) + g_is(gjdn(1970, 1, 1), 1970, 1, 1);
+    assert_eq(trips + g_is(gjdn(1582, 10, 15), 1582, 10, 15), 3, "round trips");
+    assert_eq(g_is(gjdn(2024, 2, 29), 2024, 2, 29) + g_is(gjdn(0 - 4713, 11, 24), 0 - 4713, 11, 24), 2,
+      "... a leap day and JDN 0's day");
+}
+
+# rust src/calendar.rs: julian_jdn_last_julian_day, jdn_to_julian_roundtrip
+fn julian_jdn() {
+    test_group("Julian dates and JDNs");
+    assert_eq(jjdn(1582, 10, 4), 2299160, "the Julian calendar's last day");
+    assert_eq(j_is(jjdn(1582, 10, 4), 1582, 10, 4) + j_is(jjdn(100, 3, 1), 100, 3, 1) + j_is(jjdn(0, 1, 1), 0, 1, 1),
+      3, "round trips");
+}
+
+# rust src/calendar.rs: unix_jd_epoch, jd_unix_roundtrip
+fn unix_time() {
+    test_group("Unix time");
+    var jd: f64 = jyotish_unix_to_jd(0);
+    var off: f64 = jd - JYOTISH_JD_UNIX_EPOCH;
+    assert(f64_abs(off) < 0.0000000001, "0 is the epoch");
+    assert_eq(jyotish_jd_to_unix(jyotish_unix_to_jd(1711324800)), 1711324800, "2024-03-25 and back");
+}
+
+# rust src/calendar.rs: gregorian_jd_j2000_noon, gregorian_jd_midnight, jd_to_gregorian_roundtrip_with_time
+fn dates_with_time() {
+    test_group("dates with a time of day");
+    var jd: f64[1];
+    assert_eq(jyotish_gregorian_to_jd(&jd, 2000, 1, 1, 12, 0, 0.0, 0), JYOTISH_ERR_NONE, "J2000.0's noon");
+    var off: f64 = jd[0] - JYOTISH_J2000_0;
+    assert(f64_abs(off) < 0.0000000001, "... is J2000.0");
+    jyotish_gregorian_to_jd(&jd, 2000, 1, 1, 0, 0, 0.0, 0);
+    off = jd[0] - 2451544.5;
+    assert(f64_abs(off) < 0.0000000001, "midnight is half a day before");
+    var t: JyotishDateTime;
+    jyotish_jd_to_gregorian(&t, 2451545.0);
+    assert(t.year == 2000 && t.month == 1 && t.day == 1 && t.hour == 12 && t.minute == 0,
+      "J2000.0 is 2000-01-01 12:00");
+    assert(f64_abs(t.second) < 0.000001, "... and 0 seconds");
+}
+
+# rust src/calendar.rs: julian_centuries_at_j2000, julian_centuries_one_century
+fn centuries() {
+    test_group("Julian centuries");
+    var t: f64 = jyotish_julian_centuries(JYOTISH_J2000_0);
+    assert(f64_abs(t) < 0.000000000000001, "0 at J2000.0");
+    t = jyotish_julian_centuries(JYOTISH_J2000_0 + JYOTISH_DAYS_PER_JULIAN_CENTURY) - 1.0;
+    assert(f64_abs(t) < 0.000000000000001, "1 a century later");
+}
+
+# rust src/calendar.rs: gmst_meeus_example_12a, gmst_hours_meeus, lst_with_longitude
+fn sidereal() {
+    test_group("sidereal time");
+    var gmst: f64 = jyotish_gmst_degrees(2446895.5);
+    var off: f64 = gmst - 197.693;
+    assert(f64_abs(off) < 0.01, "Meeus's example 12.a: 197.693°");
+    var hours: f64 = jyotish_gmst_hours(2446895.5) - 13.1795;
+    assert(f64_abs(hours) < 0.001, "... 13.1795 h");
+    var lst: f64 = jyotish_local_sidereal_time(2446895.5, -71.0583);
+    var want: f64 = jyotish_normalize_degrees(gmst - 71.0583);
+    off = lst - want;
+    assert(f64_abs(off) < 0.0000000001, "Boston's is 71.0583° less");
+}
+
+# rust src/calendar.rs: gregorian_leap_years, julian_leap_years, day_of_week_known_dates
+fn leaps_and_weekdays() {
+    test_group("leap years and weekdays");
+    var g = jyotish_is_gregorian_leap_year(2000) + jyotish_is_gregorian_leap_year(2024);
+    g = g + jyotish_is_gregorian_leap_year(1600);
+    assert_eq(g, 3, "2000, 2024 and 1600 are Gregorian leap years");
+    g = jyotish_is_gregorian_leap_year(1900) + jyotish_is_gregorian_leap_year(2100);
+    g = g + jyotish_is_gregorian_leap_year(2023);
+    assert_eq(g, 0, "1900, 2100 and 2023 are not");
+    assert_eq(jyotish_is_julian_leap_year(4) + jyotish_is_julian_leap_year(100), 2, "4 and 100 are Julian leap years");
+    assert_eq(jyotish_is_julian_leap_year(3), 0, "3 is not");
+    assert_eq(jyotish_day_of_week(gjdn(2000, 1, 1)), 5, "2000-01-01 was a Saturday");
+    assert_eq(jyotish_day_of_week(gjdn(2024, 1, 1)), 0, "2024-01-01 a Monday");
+}
+
+# rust src/calendar.rs: invalid_month, invalid_day, invalid_time
+fn validation() {
+    test_group("what is refused");
+    assert_eq(g_refused(2000, 0, 1) + g_refused(2000, 13, 1), 2, "months 0 and 13");
+    assert_eq(g_refused(2000, 1, 0) + g_refused(2000, 1, 32), 2, "days 0 and 32");
+    assert_eq(g_refused(2000, 2, 30) + g_refused(2001, 2, 29) + g_refused(2000, 4, 31), 3, "a day the month has not");
+    assert_eq(g_refused(2000, 2, 29) + g_refused(2001, 2, 28), 0, "the last days of February");
+    assert_eq(t_refused(24, 0, 0.0) + t_refused(0, 60, 0.0), 2, "hour 24 and minute 60");
+    assert_eq(t_refused(0, 0, 60.0), 0, "a leap second's 60");
+    assert_eq(t_refused(0, 0, 61.0), 1, "61");
+}
+
+# rust src/calendar.rs: julian_calendar_uses_julian_leap_rule
+fn julian_leap_rule() {
+    test_group("the Julian leap rule");
+    assert_eq(jjdn(1900, 2, 29), 2415092, "Julian 1900-02-29");
+    assert_eq(gjdn(1900, 3, 13), 2415092, "... is Gregorian 1900-03-13");
+    assert_eq(j_refused(1500, 2, 29) + j_refused(0 - 100, 2, 29), 0, "1500 and −100 are Julian leap years");
+    assert_eq(j_refused(1901, 2, 29), 1, "1901 is not");
+    assert_eq(g_refused(1900, 2, 29), 1, "and 1900 is no Gregorian one");
+}
+
+# rust src/calendar.rs: jdn_roundtrip_far_past, jdn_roundtrip_at_range_extremes
+fn far_past_and_extremes() {
+    test_group("far past and the extremes of the range");
+    var bad = 0;
+    var jdn = 0 - 3000000;
+    while (jdn < 3000000) {
+        var gy, gm, gd = jyotish_jdn_to_gregorian(jdn);
+        if (gjdn(gy, gm, gd) != jdn) { bad = bad + 1; }
+        var jy, jm, jd = jyotish_jdn_to_julian(jdn);
+        if (jjdn(jy, jm, jd) != jdn) { bad = bad + 1; }
+        jdn = jdn + 997;
+    }
+    assert_eq(bad, 0, "every 997th JDN of ±3,000,000 round trips in both calendars");
+    assert_eq(g_is(0 - 32045, 0 - 4800, 2, 29), 1, "−4800 is a Gregorian leap year");
+    var feb28 = gjdn(0 - 4801, 2, 28);
+    assert_eq(gjdn(0 - 4801, 3, 1) - feb28, 1, "−4801 is not");
+    assert_eq(g_is(feb28 + 1, 0 - 4801, 3, 1), 1, "... and the day after its 28 February is 1 March");
+    var ends: i64[4];
+    ends[0] = 0 - 700000000000;
+    ends[1] = 0 - 1000000007;
+    ends[2] = 1000000007;
+    ends[3] = 700000000000;
+    var k = 0;
+    while (k < 4) {
+        var ey, em, ed = jyotish_jdn_to_gregorian(ends[k]);
+        if (gjdn(ey, em, ed) != ends[k]) { bad = bad + 1; }
+        var ky, km, kd = jyotish_jdn_to_julian(ends[k]);
+        if (jjdn(ky, km, kd) != ends[k]) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "±7e11 and ±1,000,000,007 round trip too");
+}
+
+# rust src/calendar.rs: jd_to_unix_roundtrips_and_floors
+fn unix_round_trips() {
+    test_group("Unix time round trips and floors");
+    var bad = 0;
+    var t = 1000000000;
+    while (t < 1800000000) {
+        if (jyotish_jd_to_unix(jyotish_unix_to_jd(t)) != t) { bad = bad + 1; }
+        t = t + 7919;
+    }
+    assert_eq(bad, 0, "every 7,919th second of 1e9 to 1.8e9");
+    assert_eq(jyotish_jd_to_unix(jyotish_unix_to_jd(0 - 86401)), 0 - 86401, "−86401");
+    assert_eq(jyotish_jd_to_unix(jyotish_unix_to_jd(0 - 1)) + jyotish_jd_to_unix(jyotish_unix_to_jd(1)), 0, "−1 and 1");
+    var half: f64 = JYOTISH_JD_UNIX_EPOCH - 0.5 / 86400.0;
+    assert_eq(jyotish_jd_to_unix(half), 0 - 1, "half a second before the epoch floors to −1");
+}
+
+# rust src/calendar.rs: non_finite_jd_does_not_panic
+fn non_finite() {
+    test_group("Julian dates that are not finite");
+    var jds: f64[5];
+    jds[0] = F64_NAN;
+    jds[1] = F64_INFINITY;
+    jds[2] = F64_NEG_INFINITY;
+    jds[3] = 1000000000000000000000000000000.0;
+    jds[4] = -1000000000000000000000000000000.0;
+    var bad = 0;
+    var k = 0;
+    while (k < 5) {
+        var t: JyotishDateTime;
+        jyotish_jd_to_gregorian(&t, jds[k]);
+        if (t.month < 1 || t.month > 12 || t.day < 1 || t.day > 31 || t.hour != 0 || t.minute != 0) { bad = bad + 1; }
+        if (_jyotish_is_nan(t.second) == 0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "a clamped date, 0:00, and a NaN second");
+    var y, m, d = jyotish_jdn_to_gregorian(0x7FFFFFFFFFFFFFFF);
+    var jy, jm, jd = jyotish_jdn_to_julian(0x8000000000000000);
+    assert(m >= 1 && jm >= 1, "the largest and least i64s are clamped");
+}
+
+# What the port refuses past 1.1.0's types, and 1.1.0's messages.
+fn messages() {
+    test_group("messages");
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var jdn = 0;
+    jyotish_gregorian_to_jdn(&jdn, 2147483648, 1, 1, &err);
+    assert_eq(err.code, JYOTISH_ERR_INVALID_PARAMETER, "a year past an i32 (ADR 002 row 9)");
+    jyotish_gregorian_to_jdn(&jdn, 2001, 2, 29, &err);
+    var out: JyotishBuf;
+    jyotish_buf_init(&out, 0);
+    assert_eq(jyotish_error_display(&err, &out), JYOTISH_ERR_NONE, "the text is written");
+    var want = "invalid parameter: day 29 not valid for month 2 (max 28)";
+    assert(out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, "1.1.0's text for a day");
+    var jd: f64[1];
+    jyotish_gregorian_to_jd(&jd, 2000, 1, 1, 0, 0, F64_NAN, &err);
+    out.len = 0;
+    assert_eq(jyotish_error_display(&err, &out), JYOTISH_ERR_NONE, "the text is written");
+    want = "invalid parameter: second NaN not in 0.0..=60.0";
+    assert(out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, "... and for a second");
+    assert_eq(jyotish_gregorian_to_jd(&jd, 2000, 1, 1, 0 - 1, 0, 0.0, &err), JYOTISH_ERR_INVALID_PARAMETER,
+      "a negative hour, which a u32 cannot hold");
+    jyotish_buf_drop(&out);
+    jyotish_error_drop(&err);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    gregorian_jdn();
+    julian_jdn();
+    unix_time();
+    dates_with_time();
+    centuries();
+    sidereal();
+    leaps_and_weekdays();
+    validation();
+    julian_leap_rule();
+    far_past_and_extremes();
+    unix_round_trips();
+    non_finite();
+    messages();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

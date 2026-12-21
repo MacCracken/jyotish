@@ -5,12 +5,12 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**17 of 404 tests, 0 of 114 documentation examples, 3 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**55 of 404 tests, 0 of 114 documentation examples, 9 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
-| M2 | 0 of 68 |  | 0 of 10 |
+| M2 | 38 of 68 |  | 6 of 10 |
 | M3 | 0 of 22 |  | 0 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
@@ -51,50 +51,50 @@
 | `src/aspect.rs` | `aspect_kind_serde` | M5 | — |
 | `src/aspect.rs` | `custom_orbs` | M5 | — |
 | `src/aspect.rs` | `zero_orb_exact_aspect_has_finite_strength` | M5 | — |
-| `src/calendar.rs` | `gregorian_jdn_j2000` | M2 | — |
-| `src/calendar.rs` | `gregorian_jdn_unix_epoch` | M2 | — |
-| `src/calendar.rs` | `gregorian_jdn_reform_date` | M2 | — |
-| `src/calendar.rs` | `jdn_to_gregorian_roundtrip` | M2 | — |
-| `src/calendar.rs` | `julian_jdn_last_julian_day` | M2 | — |
-| `src/calendar.rs` | `jdn_to_julian_roundtrip` | M2 | — |
-| `src/calendar.rs` | `unix_jd_epoch` | M2 | — |
-| `src/calendar.rs` | `jd_unix_roundtrip` | M2 | — |
-| `src/calendar.rs` | `gregorian_jd_j2000_noon` | M2 | — |
-| `src/calendar.rs` | `gregorian_jd_midnight` | M2 | — |
-| `src/calendar.rs` | `jd_to_gregorian_roundtrip_with_time` | M2 | — |
-| `src/calendar.rs` | `julian_centuries_at_j2000` | M2 | — |
-| `src/calendar.rs` | `julian_centuries_one_century` | M2 | — |
-| `src/calendar.rs` | `gmst_meeus_example_12a` | M2 | — |
-| `src/calendar.rs` | `gmst_hours_meeus` | M2 | — |
-| `src/calendar.rs` | `lst_with_longitude` | M2 | — |
-| `src/calendar.rs` | `gregorian_leap_years` | M2 | — |
-| `src/calendar.rs` | `julian_leap_years` | M2 | — |
-| `src/calendar.rs` | `day_of_week_known_dates` | M2 | — |
-| `src/calendar.rs` | `invalid_month` | M2 | — |
-| `src/calendar.rs` | `invalid_day` | M2 | — |
-| `src/calendar.rs` | `invalid_time` | M2 | — |
-| `src/calendar.rs` | `julian_calendar_uses_julian_leap_rule` | M2 | — |
-| `src/calendar.rs` | `jdn_roundtrip_far_past` | M2 | — |
-| `src/calendar.rs` | `jd_to_unix_roundtrips_and_floors` | M2 | — |
-| `src/calendar.rs` | `non_finite_jd_does_not_panic` | M2 | — |
-| `src/calendar.rs` | `jdn_roundtrip_at_range_extremes` | M2 | — |
+| `src/calendar.rs` | `gregorian_jdn_j2000` | M2 | `tests/calendar.tcyr:59` |
+| `src/calendar.rs` | `gregorian_jdn_unix_epoch` | M2 | `tests/calendar.tcyr:59` |
+| `src/calendar.rs` | `gregorian_jdn_reform_date` | M2 | `tests/calendar.tcyr:60` |
+| `src/calendar.rs` | `jdn_to_gregorian_roundtrip` | M2 | `tests/calendar.tcyr:60` |
+| `src/calendar.rs` | `julian_jdn_last_julian_day` | M2 | `tests/calendar.tcyr:72` |
+| `src/calendar.rs` | `jdn_to_julian_roundtrip` | M2 | `tests/calendar.tcyr:72` |
+| `src/calendar.rs` | `unix_jd_epoch` | M2 | `tests/calendar.tcyr:80` |
+| `src/calendar.rs` | `jd_unix_roundtrip` | M2 | `tests/calendar.tcyr:80` |
+| `src/calendar.rs` | `gregorian_jd_j2000_noon` | M2 | `tests/calendar.tcyr:89` |
+| `src/calendar.rs` | `gregorian_jd_midnight` | M2 | `tests/calendar.tcyr:89` |
+| `src/calendar.rs` | `jd_to_gregorian_roundtrip_with_time` | M2 | `tests/calendar.tcyr:89` |
+| `src/calendar.rs` | `julian_centuries_at_j2000` | M2 | `tests/calendar.tcyr:106` |
+| `src/calendar.rs` | `julian_centuries_one_century` | M2 | `tests/calendar.tcyr:106` |
+| `src/calendar.rs` | `gmst_meeus_example_12a` | M2 | `tests/calendar.tcyr:115` |
+| `src/calendar.rs` | `gmst_hours_meeus` | M2 | `tests/calendar.tcyr:115` |
+| `src/calendar.rs` | `lst_with_longitude` | M2 | `tests/calendar.tcyr:115` |
+| `src/calendar.rs` | `gregorian_leap_years` | M2 | `tests/calendar.tcyr:129` |
+| `src/calendar.rs` | `julian_leap_years` | M2 | `tests/calendar.tcyr:129` |
+| `src/calendar.rs` | `day_of_week_known_dates` | M2 | `tests/calendar.tcyr:129` |
+| `src/calendar.rs` | `invalid_month` | M2 | `tests/calendar.tcyr:144` |
+| `src/calendar.rs` | `invalid_day` | M2 | `tests/calendar.tcyr:144` |
+| `src/calendar.rs` | `invalid_time` | M2 | `tests/calendar.tcyr:144` |
+| `src/calendar.rs` | `julian_calendar_uses_julian_leap_rule` | M2 | `tests/calendar.tcyr:156` |
+| `src/calendar.rs` | `jdn_roundtrip_far_past` | M2 | `tests/calendar.tcyr:166` |
+| `src/calendar.rs` | `jd_to_unix_roundtrips_and_floors` | M2 | `tests/calendar.tcyr:199` |
+| `src/calendar.rs` | `non_finite_jd_does_not_panic` | M2 | `tests/calendar.tcyr:215` |
+| `src/calendar.rs` | `jdn_roundtrip_at_range_extremes` | M2 | `tests/calendar.tcyr:166` |
 | `src/coords.rs` | `deg_rad_roundtrip` | M1 | `tests/coords.tcyr:14` |
 | `src/coords.rs` | `normalize_degrees_cases` | M1 | `tests/coords.tcyr:22` |
 | `src/coords.rs` | `normalize_is_half_open` | M1 | `tests/coords.tcyr:35` |
 | `src/coords.rs` | `ecliptic_to_equatorial_never_nan_near_pole` | M1 | `tests/coords.tcyr:53` |
 | `src/coords.rs` | `mean_obliquity_j2000` | M1 | `tests/coords.tcyr:68` |
 | `src/coords.rs` | `ecliptic_to_equatorial_vernal_equinox` | M1 | `tests/coords.tcyr:83` |
-| `src/delta_t.rs` | `delta_t_j2000` | M2 | — |
-| `src/delta_t.rs` | `delta_t_1900` | M2 | — |
-| `src/delta_t.rs` | `delta_t_historical` | M2 | — |
-| `src/delta_t.rs` | `delta_t_ancient` | M2 | — |
-| `src/delta_t.rs` | `delta_t_matches_usno_observations` | M2 | — |
-| `src/delta_t.rs` | `prediction_is_continuous_and_smooth` | M2 | — |
-| `src/delta_t.rs` | `delta_t_future` | M2 | — |
-| `src/delta_t.rs` | `delta_t_jd_consistency` | M2 | — |
-| `src/delta_t.rs` | `ut1_tt_roundtrip` | M2 | — |
-| `src/delta_t.rs` | `delta_t_monotonic_recent` | M2 | — |
-| `src/delta_t.rs` | `delta_t_continuity_at_boundaries` | M2 | — |
+| `src/delta_t.rs` | `delta_t_j2000` | M2 | `tests/delta_t.tcyr:24` |
+| `src/delta_t.rs` | `delta_t_1900` | M2 | `tests/delta_t.tcyr:24` |
+| `src/delta_t.rs` | `delta_t_historical` | M2 | `tests/delta_t.tcyr:24` |
+| `src/delta_t.rs` | `delta_t_ancient` | M2 | `tests/delta_t.tcyr:24` |
+| `src/delta_t.rs` | `delta_t_matches_usno_observations` | M2 | `tests/delta_t.tcyr:36` |
+| `src/delta_t.rs` | `prediction_is_continuous_and_smooth` | M2 | `tests/delta_t.tcyr:45` |
+| `src/delta_t.rs` | `delta_t_future` | M2 | `tests/delta_t.tcyr:24` |
+| `src/delta_t.rs` | `delta_t_jd_consistency` | M2 | `tests/delta_t.tcyr:65` |
+| `src/delta_t.rs` | `ut1_tt_roundtrip` | M2 | `tests/delta_t.tcyr:65` |
+| `src/delta_t.rs` | `delta_t_monotonic_recent` | M2 | `tests/delta_t.tcyr:77` |
+| `src/delta_t.rs` | `delta_t_continuity_at_boundaries` | M2 | `tests/delta_t.tcyr:77` |
 | `src/eclipse.rs` | `next_solar_eclipse_after_j2000` | M6 | — |
 | `src/eclipse.rs` | `next_lunar_eclipse_after_j2000` | M6 | — |
 | `src/eclipse.rs` | `eclipses_in_year_2000` | M6 | — |
@@ -542,12 +542,12 @@
 | `benches/benchmarks.rs` | `planet_display` | M1 | `tests/planet.bcyr:2` |
 | `benches/benchmarks.rs` | `planet_serialize` | M1 | `tests/planet.bcyr:2` |
 | `benches/benchmarks.rs` | `planet_deserialize` | M1 | `tests/planet.bcyr:2` |
-| `benches/benchmarks.rs` | `gregorian_to_jdn` | M2 | — |
-| `benches/benchmarks.rs` | `jdn_to_gregorian` | M2 | — |
-| `benches/benchmarks.rs` | `gregorian_to_jd` | M2 | — |
-| `benches/benchmarks.rs` | `gmst_degrees` | M2 | — |
-| `benches/benchmarks.rs` | `unix_to_jd` | M2 | — |
-| `benches/benchmarks.rs` | `delta_t` | M2 | — |
+| `benches/benchmarks.rs` | `gregorian_to_jdn` | M2 | `tests/calendar.bcyr:2` |
+| `benches/benchmarks.rs` | `jdn_to_gregorian` | M2 | `tests/calendar.bcyr:2` |
+| `benches/benchmarks.rs` | `gregorian_to_jd` | M2 | `tests/calendar.bcyr:2` |
+| `benches/benchmarks.rs` | `gmst_degrees` | M2 | `tests/calendar.bcyr:2` |
+| `benches/benchmarks.rs` | `unix_to_jd` | M2 | `tests/calendar.bcyr:2` |
+| `benches/benchmarks.rs` | `delta_t` | M2 | `tests/calendar.bcyr:2` |
 | `benches/benchmarks.rs` | `solar_longitude` | M4 | — |
 | `benches/benchmarks.rs` | `solar_position` | M4 | — |
 | `benches/benchmarks.rs` | `lunar_longitude` | M4 | — |

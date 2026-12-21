@@ -1,5 +1,6 @@
 # json.cyr — the parts every type's JSON codec is made of (D11, ADR 005). (falak 2.0.1's, cut to what the landed types
-# use: the rest joins with the first type that needs it.) own: serde's rules
+# use: the rest joins with the first type that needs it.)
+# own: serde's rules
 #
 # A `_to_json` function appends what serde_json writes for the same value of 1.1.0's type, byte for byte. A `_from_json`
 # function reads what serde_json reads. Both return JYOTISH_ERR_NONE or the code of what went wrong, and change their

@@ -1,0 +1,97 @@
+# calendar.bcyr — the twins of 1.1.0's benches of dates, sidereal time and ΔT.
+# rust benches/benchmarks.rs: gregorian_to_jdn, jdn_to_gregorian, gregorian_to_jd, gmst_degrees, unix_to_jd, delta_t
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+
+const CALLS = 65536;      # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var year = 2024;
+var month = 3;
+var day = 25;
+var jdn_in = 2460394;
+var jd_in: f64 = 2460394.5;
+var stamp = 1711324800;
+var decimal_year: f64 = 2024.5;
+var sink = 0;
+
+# `calendar::gregorian_to_jdn(2024, 3, 25)`.
+fn b_gregorian_to_jdn(x): i64 {
+    var jdn = 0;
+    jyotish_gregorian_to_jdn(&jdn, year, month, day, 0);
+    return jdn;
+}
+
+# `calendar::jdn_to_gregorian(2_460_394)`.
+fn b_jdn_to_gregorian(x): i64 {
+    var y, m, d = jyotish_jdn_to_gregorian(jdn_in);
+    return y + m + d;
+}
+
+# `calendar::gregorian_to_jd(2024, 3, 25, 14, 30, 0.0)`.
+fn b_gregorian_to_jd(x): i64 {
+    var jd: f64[1];
+    jyotish_gregorian_to_jd(&jd, year, month, day, 14, 30, 0.0, 0);
+    return load64(&jd);
+}
+
+# `calendar::gmst_degrees(2_460_394.5)`.
+fn b_gmst_degrees(x): i64 {
+    var g: f64 = jyotish_gmst_degrees(jd_in);
+    return load64(&g);
+}
+
+# `calendar::unix_to_jd(1_711_324_800)`.
+fn b_unix_to_jd(x): i64 {
+    var jd: f64 = jyotish_unix_to_jd(stamp);
+    return load64(&jd);
+}
+
+# `delta_t::delta_t(2024.5)`.
+fn b_delta_t(x): i64 {
+    var dt: f64 = jyotish_delta_t(decimal_year);
+    return load64(&dt);
+}
+
+# Times WINDOWS windows of CALLS calls of `f`.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the six.
+fn main(): i64 {
+    alloc_init();
+    measure("gregorian_to_jdn", &b_gregorian_to_jdn);
+    measure("jdn_to_gregorian", &b_jdn_to_gregorian);
+    measure("gregorian_to_jd", &b_gregorian_to_jd);
+    measure("gmst_degrees", &b_gmst_degrees);
+    measure("unix_to_jd", &b_unix_to_jd);
+    measure("delta_t", &b_delta_t);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

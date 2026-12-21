@@ -1,5 +1,6 @@
 # logging.cyr — jyotish's log level, and the spans that 1.1.0 traces (D8, ADR 002 rows 13 and 19), on lib/sakshi.cyr.
-# The whole file is compiled only with `-D JYOTISH_LOGGING`, 1.1.0's `logging` feature. spec: logging.rs
+# The whole file is compiled only with `-D JYOTISH_LOGGING`, 1.1.0's `logging` feature.
+# spec: logging.rs
 #
 # Levels are Rust's numbers, which are sakshi's: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace. The level is
 # sakshi's, so it is the whole process's, as Rust's subscriber is; a program that sets sakshi up itself needs nothing
@@ -7,8 +8,7 @@
 #
 # The spans are for one thread: sakshi keeps one stack of them for the whole process. A program that defines
 # JYOTISH_LOGGING calls jyotish from one thread at a time, or the spans of one are closed by another; results are not
-# affected. Without the flag jyotish has no state, and any number of threads may call it. 1.1.0's events join with their
-# modules.
+# affected. Without the flag jyotish has no state, and any number of threads may call it.
 
 #ifdef JYOTISH_LOGGING
 # The level already set by jyotish_log_init, or -1.
@@ -131,5 +131,20 @@ fn _jyotish_span(level, name: cstring): i64 {
     var n = 0;
     if (level <= sakshi_get_level()) { n = strlen(name); }
     return sakshi_span_enter_at(level, name, n);
+}
+
+# One of 1.1.0's events with a field that is an f64: "<target>: <message> <key>=<value>" at `level`, the value as Rust's
+# `{}` writes it, when the level lets it through. Text that memory refuses is left out, and the event still goes.
+fn _jyotish_event_f64(level, target: cstring, message: cstring, key: cstring, value: f64): i64 {
+    if (level > sakshi_get_level()) { return 0; }
+    var ev: JyotishBuf;
+    jyotish_buf_init(&ev, 0);
+    if (_jyotish_buf_format(&ev, "{s}: {s} {s}={}", target, message, key, value) != JYOTISH_ERR_NONE) { ev.len = 0; }
+    if (level == SK_ERROR) { sakshi_error(ev.ptr, ev.len); }
+    if (level == SK_WARN) { sakshi_warn(ev.ptr, ev.len); }
+    if (level == SK_INFO) { sakshi_info(ev.ptr, ev.len); }
+    if (level == SK_DEBUG) { sakshi_debug(ev.ptr, ev.len); }
+    if (level == SK_TRACE) { sakshi_trace(ev.ptr, ev.len); }
+    return jyotish_buf_drop(&ev);
 }
 #endif

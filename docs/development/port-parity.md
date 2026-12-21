@@ -263,6 +263,16 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M2 part 1 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `calendar` | 3,867 | dates both ways in both calendars over ±1e6 years and at i32's and i64's ends, the clamp at ±7.8e11 days, Unix time to ±2^63, dates with times, the sidereal times; 74 refusals, each with 1.1.0's message |
+| `delta_t` | 1,939 | every piece of ΔT with each of its boundaries and the ulps beside them, the observed span, the prediction, NaN and the infinities; and the conversions on it |
+
+**ΔT before 1955** is 1.1.0's polynomials less 0.000012932 (y − 1955)², Espenak and Meeus's correction for the lunar acceleration of ELP/MPP02 (A4): 2 s in 1600,
+12 s in 1000, 49 s at year 0. Every test of 1.1.0's still passes with it.
+
 ## M1 part 3 (2026-12-20)
 
 **`JYOTISH_LOG`**: 223 values against a model of tracing-subscriber 0.3's `EnvFilter` (`scripts/oracle/emit/logfilter.py`, falak's), each the level the port sets:

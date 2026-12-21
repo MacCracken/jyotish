@@ -37,6 +37,9 @@ release milestone.
   helper the instrumented functions will use. M1's public surface is whole.
 - `scripts/oracle/records.py`: the oracle's long runs (the truth gate in full, the presence check, probes P2 and P7) are recorded with the sha256 of their
   inputs and checked by the gate, as the mutants are, so `gates.sh` and CI take minutes instead of the half hour a full truth run takes.
+- **M2 part 1, dates and ΔT**: `src/calendar.cyr` and `src/delta_t.cyr`, with the USNO's observations as a generated table and each module's constants
+  generated from their sources. GMST takes the IAU 1982 definition's numbers in full (ADR 002 A8), and ΔT before 1955 carries Espenak and Meeus's correction
+  for ELP/MPP02's lunar acceleration (A4). 1.1.0's 38 tests of the two modules and its six benches of them are ported.
 
 ### Changed
 

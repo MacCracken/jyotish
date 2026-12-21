@@ -1,0 +1,124 @@
+# delta_t.tcyr — TT − UT1: 1.1.0's tests. Values are parity.tcyr's. The event outside −500…2150 is logging.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+
+# The boundaries of the pieces ΔT is made of.
+var edges: f64[11] = {-500.0, 500.0, 1600.0, 1700.0, 1800.0, 1860.0, 1900.0, 1920.0, 1941.0, 1955.0, 2150.0};
+
+# 1 when ΔT at `year` is within `tol` of `want`.
+fn near(year: f64, want: f64, tol: f64): i64 {
+    var dt: f64 = jyotish_delta_t(year);
+    var off: f64 = dt - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/delta_t.rs: delta_t_j2000, delta_t_1900, delta_t_historical, delta_t_ancient, delta_t_future
+fn values() {
+    test_group("ΔT at known years");
+    assert_eq(near(2000.0, 63.8, 1.0), 1, "about 63.8 s in 2000");
+    assert_eq(near(1900.0, -2.8, 2.0), 1, "about −2.8 s in 1900");
+    assert_eq(near(1000.0, 1574.0, 50.0), 1, "about 1574 s in 1000");
+    var ancient: f64 = jyotish_delta_t(-500.0);
+    assert(ancient > 15000.0 && ancient < 20000.0, "15,000 to 20,000 s in −500");
+    var future: f64 = jyotish_delta_t(2100.0);
+    assert(future > 100.0, "over 100 s in 2100");
+}
+
+# rust src/delta_t.rs: delta_t_matches_usno_observations
+fn usno() {
+    test_group("the USNO's observations");
+    var ok = near(1956.0, 31.349, 0.02) + near(1970.0, 40.182, 0.02) + near(1990.0, 56.86, 0.02) + near(2000.0, 63.83,
+      0.02);
+    assert_eq(ok + near(2024.5, 69.19, 0.02), 5, "1956, 1970, 1990, 2000 and 2024.5 to 0.02 s");
+    assert_eq(near(2024.0, 69.175, 0.01), 1, "2024.0 to 0.01 s, where Espenak and Meeus's polynomial gave 74 s");
+}
+
+# rust src/delta_t.rs: prediction_is_continuous_and_smooth
+fn prediction() {
+    test_group("the prediction");
+    var last: f64 = _jyotish_observed_year(_JYOTISH_OBSERVED_ROWS - 1);
+    var value: f64 = _jyotish_observed_value(_JYOTISH_OBSERVED_ROWS - 1);
+    assert_eq(near(last + 0.000001, value, 0.0001), 1, "continuous at the last observation");
+    var before: f64 = jyotish_delta_t(last - 2.0);
+    var after: f64 = jyotish_delta_t(last + 0.01);
+    var rate_obs: f64 = (value - before) / 2.0;
+    var rate_pred: f64 = (after - value) / 0.01;
+    var gap: f64 = rate_obs - rate_pred;
+    assert(f64_abs(gap) < 0.05, "... and so is its rate");
+    var a: f64 = jyotish_delta_t(2149.999);
+    var b: f64 = jyotish_delta_t(2150.001);
+    var jump: f64 = a - b;
+    assert(f64_abs(jump) < 0.01, "it joins the parabola at 2150");
+    var dt_2050: f64 = jyotish_delta_t(2050.0);
+    assert(dt_2050 >= 80.0 && dt_2050 < 95.0, "80 to 95 s in 2050");
+}
+
+# rust src/delta_t.rs: delta_t_jd_consistency, ut1_tt_roundtrip
+fn julian_dates() {
+    test_group("ΔT at Julian dates, and UT1 and TT");
+    var by_year: f64 = jyotish_delta_t(2000.0);
+    var by_jd: f64 = jyotish_delta_t_jd(2451545.0);
+    var off: f64 = by_year - by_jd;
+    assert(f64_abs(off) < 0.1, "a year and its Julian date agree");
+    var tt: f64 = jyotish_ut1_to_tt(2451545.0);
+    var back: f64 = jyotish_tt_to_ut1(tt) - 2451545.0;
+    assert(f64_abs(back) < 0.000001, "UT1 to TT and back");
+}
+
+# rust src/delta_t.rs: delta_t_monotonic_recent, delta_t_continuity_at_boundaries
+fn shape() {
+    test_group("its shape");
+    var dt_1970: f64 = jyotish_delta_t(1970.0);
+    var dt_2000: f64 = jyotish_delta_t(2000.0);
+    var dt_2024: f64 = jyotish_delta_t(2024.0);
+    assert(dt_2000 > dt_1970 && dt_2024 > dt_2000, "rising from 1970 to 2024");
+    var bad = 0;
+    var k = 0;
+    while (k < 11) {
+        var a: f64 = jyotish_delta_t(edges[k] - 0.001);
+        var b: f64 = jyotish_delta_t(edges[k] + 0.001);
+        var jump: f64 = b - a;
+        if (f64_abs(jump) >= 10.0) { bad = bad + 1; }
+        k = k + 1;
+    }
+    assert_eq(bad, 0, "under 10 s across each boundary of the pieces");
+}
+
+# What the port adds: the correction before 1955 (ADR 002 A4), and a NaN.
+fn correction() {
+    test_group("the correction for the lunar acceleration");
+    var d: f64 = 1000.0 - 1955.0;
+    var printed: f64 = _jyotish_historic_delta_t(1000.0);
+    var want: f64 = printed - 0.000012932 * d * d;
+    var got: f64 = jyotish_delta_t(1000.0);
+    assert(got == want, "in 1000 it is Espenak and Meeus's value less 0.000012932 (y − 1955)²");
+    var lost: f64 = printed - got;
+    assert(lost > 11.0 && lost < 13.0, "... about 12 s");
+    assert(jyotish_delta_t(1954.999) != _jyotish_historic_delta_t(1954.999), "and it reaches 1955");
+    assert_eq(_jyotish_is_nan(jyotish_delta_t(F64_NAN)), 1, "a NaN gives a NaN");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    values();
+    usno();
+    prediction();
+    julian_dates();
+    shape();
+    correction();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

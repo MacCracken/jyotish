@@ -12,12 +12,12 @@ gated.
 | `planet_display` | 48.2 ns | 45 ns |
 | `planet_serialize` | 43.4 ns | 81 ns |
 | `planet_deserialize` | 68.9 ns | 268 ns |
-| `gregorian_to_jdn` | 17.7 ns | — |
-| `jdn_to_gregorian` | 11.1 ns | — |
-| `gregorian_to_jd` | 20.3 ns | — |
-| `gmst_degrees` | 34.5 ns | — |
-| `unix_to_jd` | 2.4 ns | — |
-| `delta_t` | 60.9 ns | — |
+| `gregorian_to_jdn` | 17.7 ns | 15 ns |
+| `jdn_to_gregorian` | 11.1 ns | 31 ns |
+| `gregorian_to_jd` | 20.3 ns | 33 ns |
+| `gmst_degrees` | 34.5 ns | 27 ns |
+| `unix_to_jd` | 2.4 ns | 5 ns |
+| `delta_t` | 60.9 ns | 53 ns |
 | `solar_longitude` | 4.57 µs | — |
 | `solar_position` | 8.55 µs | — |
 | `lunar_longitude` | 15.86 µs | — |
@@ -64,3 +64,5 @@ gated.
 - **M1 part 2, 2026-12-20** (`tests/planet.bcyr`; load average 5.7 before and after, falling from a gate run that had just ended, nothing else running):
   `planet_display`, `planet_serialize` and `planet_deserialize`. The port writes into a buffer its caller owns, where each Rust iteration allocates a String.
   Its read is 3.9 times 1.1.0's: it parses the document into bayan's tree and then looks the variant up, where serde_derive's visitor reads it in one pass.
+- **M2 part 1, 2026-12-20** (`tests/calendar.bcyr`; load average 1.9 before and after): the dates, `gmst_degrees`, `unix_to_jd` and `delta_t`. Each figure has a
+  call through a function pointer and its arguments' loads from globals in it, a few nanoseconds that criterion's `black_box` does not cost.

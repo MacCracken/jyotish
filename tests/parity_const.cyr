@@ -18,5 +18,49 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_DEGS_PER_RAD;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "calendar.rs::J2000_0") == 1) {
+        x = JYOTISH_J2000_0;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "calendar.rs::JD_UNIX_EPOCH") == 1) {
+        x = JYOTISH_JD_UNIX_EPOCH;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "calendar.rs::DAYS_PER_JULIAN_CENTURY") == 1) {
+        x = JYOTISH_DAYS_PER_JULIAN_CENTURY;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "calendar.rs::MAX_JDN") == 1) { return (1, _JYOTISH_CALENDAR_MAX_JDN); }
+    if (_par_eq(p, n, "calendar.rs::GREGORIAN_CYCLES") == 1) { return (1, _JYOTISH_CALENDAR_GREGORIAN_CYCLES); }
+    if (_par_eq(p, n, "calendar.rs::JULIAN_CYCLES") == 1) { return (1, _JYOTISH_CALENDAR_JULIAN_CYCLES); }
+    if (_par_eq(p, n, "calendar.rs::GREGORIAN_REFORM_JDN") == 1) { return (1, JYOTISH_GREGORIAN_REFORM_JDN); }
+    if (_par_eq(p, n, "calendar.rs::GMST_0") == 1) {
+        x = _JYOTISH_CALENDAR_GMST_0;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "calendar.rs::GMST_1") == 1) {
+        x = _JYOTISH_CALENDAR_GMST_1;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "calendar.rs::GMST_2") == 1) {
+        x = _JYOTISH_CALENDAR_GMST_2;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "calendar.rs::GMST_3") == 1) {
+        x = _JYOTISH_CALENDAR_GMST_3;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "delta_t.rs::LONG_TERM_JOIN") == 1) {
+        x = _JYOTISH_DELTA_T_LONG_TERM_JOIN;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "delta_t.rs::CORRECTION") == 1) {
+        x = _JYOTISH_DELTA_T_CORRECTION;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "delta_t.rs::CORRECTION_ORIGIN") == 1) {
+        x = _JYOTISH_DELTA_T_CORRECTION_ORIGIN;
+        return (1, load64(&x));
+    }
     return (0, 0);
 }

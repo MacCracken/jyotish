@@ -37,8 +37,12 @@ sys.path.insert(0, str(HERE))
 
 import golden as G  # noqa: E402
 import mpfr_ref as M  # noqa: E402
+import constants as K  # noqa: E402
 import milestones as MS  # noqa: E402
 import rustsrc as R  # noqa: E402
+import theories as T  # noqa: E402
+import published as P  # noqa: E402
+from emit import calendar as EC  # noqa: E402
 from emit import error as EE  # noqa: E402
 from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
@@ -57,12 +61,46 @@ STD = {"PI": (N.PI, "π, Rust's std::f64::consts::PI."),
        "DEGS_PER_RAD": (N.DEGS_PER_RAD, "180/π as Rust's f64::to_degrees has it: 180 divided by π's double, rounded once.")}
 
 
+SCALAR = ("f64", "i64", "u64", "i32", "u32", "usize")
+# The port's own constants of a module: the numbers of a formula ADR 002 repairs, from the model, which has them from their sources.
+# file: [(name, value, description)]
+def port_constants():
+    from model import calendar as CA
+    from model import delta_t as DT
+    return {
+        "calendar.rs": [(f"GMST_{k}", CA.GMST[k], f"Of GMST in degrees, the IAU 1982 definition's {what} (Meeus 12.4 rounds them; ADR 002 A8, C1).")
+                        for k, what in enumerate(("value at J2000.0", "rate a day of UT1", "coefficient of T²", "coefficient of T³"))],
+        "delta_t.rs": [("CORRECTION", DT.CORRECTION, "Espenak and Meeus's own correction before 1955 for ELP/MPP02's lunar acceleration of −25.858″/cy², in "
+                        "seconds a year squared (ADR 002 A4)."),
+                       ("CORRECTION_ORIGIN", float(P.espenak_meeus()["correction"][1]), "The year from which that correction is counted.")],
+    }
+
+
+def module_stem(file):
+    return file.removesuffix(".rs").removesuffix("/mod").replace("/", "_").upper()
+
+
 def scalars():
-    """[(where, name, Cyrius name, value, description)] of src/constants.cyr: Rust's own, then each landed module's."""
+    """[(where, name, Cyrius name, value, description)] of src/constants.cyr: Rust's own, then each landed module's, from its source where it
+    has one (constants.py, probe P3) and 1.1.0's own number where it is a guard; then the port's own numbers of the module."""
     out = [("std::f64", n, f"_JYOTISH_{n}", v, doc) for n, (v, doc) in STD.items()]
-    for file in MS.LANDED:
-        if file in R.FILES and any(ty in ("f64", "u32", "i32", "i64", "usize") for _, _, _, ty, *_ in R.consts(file)):
-            raise ValueError(f"gen.py: {file} has scalar constants, and they are not generated yet: its part adds them, with their sources")
+    named, extra = K.named(), port_constants()
+    for file in (f for f in R.FILES if f in MS.LANDED):
+        stem = module_stem(file)
+        for owner, name, vis, ty, value, _ in R.consts(file):
+            if ty not in SCALAR:
+                continue
+            key = (file, f"{owner}.{name}" if owner else name)
+            if key not in named:
+                raise ValueError(f"gen.py: {key} is in no list of constants.py")
+            source, how, change = named[key]
+            v = value if source is None else M.from_decimal(str(source)) if ty == "f64" else int(source)
+            if v != value and change is None:
+                raise ValueError(f"gen.py: {key} is {value!r} in 1.1.0 and {v!r} by its source, and no change says why")
+            cname = f"JYOTISH_{name}" if vis == "pub" else f"_JYOTISH_{stem}_{name}"
+            out.append((file, name, cname, v, f"1.1.0's {name}: {how}."))
+        for name, v, doc in extra.get(file, []):
+            out.append((file, name, f"_JYOTISH_{stem}_{name}", v, doc))
     return out
 
 
@@ -83,7 +121,8 @@ def constants_file():
         if file != last:
             lines += [f"# ── {file} {'─' * (113 - len(file))}", ""]
             last = file
-        lines += [*(f"# {x}" for x in textwrap.wrap(doc, 116)), f"const {cn} = {positional(repr(value))};", ""]
+        text = positional(repr(value)) if isinstance(value, float) else str(value)
+        lines += [*(f"# {x}" for x in textwrap.wrap(doc, 116)), f"const {cn} = {text};", ""]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -91,15 +130,18 @@ def parity_const():
     lines = [MARK, "#", "# Each generated constant by its Rust name, for tests/parity.tcyr.", "",
              "# (1, the raw 64 bits) of the constant that the `n` bytes at `p` name; (0, 0) if none does.", "#must_use",
              "fn _par_const(p, n): (i64, i64) {", "    var x: f64 = 0.0;"]
-    for file, name, cn, _, _ in scalars():
-        lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
+    for file, name, cn, value, _ in scalars():
+        if isinstance(value, float):
+            lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
+        else:
+            lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{ return (1, {cn}); }}']
     return "\n".join(lines + ["    return (0, 0);", "}"]) + "\n"
 
 
 def constant_rows():
     m = G.Module("constants")
     for file, name, _, value, _ in scalars():
-        m.row(f"{file}::{name}", "A", ["n:"], [G.f(value)])
+        m.row(f"{file}::{name}", "A", ["n:"], [G.f(value) if isinstance(value, float) else G.i(value)])
     return m
 
 
@@ -311,10 +353,23 @@ def text_rows():
 
 # ── files ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def observed_file():
+    """src/delta_t_observed.cyr: the USNO's TT − UT1, each year and value as its binary64's bits (ADR 006), from theories.observed()."""
+    rows = [(float(y), float(d), y, d) for y, d in T.observed()]
+    lines = [MARK, "#", "# delta_t.rs's OBSERVED: TT − UT1 in seconds at each decimal year, the U.S. Naval Observatory's observations",
+             "# (deltat.data and historic_deltat.data), which scripts/oracle/theories.py reads from the files published.py pins.",
+             "# Each value is the bits of its binary64 (ADR 006); the comment beside it is the decimal it was rounded from.", "",
+             f"const _JYOTISH_OBSERVED_ROWS = {len(rows)};", "",
+             "# The rows, a year and its TT − UT1 each.", f"var _jyotish_observed: i64[{2 * len(rows)}] = {{"]
+    for k, (y, d, ty, td) in enumerate(rows):
+        lines.append(f"    0x{M.bits(y):016X}, 0x{M.bits(d):016X}{',' if k + 1 < len(rows) else ''}     # {ty} {td}")
+    return "\n".join(lines + ["};"]) + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
-COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit)
-REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet")   # tests/golden/modules.txt: what parity.tcyr replays
+COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file}
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t")   # tests/golden/modules.txt
 
 
 def committed():

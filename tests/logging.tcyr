@@ -14,6 +14,10 @@ include "src/numtext.cyr"
 include "src/owned.cyr"
 include "src/error.cyr"
 include "src/logging.cyr"
+include "src/coords.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, and the text of all, each after its level and a colon.
@@ -143,6 +147,32 @@ fn spans_balance() {
     return 0;
 }
 
+# delta_t.rs's event: ΔT outside −500…2150, at debug, with the year.
+fn delta_t_event() {
+    test_group("the event of ΔT outside −500…2150");
+    fl_poison_enable();
+    var live = fl_live_count();
+    forget(SK_DEBUG);
+    var dt: f64 = jyotish_delta_t(-1000.0);
+    assert_eq(seen, 1, "one event at −1000");
+    var want = "4:jyotish::delta_t: ΔT extrapolated outside −500…2150 (uncertainty grows ~quadratically) year=-1000 ";
+    assert_streq(&trail, want, "... at debug, with its year as Rust's `{}` writes it");
+    forget(SK_DEBUG);
+    dt = jyotish_delta_t(2200.5);
+    want = "4:jyotish::delta_t: ΔT extrapolated outside −500…2150 (uncertainty grows ~quadratically) year=2200.5 ";
+    assert_streq(&trail, want, "and at 2200.5");
+    forget(SK_DEBUG);
+    dt = jyotish_delta_t(2000.0);
+    dt = jyotish_delta_t(-500.0);
+    dt = jyotish_delta_t(1000.0);
+    assert_eq(seen, 0, "none inside it, −500 included");
+    forget(SK_INFO);
+    dt = jyotish_delta_t(-1000.0);
+    assert_eq(seen, 0, "and none at info");
+    assert_eq(fl_live_count(), live, "every event's text was freed");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -150,6 +180,7 @@ fn main(): i64 {
     first_call_decides();
     spans();
     spans_balance();
+    delta_t_event();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

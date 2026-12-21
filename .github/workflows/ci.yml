@@ -17,8 +17,8 @@ concurrency:
 
 # CI is the gate: it runs scripts/gates.sh whole, on the three targets, as the maintainer does, in minutes. The oracle's long runs (the
 # truth gate, the mutants, probes P2 and P7) are not repeated here: their records, which name the files they ran on, are checked. What a
-# runner has not, the log names as SKIPPED: the sibling checkouts (../bayan's recorded serde_json text, ../cyrius's issues), and the
-# published sources when a site is down.
+# runner has not, the log names as SKIPPED: the sibling checkouts (../bayan's recorded serde_json text, ../cyrius's issues). The
+# published sources are required, and kept in a cache.
 jobs:
   gates:
     name: Gates (scripts/gates.sh)
@@ -55,12 +55,10 @@ jobs:
           key: published-${{ hashFiles('scripts/oracle/published.py') }}
 
       - name: Fetch the published sources
-        # A site can be down. The fetch checks every hash; the gate then names what it skipped, and the cache is not saved from a job
-        # that failed.
+        # The generator and the models need every one of them, so a fetch that fails fails the job. The fetch checks every hash,
+        # and the cache is saved only from a job that passed.
         if: steps.sources.outputs.cache-hit != 'true'
-        run: |
-          python3 -I -B scripts/oracle/published.py --fetch . || \
-            echo "::warning::some published sources are missing: the gate's log names the checks it skips"
+        run: python3 -I -B scripts/oracle/published.py --fetch .
 
       - name: Install Cyrius toolchain
         # The cyrius.cyml [package].cyrius pin is the single source of truth for the toolchain version: never hardcode it here.

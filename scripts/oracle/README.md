@@ -3,7 +3,7 @@
 The reference is **accuracy**, by three gates ([ADR 003](../../docs/adr/003-three-gates-truth-bits-sky.md)). Rust 1.1.0 says what to port;
 nothing here compiles or runs it. Python 3's standard library and MPFR through ctypes, and C where a library needs it.
 
-`bash scripts/gates.sh` runs every check below in minutes, but the long runs: `p6_cost.py`, which is measured, and those with a record, which it checks:
+`bash scripts/gates.sh` needs the published sources (`published.py --fetch .`, once), and runs every check below in minutes, but the long runs: `p6_cost.py`, which is measured, and those with a record, which it checks:
 `truth_mutants.py .` (mutants.txt), and the truth gate in full, the presence check and probes P2 and P7 (`records.py`, records.txt). Run them after a change to
 the files they depend on.
 
