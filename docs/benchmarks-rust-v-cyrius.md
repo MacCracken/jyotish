@@ -31,9 +31,9 @@ gated.
 | `vsop87_earth` | 12.04 µs | 26.0 µs |
 | `top2013_saturn` | 43.74 µs | 71.4 µs |
 | `vsop87_jupiter` | 27.82 µs | 62.7 µs |
-| `apparent_mars` | 64.05 µs | — |
-| `apparent_sun` | 14.38 µs | — |
-| `apparent_moon` | 42.81 µs | — |
+| `apparent_mars` | 64.05 µs | 280 µs |
+| `apparent_sun` | 14.38 µs | 38.6 µs |
+| `apparent_moon` | 42.81 µs | 79.7 µs |
 | `apply_aberration` | 192.3 ns | 300 ns |
 | `light_time_correction` | 133.76 µs | 469 µs |
 | `placidus_houses` | 3.77 µs | — |
@@ -86,3 +86,5 @@ gated.
 - **M4 part 3, 2026-12-20** (`tests/aberration.bcyr`; load average 3.2, another program's work beside it; a second run gave 318 ns and 499 µs): `apply_aberration`,
   P6's floor for which is 240 ns, three sin_cos; and `light_time_correction`, whose two functions are 1.1.0's bench's: Mars's geocentric place, asked four times, and
   the Earth's, once.
+- **M4 part 4, 2026-12-20** (`tests/apparent.bcyr`; the least window, load average 4.2, another program's work beside it): `apparent_mars`, `apparent_sun` and
+  `apparent_moon`. P6's floors are 250.5, 33.3 and 54.9 µs. Mars's light-time goes to 1e-9 day (A13), a pass or two more than 1.1.0's.

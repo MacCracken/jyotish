@@ -1,5 +1,5 @@
-"""The golden modules `sun`, `moon`, `planetary` and `aberration`: the geometric places, the equation of time, the Meeus forms, light-time and
-aberration, by their models, which the truth gate holds to the exact values. Class C; the refusals, with 1.1.0's messages, class A. A position is its body, its three numbers and its
+"""The golden modules `sun`, `moon`, `planetary`, `aberration` and `apparent`: the geometric places, the equation of time, the Meeus forms,
+light-time, aberration and the apparent places, by their models, which the truth gate holds to the exact values. Class C; the refusals, with 1.1.0's messages, class A. A position is its body, its three numbers and its
 timestamp.
 """
 import functools
@@ -9,10 +9,12 @@ import random
 import golden as G
 from emit.calendar import outcome
 from model import aberration as AB
+from model import apparent as AP
 from model import elp2000 as EM
 from model import moon as MO
 from model import planetary as PL
 from model import sun as SU
+from model.num import JyotishError
 
 SPECIAL = [math.nan, math.inf, -math.inf, 1e300]
 
@@ -146,4 +148,44 @@ def emit_aberration():
     for v in [tuple(c) for c in ((rng.uniform(0.0, 360.0), rng.uniform(-20.0, 20.0), rng.uniform(0.3, 50.0), rng.uniform(0.0, 360.0), rng.uniform(-0.01, 0.01), rng.uniform(0.98, 1.02))
                                  for _ in range(60))]:
         m.row("aberration::geocentric_vector", "C", f(*v), f(*AB.geocentric_vector(*v)))
+    return m
+
+
+def emit_apparent():
+    m = G.Module("apparent")
+    rng = random.Random(33)
+    kept = {name: getattr(AP, name) for name in ("aberrated", "heliocentric_on", "earth_heliocentric", "nutation_longitude")}
+    for name, fn in kept.items():
+        setattr(AP, name, functools.cache(fn))                                # the functions of a date share its sums
+    typed = lambda p, kind: [*position(p), G.e("PositionType", kind)]  # noqa: E731
+
+    def row(name, p, jd, shape):
+        """A body's row: what the model gives, or its refusal. At 1e300 the light-time is no number, and TOP2013 refuses the second pass."""
+        try:
+            got = shape(getattr(AP, name)(p, jd))
+        except JyotishError:
+            got = outcome(getattr(AP, name), p, jd, kinds="")
+        m.row(f"apparent::{name}", "C", [G.e("Planet", p), G.f(jd)], got)
+    jds = [2451545.0, 2448724.5, 2415020.5, 2268923.5, 2634166.5, 1e300] + [rng.uniform(2268923.5, 2634166.5) for _ in range(12)]
+    for k, jd in enumerate(jds):
+        m.row("apparent::apparent_sun", "C", f(jd), typed(AP.apparent_sun(jd), "Apparent"))
+        m.row("apparent::apparent_moon", "C", f(jd), typed(AP.apparent_moon(jd), "Apparent"))
+        for p in PL.PLANETS:
+            row("apparent_position", p, jd, lambda x: typed(x, "Apparent"))
+        for p in ("Sun", "Moon", *PL.PLANETS) if k < 6 else ("Sun", "Moon", "Mars"):
+            row("aberrated_lon_lat", p, jd, lambda x: f(*x))
+            row("apparent_lon_lat", p, jd, lambda x: f(*x))
+            row("apparent_longitude", p, jd, lambda x: f(x))
+            if k < 3:
+                row("geometric_position", p, jd, lambda x: typed(x, "Geometric"))
+    nan = math.nan
+    for p, jd in (("Sun", 2451545.0), ("Moon", 2451545.0), ("Moon", nan), ("Jupiter", nan), ("Pluto", -math.inf)):
+        m.row("apparent::apparent_position", "A", [G.e("Planet", p), G.f(jd)], outcome(AP.apparent_position, p, jd, kinds=""))
+    for name in ("aberrated_lon_lat", "apparent_lon_lat", "apparent_longitude", "geometric_position"):
+        m.row(f"apparent::{name}", "A", [G.e("Planet", "Saturn"), G.f(nan)], outcome(getattr(AP, name), "Saturn", nan, kinds=""))
+    m.row("apparent::apparent_position", "C", [G.e("Planet", "Mars"), G.f(nan)], typed(AP.apparent_position("Mars", nan), "Apparent"))
+    m.row("apparent::apparent_sun", "C", f(nan), typed(AP.apparent_sun(nan), "Apparent"))
+    m.row("apparent::apparent_moon", "C", f(math.inf), typed(AP.apparent_moon(math.inf), "Apparent"))
+    for name, fn in kept.items():
+        setattr(AP, name, fn)
     return m

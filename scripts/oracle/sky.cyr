@@ -1,0 +1,37 @@
+# sky.cyr — the port's side of the sky gate (scripts/oracle/sky.py): the bundle's apparent places at the dates it is
+# given.
+#
+# build/sky/in.bin has pairs of words, a body's number and a JD of TT; build/sky/out.bin takes three for each: the
+# apparent longitude and latitude in degrees and the distance in au.
+
+include "dist/jyotish.cyr"
+
+# Answers every question. Returns 0, or 1 when a file or a place is refused.
+fn main(): i64 {
+    var size = 0;
+    var asked: *i64 = file_read_whole("build/sky/in.bin", &size);
+    if (asked == 0 || size % 16 != 0) { return 1; }
+    var count = size / 16;
+    var told: *f64 = alloc(24 * count);
+    for (var k = 0; k < count; k += 1) {
+        var jd: f64 = load64(asked + 2 * k + 1);
+        var p: JyotishTypedPosition;
+        var e = JYOTISH_ERR_NONE;
+        match asked[2 * k] {
+            JYOTISH_PLANET_SUN => { e = jyotish_apparent_sun(&p, jd); }
+            JYOTISH_PLANET_MOON => { e = jyotish_apparent_moon(&p, jd); }
+            _ => { e = jyotish_apparent_position(&p, asked[2 * k], jd, 0); }
+        }
+        if (e != JYOTISH_ERR_NONE) { return 1; }
+        told[3 * k] = p.position.longitude_deg;
+        told[3 * k + 1] = p.position.latitude_deg;
+        told[3 * k + 2] = p.position.distance_au;
+    }
+    if (file_write_all("build/sky/out.bin", told, 24 * count) < 0) { return 1; }
+    println("sky: every place given");
+    return 0;
+}
+
+alloc_init();
+var status = main();
+sys_exit_group(status);

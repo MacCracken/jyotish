@@ -31,11 +31,25 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M3 part 3: `elp2000` | done 2026-12-20 (1445152) |
 | M4 part 1: `sun` and `moon` | done 2026-12-20 (e8ddc1b) |
 | M4 part 2: `planetary` | done 2026-12-20 (9740f00) |
-| M4 part 3: `aberration` | done 2026-12-20, not yet committed |
-| M4 part 4: `apparent`, the sky gate | — |
+| M4 part 3: `aberration` | done 2026-12-20 (6ad55d6) |
+| M4 part 4: `apparent`, the sky gate | done 2026-12-20, not yet committed |
 | M5–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M4 part 4, 2026-12-20
+
+- **`src/apparent.cyr`**: where a body is seen, and its geometric place, each tagged with the corrections it has. A planet's place is on the equinox of now (A12), and
+  its light-time is taken to 1e-9 day (A13).
+- **The sky gate is open**: [`scripts/oracle/sky.py`](../../scripts/oracle/sky.py) asks the bundle for 11,318 apparent places and holds them to JPL's DE440, on one
+  ecliptic, in 5 s. Its bounds are fixed from what the port gives now ([ADR 003](../adr/003-three-gates-truth-bits-sky.md)) and are never raised. Three faults planted
+  in the bundle were caught: one pass of light-time, A12 undone, and a constant of aberration 0.05″ too large.
+- **Against DE440 over 1950–2050 the port is nearer than 1.1.0 in rms** for eight bodies, the same for the Moon, and further for Uranus, 0.192″ rms from 0.185″: TOP2013's
+  Uranus is 0.16″ ahead of DE440 there, and 1.1.0's equinox error hid a little of it. The table is in [`port-parity.md`](port-parity.md).
+- **M4 is whole**: its surface, 34 of 34, and its 43 unit tests, and 1.1.0's 5 of `tests/accuracy.rs` against Horizons, with its own table in `tests/data/`. **The bits
+  gate**: 35,208 rows, 510 of them `apparent`'s and 53 `PositionType`'s JSON. **Benches**: Mars 280 µs, the Sun 38.6 µs, the Moon 79.7 µs (1.1.0's record 64.1, 14.4
+  and 42.8 µs).
+- The generator makes its modules several at a time, 6 s where it would take 11.
 
 ### M4 part 3, 2026-12-20
 
@@ -271,13 +285,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 32 files in `[lib]`, through M4 part 3: 3,626 lines by hand, and 28,536 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 33 files in `[lib]`, through M4: 3,864 lines by hand, and 28,545 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon and JPL's mean elements). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-18 suites, 482 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 140 are ported, and 25
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 34,643 rows, bit for bit.
+20 suites, 510 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 155 are ported, and 28
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 35,208 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -291,8 +305,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M4 part 4**: `apparent`, a body's place as it is seen, with the equinox of now (A12) and the light-time to its last digit (A13); and with it the sky gate, which
-compares with DE440 and DE441 (ADR 003), and 1.1.0's `tests/accuracy.rs`. That ends M4.
+**M5 part 1**: `star`, with the navigational stars repaired from Hipparcos (A3), and `refraction` (A8); then `parallax`, `physical`, `zodiac`, `house` (A14) and
+`aspect`: 102 unit tests in all. M5 and M7 need only M4, so either could come first.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

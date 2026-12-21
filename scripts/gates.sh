@@ -54,6 +54,7 @@ BIG_TABLES="tests/parity.tcyr tests/vsop87.tcyr tests/vsop87.bcyr tests/top2013.
 BIG_TABLES+=" tests/elp2000.tcyr tests/elp2000.bcyr tests/sun.tcyr tests/sun.bcyr tests/moon.tcyr tests/moon.bcyr"
 BIG_TABLES+=" tests/planetary.tcyr tests/planetary.bcyr tests/logging.tcyr"
 BIG_TABLES+=" tests/aberration.tcyr tests/aberration.bcyr"
+BIG_TABLES+=" tests/apparent.tcyr tests/apparent.bcyr tests/accuracy.tcyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
@@ -156,6 +157,7 @@ beside records-self-test 'ok \(' $PY scripts/oracle/records.py --self-test
 beside records '^records --check: [1-9][0-9]* records, each of these files$' $PY scripts/oracle/records.py --check
 beside literals-self-test 'cases pass$' $PY scripts/literals.py --self-test
 beside literals '^literals --check: .* 0 problems$' $PY scripts/literals.py --check .
+beside sky-self-test '^sky --self-test: [1-9][0-9]* cases, 0 wrong$' $PY scripts/oracle/sky.py --self-test
 beside surface-self-test 'ok \(' $PY scripts/surface_parity.py --self-test
 beside surface-parity '^surface parity: .* 0 problems$' $PY scripts/surface_parity.py .
 beside test-ledger-self-test 'ok \(' $PY scripts/rust_test_ledger.py --self-test
@@ -235,6 +237,8 @@ diff <(told "$OUT/steps/test-elf.out") <(told "$OUT/steps/test-logging.out") > "
 run probes '^probes: all pass$' bash scripts/probes/run.sh
 run json '^p5_json pe: [1-9][0-9,]* documents of 16 types and [1-9][0-9,]* values, 0 differ$' $PY scripts/probes/p5_json.py
 WANT=1 run cr-verify-tampered ', 1 problems \(one result tampered\)$' $PY scripts/oracle/cr_verify.py --quick --only tan --tamper tan --targets elf
+# The third gate (ADR 003): the bundle's apparent places against JPL's DE440. One target serves, since the bits are the same on each.
+run sky '^sky: [1-9][0-9]* places of 10 bodies, 0 past their bounds$' $PY scripts/oracle/sky.py --check .
 run hygiene '^hygiene: .* 0 failures$' bash scripts/hygiene.sh
 join
 

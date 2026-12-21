@@ -65,6 +65,11 @@ release milestone.
 - **M4 part 3, light-time and aberration**: `src/aberration.cyr`. `jyotish_annual_aberration` and `jyotish_apply_aberration` take the date, for the Earth's orbit of
   the date (ADR 002 A7, row 17), and `jyotish_light_time_correction` takes two callbacks with a context each (ADR 007). 997 golden rows replay bit for bit;
   1.1.0's 6 tests of the module and its two benches are ported.
+- **M4 part 4, apparent places**: `src/apparent.cyr`, with a planet's place on the equinox of now (ADR 002 A12) and its light-time to 1e-9 day (A13). 510 golden rows
+  replay bit for bit; 1.1.0's 10 tests of the module, its 5 against JPL Horizons and its three benches are ported. M4 is whole.
+- **The sky gate** (`scripts/oracle/sky.py`, ADR 003): 11,318 apparent places of ten bodies against JPL's DE440, within bounds fixed from what the port gives. Over
+  1950–2050 it is 0.036″ rms for the Sun, 0.018″ for the Moon, 0.037″ to 0.051″ for Mercury to Mars, 0.008″ to 0.012″ for Saturn and Jupiter, 0.192″ for Uranus and
+  0.062″ for Neptune, and 0.297″ for Pluto over 1992–2026.
 
 ### Changed
 

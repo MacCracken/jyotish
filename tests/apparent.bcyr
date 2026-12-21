@@ -1,0 +1,94 @@
+# apparent.bcyr — the twins of 1.1.0's benches of apparent places.
+# rust benches/benchmarks.rs: apparent_mars, apparent_sun, apparent_moon
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var jd_in: f64 = 2451545.0;
+var planet_in = 4;        # JYOTISH_PLANET_MARS
+var sink = 0;
+
+# `apparent::apparent_position(Planet::Mars, JD)`.
+fn b_apparent_mars(x): i64 {
+    var p: JyotishTypedPosition;
+    jyotish_apparent_position(&p, planet_in, jd_in, 0);
+    return p.position.timestamp + p.position_type;
+}
+
+# `apparent::apparent_sun(JD)`.
+fn b_apparent_sun(x): i64 {
+    var p: JyotishTypedPosition;
+    jyotish_apparent_sun(&p, jd_in);
+    return p.position.timestamp + p.position_type;
+}
+
+# `apparent::apparent_moon(JD)`.
+fn b_apparent_moon(x): i64 {
+    var p: JyotishTypedPosition;
+    jyotish_apparent_moon(&p, jd_in);
+    return p.position.timestamp + p.position_type;
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the three.
+fn main(): i64 {
+    alloc_init();
+    measure("apparent_mars", &b_apparent_mars, 512);
+    measure("apparent_sun", &b_apparent_sun, 2048);
+    measure("apparent_moon", &b_apparent_moon, 1024);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -24,12 +24,16 @@ The golden modules, one tests/golden/<name>.tsv each. tests/parity.tcyr replays 
 - `planet`: Planet's Display text, from the spec's own match;
 - `logging`: the level each JYOTISH_LOG value gives (emit/logging.py). tests/logging.tcyr replays it, since each row needs a first call.
 """
+import concurrent.futures
 import functools
 import hashlib
 import math
+import multiprocessing
+import os
 import random
 import sys
 import textwrap
+import traceback
 from decimal import Decimal
 from pathlib import Path
 
@@ -97,6 +101,8 @@ def port_constants():
 # port's differs. constants.py audits what they are made of.
 ROUNDED_ONCE = {("elp2000/mod.rs", "DISTANCE_SCALE"): "the exact quotient rounded once, where 1.1.0's is off by its last digit (ADR 002 A9)"}
 
+# The other way round: 1.1.0's quotient of rounded numbers stays, with the reason a last digit does not matter. The models have it too.
+KEPT = {("apparent.rs", "moon_light_time_corrected.MEAN_TAU"): "as 1.1.0 divides it: the date a correction is counted from, whose last digit cancels"}
 # Lengths of a module's own tables: its tables' file has them.
 TABLED = {("elp2000/mod.rs", "POW_LEN")}
 
@@ -122,6 +128,10 @@ def scalars():
                 raise ValueError(f"gen.py: {key} is in no list of constants.py")
             source, how, change = named[key]
             v = value if source is None else M.from_decimal(str(source)) if ty == "f64" else int(source)
+            if key in KEPT:
+                if v == value or abs(v - value) > math.ulp(value):
+                    raise ValueError(f"gen.py: {key} is in KEPT, and is {value!r} in 1.1.0 and {v!r} by its source")
+                v, how = value, f"{how}, {KEPT[key]}"
             if v != value and change is None:
                 if key not in ROUNDED_ONCE or abs(v - value) > math.ulp(value):
                     raise ValueError(f"gen.py: {key} is {value!r} in 1.1.0 and {v!r} by its source, and no change says why")
@@ -570,18 +580,28 @@ COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": pari
              "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file, "src/planetary_tables.cyr": planetary_tables_file,
              **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
-           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration)
+           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
-            "sun", "moon", "planetary", "aberration")   # tests/golden/modules.txt
+            "sun", "moon", "planetary", "aberration", "apparent")   # tests/golden/modules.txt
 
 
 def committed():
     return {path: make() for path, make in COMMITTED.items()}
 
 
+def _made(k):
+    try:
+        m = MODULES[k]()
+    except Exception as e:                                                       # a model's own error does not travel between processes
+        raise RuntimeError(f"{MODULES[k].__module__}.{MODULES[k].__name__}: {type(e).__name__}: {e}\n{traceback.format_exc()}") from None
+    return m.name, m.render()
+
+
 def corpus():
-    made = [make() for make in MODULES]
-    return {**{f"tests/golden/{m.name}.tsv": m.render() for m in made}, "tests/golden/modules.txt": "".join(f"{n}\n" for n in REPLAYED)}
+    """{path: text} of the golden modules, made a few at a time: each has a generator of its own, so the order changes nothing."""
+    with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, min(6, (os.cpu_count() or 1) // 2)), mp_context=multiprocessing.get_context("fork")) as pool:
+        made = list(pool.map(_made, reversed(range(len(MODULES)))))              # the later modules take the longest: first
+    return {**{f"tests/golden/{name}.tsv": text for name, text in reversed(made)}, "tests/golden/modules.txt": "".join(f"{n}\n" for n in REPLAYED)}
 
 
 def digests(files):

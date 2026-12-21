@@ -1,0 +1,183 @@
+# apparent.tcyr — apparent places: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's, JPL's are
+# accuracy.tcyr's and the sky gate's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/apparent.rs: apparent_mars, apparent_sun_tagged, apparent_moon_tagged, geometric_all_bodies
+fn tags() {
+    test_group("the places and their tags");
+    var p: JyotishTypedPosition;
+    var e = jyotish_apparent_position(&p, JYOTISH_PLANET_MARS, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && p.position_type == JYOTISH_POSITION_TYPE_APPARENT, "Mars's place is apparent");
+    assert(p.position.longitude_deg >= 0.0 && p.position.longitude_deg < 360.0, "... with its longitude in [0°, 360°)");
+    e = jyotish_apparent_sun(&p, J2000);
+    var sun = p.position.planet == JYOTISH_PLANET_SUN && p.position_type == JYOTISH_POSITION_TYPE_APPARENT;
+    assert(e == JYOTISH_ERR_NONE && sun, "the Sun's, and it is the Sun's");
+    e = jyotish_apparent_moon(&p, J2000);
+    var moon = p.position.planet == JYOTISH_PLANET_MOON && p.position_type == JYOTISH_POSITION_TYPE_APPARENT;
+    assert(e == JYOTISH_ERR_NONE && moon, "and the Moon's");
+    var ok = 0;
+    for (var k = JYOTISH_PLANET_SUN; k <= JYOTISH_PLANET_PLUTO; k += 1) {
+        e = jyotish_geometric_position(&p, k, J2000, 0);
+        var tagged = p.position_type == JYOTISH_POSITION_TYPE_GEOMETRIC && p.position.planet == k;
+        if (e == JYOTISH_ERR_NONE && tagged) { ok += 1; }
+    }
+    assert_eq(ok, 10, "all ten bodies have a geometric one");
+}
+
+# rust src/apparent.rs: apparent_vs_geometric_differs, moon_gets_no_solar_aberration
+fn corrections() {
+    test_group("what the corrections move");
+    var g: JyotishTypedPosition;
+    var a: JyotishTypedPosition;
+    var e = jyotish_geometric_position(&g, JYOTISH_PLANET_JUPITER, J2000, 0);
+    e = e | jyotish_apparent_position(&a, JYOTISH_PLANET_JUPITER, J2000, 0);
+    var moved: f64 = g.position.longitude_deg - a.position.longitude_deg;
+    moved = f64_abs(moved);
+    assert(e == JYOTISH_ERR_NONE && moved > 0.001 && moved < 0.02, "Jupiter by about 0.006°");
+    e = jyotish_apparent_moon(&a, 2448724.5);
+    var near = close(a.position.longitude_deg, 133.1667103, 0.1 / 3600.0);
+    near += close(a.position.latitude_deg, -3.2292008, 0.1 / 3600.0);
+    assert(e == JYOTISH_ERR_NONE && near == 2,
+      "the Moon gets no 20.5″ of the Sun's: within 0.1″ of Horizons (Meeus 47.a)");
+}
+
+# rust src/apparent.rs: timestamps_are_utc_not_tt
+fn timestamps() {
+    test_group("the timestamps");
+    var p: JyotishTypedPosition;
+    var v: JyotishPlanetaryPosition;
+    var e = jyotish_apparent_sun(&p, J2000);
+    var ok = p.position.timestamp == 946727936;
+    e = e | jyotish_apparent_moon(&p, J2000);
+    ok += p.position.timestamp == 946727936;
+    e = e | jyotish_apparent_position(&p, JYOTISH_PLANET_MARS, J2000, 0);
+    ok += p.position.timestamp == 946727936;
+    e = e | jyotish_compute_position(&v, JYOTISH_PLANET_VENUS, J2000, 0);
+    ok += v.timestamp == 946727936;
+    assert(e == JYOTISH_ERR_NONE && ok == 4, "J2000.0 is 11:58:56 of civil time, not 12:00");
+}
+
+# rust src/apparent.rs: moon_light_time_shortcut_matches_iteration
+fn moon_shortcut() {
+    test_group("the Moon's one evaluation");
+    var ok = 0;
+    for (var k = 0; k < 60; k += 1) {
+        var jd: f64 = J2000 + 61.7 * f64_from(k);
+        var lon, lat, r = _jyotish_moon_light_time_corrected(jd);
+        var tau: f64 = jyotish_light_time(jyotish_moon_distance_au(jd));
+        var lon2, lat2, km = jyotish_elp2000_coordinates(jd - tau);
+        var dlon: f64 = _jyotish_fmod(lon - lon2 + 540.0, 360.0) - 180.0;
+        if (f64_abs(dlon) * 3600.0 < 0.01 && close(lat, lat2, 0.005 / 3600.0) == 1) { ok += 1; }
+    }
+    assert_eq(ok, 60, "is within 0.01″ and 0.005″ of one at the light-time itself");
+}
+
+# rust src/apparent.rs: position_type_serde
+fn json() {
+    test_group("the tag to JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var ok = 0;
+    for (var k = JYOTISH_POSITION_TYPE_GEOMETRIC; k <= JYOTISH_POSITION_TYPE_APPARENT; k += 1) {
+        text.len = 0;
+        var back = 9;
+        var e = jyotish_position_type_to_json(k, &text);
+        e = e | jyotish_position_type_from_json(&back, text.ptr, text.len, 0);
+        if (e == JYOTISH_ERR_NONE && back == k) { ok += 1; }
+    }
+    assert_eq(ok, 3, "each of the three");
+    assert(text.len == 10 && memeq(text.ptr, "\"Apparent\"", 10) == 1, "the last is \"Apparent\"");
+    text.len = 0;
+    assert_eq(jyotish_position_type_to_json(3, &text), JYOTISH_ERR_INVALID_PARAMETER,
+      "a number that is none is refused");
+    assert_eq(text.len, 0, "with nothing written");
+    jyotish_buf_drop(&text);
+}
+
+# 1 when jyotish_apparent_position refuses `planet` at `jd` with the message `want`, with nothing written.
+fn refused(planet, jd: f64, want: cstring): i64 {
+    var err: JyotishError;
+    var text: JyotishBuf;
+    var p: JyotishTypedPosition;
+    p.position_type = 77;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_apparent_position(&p, planet, jd, &err);
+    var ok = e == JYOTISH_ERR_INVALID_PARAMETER && err.code == e && p.position_type == 77;
+    if (jyotish_error_display(&err, &text) != JYOTISH_ERR_NONE) { ok = 0; }
+    if (text.len != strlen(want)) { ok = 0; } elif (memeq(text.ptr, want, text.len) == 0) { ok = 0; }
+    if (jyotish_apparent_position(&p, planet, jd, 0) != e) { ok = 0; }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    return ok;
+}
+
+# rust src/apparent.rs: sun_moon_rejected_by_apparent
+fn refusals() {
+    test_group("what is refused");
+    var want = "invalid parameter: use apparent_sun() or apparent_moon() for Sun/Moon";
+    assert_eq(refused(JYOTISH_PLANET_SUN, J2000, want) + refused(JYOTISH_PLANET_MOON, J2000, want), 2,
+      "the Sun and the Moon");
+    var none = refused(10, J2000, "invalid parameter: 10 is no body of JyotishPlanet");
+    assert_eq(none, 1, "a number that is no body (ADR 002 row 8)");
+    var nan = refused(JYOTISH_PLANET_JUPITER, F64_NAN,
+      "invalid parameter: TOP2013: Julian date must be finite, got NaN");
+    assert_eq(nan, 1, "and Jupiter at a NaN");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    tags();
+    corrections();
+    timestamps();
+    moon_shortcut();
+    json();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

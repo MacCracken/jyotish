@@ -40,6 +40,15 @@ const _JYOTISH_ABERRATION_PERIHELION_1 = 1.71946;
 # alone (ADR 002 A7).
 const _JYOTISH_ABERRATION_PERIHELION_2 = 0.00046;
 
+# ── apparent.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's MEAN_TAU: 384 400 km / c, as 1.1.0 divides it: the date a correction is counted from, whose last digit
+# cancels.
+const _JYOTISH_APPARENT_MEAN_TAU = 0.000014840513679880748;
+
+# 1.1.0's MEAN_MOTION: the Moon's mean motion, for a correction of at most 0.09 s.
+const _JYOTISH_APPARENT_MEAN_MOTION = 13.176358;
+
 # ── calendar.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's J2000_0: by definition.

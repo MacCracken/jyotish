@@ -1,0 +1,238 @@
+# apparent.cyr — where a body is seen: its geocentric place with light-time, deflection, aberration and nutation.
+# spec: apparent.rs
+#
+# A planet is taken where it was when its light left it, up to 40″ back for Mercury; the Sun's gravity bends that light,
+# by 1.75″ at the limb; the Earth's velocity moves it by up to 20.5″; and nutation, up to 19″, takes the longitude to
+# the true equinox of date. The Sun's and the Moon's own corrections are in their functions. `jd` is a JD of TT
+# throughout.
+
+# ── the types ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Which corrections a place has: 1.1.0's `PositionType`. Its members are append-only.
+enum JyotishPositionType {
+    # As the theories give it, with none.
+    JYOTISH_POSITION_TYPE_GEOMETRIC = 0;
+    # With light-time.
+    JYOTISH_POSITION_TYPE_ASTROMETRIC = 1;
+    # With light-time, aberration and nutation: as it is observed.
+    JYOTISH_POSITION_TYPE_APPARENT = 2;
+}
+
+# How many members `JyotishPositionType` has.
+const _JYOTISH_POSITION_TYPES = 3;
+
+# The name of the member `k`, as serde writes it; "" for a number that is none.
+#must_use
+fn _jyotish_position_type_name(k): cstring {
+    match k {
+        JYOTISH_POSITION_TYPE_GEOMETRIC => { return "Geometric"; }
+        JYOTISH_POSITION_TYPE_ASTROMETRIC => { return "Astrometric"; }
+        JYOTISH_POSITION_TYPE_APPARENT => { return "Apparent"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the member as serde_json writes it, `"Apparent"`. JYOTISH_ERR_INVALID_PARAMETER for a number that is none, and
+# JYOTISH_ERR_OUT_OF_MEMORY when the text does not fit, with `out` as it was.
+fn jyotish_position_type_to_json(position_type, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(position_type, &_jyotish_position_type_name, _JYOTISH_POSITION_TYPES, out);
+}
+
+# Reads the `n` bytes at `p`, `"Apparent"` or `{"Apparent":null}` as serde_json reads a unit variant, into the word at
+# `out`. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it
+# was.
+fn jyotish_position_type_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_position_type_name, _JYOTISH_POSITION_TYPES);
+}
+
+# A place, and which corrections it has: 1.1.0's `TypedPosition`.
+struct JyotishTypedPosition { position: JyotishPlanetaryPosition; position_type; }
+
+# Puts at `out` the place of `planet` at `jd`, tagged `position_type`. Its timestamp is civil time, ΔT taken off.
+fn _jyotish_typed_position(out: *JyotishTypedPosition, position_type, planet, lon: f64, lat: f64, r: f64,
+  jd: f64): i64 {
+    var p: JyotishPlanetaryPosition;
+    var e = jyotish_planetary_position_new(&p, planet, lon, lat, r, _jyotish_tt_to_unix(jd));
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.position = p;
+    out.position_type = position_type;
+    return JYOTISH_ERR_NONE;
+}
+
+# ── light-time and aberration, on the mean equinox of date ──────────────────────────────────────────────────────────
+
+# Puts the vector `v` at `out` at unit length. `out` may be `v`.
+fn _jyotish_unit(out: *f64, v: *f64): i64 {
+    var n: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    for (var k = 0; k < 3; k += 1) { out[k] = v[k] / n; }
+    return 0;
+}
+
+# Puts at `out`, three f64s, a planet's geocentric longitude in degrees in [0, 360), latitude in degrees and distance in
+# au, with light-time, the Sun's deflection and annual aberration, and no nutation. The planet is where it was when its
+# light left it, on the equinox of `jd` (ADR 002 A12), and the Earth where it is at `jd`; the passes end when the
+# light-time moves by under 1e-9 day, where 1.1.0 stops at 1e-6 (A13). Refuses as jyotish_compute_position does, with
+# `out` as it was.
+fn _jyotish_planet_aberrated(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_planetary_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var e_lon, e_lat, e_r = _jyotish_earth_heliocentric(jd);
+    var h: f64[3];
+    var v: f64[4];
+    var tau: f64 = 0.0;
+    for (var pass = 0; pass < 6; pass += 1) {
+        e = _jyotish_heliocentric_on(&h, planet, jd - tau, jd, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        _jyotish_geocentric_vector(&v, h[0], h[1], h[2], e_lon, e_lat, e_r);
+        var next: f64 = jyotish_light_time(v[3]);
+        var moved: f64 = f64_abs(next - tau);
+        tau = next;
+        if (moved < 0.000000001) { break; }           # lit: 1e-9 day, A13
+    }
+    var g_lon, g_lat = _jyotish_vector_direction(&v);
+
+    # The deflection, before the aberration as SOFA has it, in the Sun's own directions: the planet when its light left,
+    # the Earth now.
+    var earth: f64[3];
+    var rho: f64[3];
+    var sun_to: f64[3];
+    jyotish_to_cartesian(&earth, e_lon, e_lat, e_r);
+    jyotish_to_cartesian(&rho, g_lon, g_lat, v[3]);
+    for (var k = 0; k < 3; k += 1) { sun_to[k] = earth[k] + rho[k]; }
+    _jyotish_unit(&rho, &rho);
+    _jyotish_unit(&sun_to, &sun_to);
+    _jyotish_unit(&earth, &earth);
+    _jyotish_deflect_by_sun(&rho, &rho, &sun_to, &earth, e_r);
+    var d_lon, d_lat, d_r = jyotish_to_spherical(&rho);
+
+    var sun_lon: f64 = jyotish_normalize_degrees(e_lon + 180.0);
+    var eps: f64 = jyotish_mean_obliquity(jyotish_julian_centuries(jd));
+    var lon, lat = jyotish_apply_aberration(d_lon, d_lat, sun_lon, eps, jd);
+    out[0] = lon;
+    out[1] = lat;
+    out[2] = v[3];
+    return JYOTISH_ERR_NONE;
+}
+
+# The Sun's geocentric (longitude in degrees in [0, 360), latitude in degrees, distance in au) with its aberration,
+# −20.4898″ over the distance (Meeus 25.10), and no nutation.
+#must_use
+fn _jyotish_sun_aberrated(jd: f64): (f64, f64, f64) {
+    var e_lon, e_lat, r = _jyotish_earth_heliocentric(jd);
+    var lon: f64 = jyotish_normalize_degrees(e_lon + 180.0 - 20.4898 / (3600.0 * r));
+    return (lon, -e_lat, r);
+}
+
+# The Moon's geocentric (longitude in degrees in [0, 360), latitude in degrees, distance in au) where she was when her
+# light left, and no nutation. She shares the Earth's motion, so the 0.7″ she goes in that 1.3 s is all her aberration.
+# The theory is evaluated once, at the mean light-time, and her mean motion makes up the rest, at most 0.09 s: within
+# 0.01″ in longitude and 0.005″ in latitude.
+#must_use
+fn _jyotish_moon_light_time_corrected(jd: f64): (f64, f64, f64) {
+    var m_lon, lat, km = jyotish_elp2000_coordinates(jd - _JYOTISH_APPARENT_MEAN_TAU);
+    var dist: f64 = km / 149597870.7;
+    var tau: f64 = jyotish_light_time(dist);
+    var lon: f64 = m_lon + _JYOTISH_APPARENT_MEAN_MOTION * (_JYOTISH_APPARENT_MEAN_TAU - tau);
+    return (jyotish_normalize_degrees(lon), lat, dist);
+}
+
+# Puts at `out`, three f64s, the geocentric longitude in degrees in [0, 360), latitude in degrees and distance in au of
+# any body, with light-time and aberration, on the mean equinox of date. Nutation moves every body's longitude alike, so
+# what is between two bodies is the same without it, and searches spare themselves the series. Refuses a number that is
+# no body, and from Jupiter on a JD that is not finite, with `out` as it was.
+fn _jyotish_aberrated(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    if (planet != JYOTISH_PLANET_SUN && planet != JYOTISH_PLANET_MOON) {
+        return _jyotish_planet_aberrated(out, planet, jd, err);
+    }
+    var lon, lat, r = _jyotish_sun_or_moon_aberrated(planet, jd);
+    out[0] = lon;
+    out[1] = lat;
+    out[2] = r;
+    return JYOTISH_ERR_NONE;
+}
+
+# _jyotish_aberrated's three for the Sun, or for the Moon if `planet` is not the Sun.
+#must_use
+fn _jyotish_sun_or_moon_aberrated(planet, jd: f64): (f64, f64, f64) {
+    if (planet == JYOTISH_PLANET_SUN) { return _jyotish_sun_aberrated(jd); }
+    return _jyotish_moon_light_time_corrected(jd);
+}
+
+# Puts at `out`, two f64s, the longitude and latitude of _jyotish_aberrated.
+fn _jyotish_aberrated_lon_lat(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var v: f64[3];
+    var e = _jyotish_aberrated(&v, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out[0] = v[0];
+    out[1] = v[1];
+    return JYOTISH_ERR_NONE;
+}
+
+# ── apparent places, on the true equinox of date ────────────────────────────────────────────────────────────────────
+
+# Puts at `out`, two f64s, the apparent longitude in degrees in [0, 360) and latitude in degrees of any body, as
+# published ephemerides have them. Refuses as _jyotish_aberrated does.
+fn _jyotish_apparent_lon_lat(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var e = _jyotish_aberrated_lon_lat(out, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var dpsi: f64 = jyotish_nutation_longitude(jd);
+    out[0] = jyotish_normalize_degrees(out[0] + dpsi);
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the longitude of _jyotish_apparent_lon_lat.
+fn _jyotish_apparent_longitude(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var v: f64[2];
+    var e = _jyotish_apparent_lon_lat(&v, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out[0] = v[0];
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the apparent place of any body, tagged so. Refuses as _jyotish_aberrated does.
+fn _jyotish_apparent(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
+    var v: f64[3];
+    var e = _jyotish_aberrated(&v, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var dpsi: f64 = jyotish_nutation_longitude(jd);
+    var lon: f64 = jyotish_normalize_degrees(v[0] + dpsi);
+    return _jyotish_typed_position(out, JYOTISH_POSITION_TYPE_APPARENT, planet, lon, v[1], v[2], jd);
+}
+
+# Puts at `out` the apparent place of a planet, Mercury to Pluto, on the true ecliptic and equinox of date; its distance
+# is the one its light came. The Sun, the Moon, a number that is no body, and from Jupiter on a JD that is not finite
+# are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0, and `out` as it was.
+fn jyotish_apparent_position(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
+    if (planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "use apparent_sun() or apparent_moon() for Sun/Moon",
+          0, 0);
+    }
+    return _jyotish_apparent(out, planet, jd, err);
+}
+
+# Puts at `out` the Sun's apparent place on the true equinox of date.
+fn jyotish_apparent_sun(out: *JyotishTypedPosition, jd: f64): i64 {
+    return _jyotish_apparent(out, JYOTISH_PLANET_SUN, jd, 0);
+}
+
+# Puts at `out` the Moon's apparent place on the true equinox of date.
+fn jyotish_apparent_moon(out: *JyotishTypedPosition, jd: f64): i64 {
+    return _jyotish_apparent(out, JYOTISH_PLANET_MOON, jd, 0);
+}
+
+# Puts at `out` the geometric place of any body, tagged so: jyotish_sun_position's, jyotish_moon_position's or
+# jyotish_compute_position's. Refuses as the last does, but for the Sun and Moon.
+fn jyotish_geometric_position(out: *JyotishTypedPosition, planet, jd: f64, err: *JyotishError): i64 {
+    var p: JyotishPlanetaryPosition;
+    var e = JYOTISH_ERR_NONE;
+    match planet {
+        JYOTISH_PLANET_SUN => { e = jyotish_sun_position(&p, jd); }
+        JYOTISH_PLANET_MOON => { e = jyotish_moon_position(&p, jd); }
+        _ => { e = jyotish_compute_position(&p, planet, jd, err); }
+    }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.position = p;
+    out.position_type = JYOTISH_POSITION_TYPE_GEOMETRIC;
+    return JYOTISH_ERR_NONE;
+}

@@ -46,6 +46,14 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_ABERRATION_PERIHELION_2;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "apparent.rs::MEAN_TAU") == 1) {
+        x = _JYOTISH_APPARENT_MEAN_TAU;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "apparent.rs::MEAN_MOTION") == 1) {
+        x = _JYOTISH_APPARENT_MEAN_MOTION;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "calendar.rs::J2000_0") == 1) {
         x = JYOTISH_J2000_0;
         return (1, load64(&x));

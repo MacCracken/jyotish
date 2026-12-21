@@ -5,14 +5,14 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**140 of 404 tests, 0 of 114 documentation examples, 25 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**155 of 404 tests, 0 of 114 documentation examples, 28 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
-| M4 | 33 of 48 |  | 8 of 11 |
+| M4 | 48 of 48 |  | 11 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
@@ -27,16 +27,16 @@
 | `src/aberration.rs` | `aberration_zero_latitude` | M4 | `tests/aberration.tcyr:41` |
 | `src/aberration.rs` | `apply_aberration_roundtrip` | M4 | `tests/aberration.tcyr:41` |
 | `src/aberration.rs` | `light_time_correction_basic` | M4 | `tests/aberration.tcyr:75` |
-| `src/apparent.rs` | `apparent_mars` | M4 | — |
-| `src/apparent.rs` | `apparent_vs_geometric_differs` | M4 | — |
-| `src/apparent.rs` | `apparent_sun_tagged` | M4 | — |
-| `src/apparent.rs` | `apparent_moon_tagged` | M4 | — |
-| `src/apparent.rs` | `geometric_all_bodies` | M4 | — |
-| `src/apparent.rs` | `sun_moon_rejected_by_apparent` | M4 | — |
-| `src/apparent.rs` | `position_type_serde` | M4 | — |
-| `src/apparent.rs` | `timestamps_are_utc_not_tt` | M4 | — |
-| `src/apparent.rs` | `moon_gets_no_solar_aberration` | M4 | — |
-| `src/apparent.rs` | `moon_light_time_shortcut_matches_iteration` | M4 | — |
+| `src/apparent.rs` | `apparent_mars` | M4 | `tests/apparent.tcyr:46` |
+| `src/apparent.rs` | `apparent_vs_geometric_differs` | M4 | `tests/apparent.tcyr:68` |
+| `src/apparent.rs` | `apparent_sun_tagged` | M4 | `tests/apparent.tcyr:46` |
+| `src/apparent.rs` | `apparent_moon_tagged` | M4 | `tests/apparent.tcyr:46` |
+| `src/apparent.rs` | `geometric_all_bodies` | M4 | `tests/apparent.tcyr:46` |
+| `src/apparent.rs` | `sun_moon_rejected_by_apparent` | M4 | `tests/apparent.tcyr:156` |
+| `src/apparent.rs` | `position_type_serde` | M4 | `tests/apparent.tcyr:116` |
+| `src/apparent.rs` | `timestamps_are_utc_not_tt` | M4 | `tests/apparent.tcyr:85` |
+| `src/apparent.rs` | `moon_gets_no_solar_aberration` | M4 | `tests/apparent.tcyr:68` |
+| `src/apparent.rs` | `moon_light_time_shortcut_matches_iteration` | M4 | `tests/apparent.tcyr:101` |
 | `src/aspect.rs` | `angular_separation_basic` | M5 | — |
 | `src/aspect.rs` | `find_conjunction` | M5 | — |
 | `src/aspect.rs` | `find_trine` | M5 | — |
@@ -392,11 +392,11 @@
 | `src/jpl/tests.rs` | `apparent_sun_shows_aberration_only` | M7 | — |
 | `src/jpl/tests.rs` | `sun_deflection_matches_closed_form` | M7 | — |
 | `src/jpl/tests.rs` | `tdb_minus_tt_amplitude` | M7 | — |
-| `tests/accuracy.rs` | `sun_matches_de441` | M4 | — |
-| `tests/accuracy.rs` | `moon_matches_de441` | M4 | — |
-| `tests/accuracy.rs` | `inner_planets_match_de441` | M4 | — |
-| `tests/accuracy.rs` | `outer_planets_match_de441` | M4 | — |
-| `tests/accuracy.rs` | `pluto_matches_de441` | M4 | — |
+| `tests/accuracy.rs` | `sun_matches_de441` | M4 | `tests/accuracy.tcyr:125` |
+| `tests/accuracy.rs` | `moon_matches_de441` | M4 | `tests/accuracy.tcyr:125` |
+| `tests/accuracy.rs` | `inner_planets_match_de441` | M4 | `tests/accuracy.tcyr:132` |
+| `tests/accuracy.rs` | `outer_planets_match_de441` | M4 | `tests/accuracy.tcyr:132` |
+| `tests/accuracy.rs` | `pluto_matches_de441` | M4 | `tests/accuracy.tcyr:144` |
 | `tests/integration.rs` | `error_type_exists` | M8 | — |
 | `tests/integration.rs` | `all_error_variants` | M8 | — |
 | `tests/integration.rs` | `planet_display_all` | M8 | — |
@@ -561,9 +561,9 @@
 | `benches/benchmarks.rs` | `vsop87_earth` | M3 | `tests/vsop87.bcyr:2` |
 | `benches/benchmarks.rs` | `top2013_saturn` | M3 | `tests/top2013.bcyr:2` |
 | `benches/benchmarks.rs` | `vsop87_jupiter` | M3 | `tests/vsop87.bcyr:2` |
-| `benches/benchmarks.rs` | `apparent_mars` | M4 | — |
-| `benches/benchmarks.rs` | `apparent_sun` | M4 | — |
-| `benches/benchmarks.rs` | `apparent_moon` | M4 | — |
+| `benches/benchmarks.rs` | `apparent_mars` | M4 | `tests/apparent.bcyr:2` |
+| `benches/benchmarks.rs` | `apparent_sun` | M4 | `tests/apparent.bcyr:2` |
+| `benches/benchmarks.rs` | `apparent_moon` | M4 | `tests/apparent.bcyr:2` |
 | `benches/benchmarks.rs` | `apply_aberration` | M4 | `tests/aberration.bcyr:2` |
 | `benches/benchmarks.rs` | `light_time_correction` | M4 | `tests/aberration.bcyr:2` |
 | `benches/benchmarks.rs` | `placidus_houses` | M5 | — |

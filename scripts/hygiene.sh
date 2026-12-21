@@ -27,7 +27,7 @@ while read -r f; do
         fail "doc $f (exit $rc: $(echo "$out" | tail -1))"
     fi
     lint "$f" 0
-done < <(find src tests scripts/probes docs/examples -name '*.*cyr' -type f | LC_ALL=C sort)
+done < <(find src tests scripts/probes scripts/oracle docs/examples -name '*.*cyr' -type f | LC_ALL=C sort)
 [ "$files" -gt 0 ] || fail "no Cyrius file found"
 # fl_live_count is 0 unless poison mode is on, so "no block is left behind" cannot fail without it.
 while read -r f; do

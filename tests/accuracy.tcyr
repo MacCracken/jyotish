@@ -1,0 +1,171 @@
+# accuracy.tcyr — apparent places against JPL Horizons (DE441): 1.1.0's tests/accuracy.rs.
+#
+# tests/data/de441_apparent_geocentric.txt is 1.1.0's own file: Horizons' quantity 31, the apparent geocentric longitude
+# and latitude on the ecliptic of date, for nine bodies at 40 dates from 1968 to 2024. Its columns are NAIF's number for
+# the body, the JD of TT, the distance in au, λ and β in degrees. Horizons' ecliptic is IAU 1976/80's, some 50 mas from
+# this one, so about 0.04″ of every residual is a convention. The bounds here are 1.1.0's; the sky gate
+# (scripts/oracle/sky.py) has the port's own, on 920 dates and one ecliptic.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+
+# Pluto from the same source: the JD of TT, λ and β in degrees.
+var PLUTO: f64[18] = {
+    2448724.5, 232.3619729, 15.2249572,
+    2448908.5, 231.5936103, 14.1904754,
+    2448976.5, 234.2127810, 14.1334586,
+    2451545.0, 251.4547382, 10.8552594,
+    2461041.5, 302.7185783, -3.7706929,
+    2415020.5, 75.2513932, -9.7769714
+};
+
+var data = 0;                # the file, and how long it is
+var size = 0;
+
+# The number whose text starts at `at`, and where it ends. Its digits are at most sixteen, so they and the power of ten
+# under them are exact and the quotient is rounded once.
+fn number(at): (f64, i64) {
+    var digits = 0;
+    var places = 0;
+    var minus = 0;
+    var point = 0;
+    if (load8(at) == 45) {
+        minus = 1;
+        at = at + 1;
+    }
+    while (load8(at) == 46 || (load8(at) >= 48 && load8(at) <= 57)) {
+        if (load8(at) == 46) {
+            point = 1;
+        } else {
+            digits = 10 * digits + load8(at) - 48;
+            places = places + point;
+        }
+        at = at + 1;
+    }
+    var scale: f64 = 1.0;
+    for (var k = 0; k < places; k += 1) { scale = scale * 10.0; }
+    var x: f64 = f64_from(digits);
+    x = x / scale;
+    if (minus == 1) { x = -x; }
+    return (x, at);
+}
+
+# Puts at `out`, two f64s, the apparent place of `planet` less the reference `lon`, `lat`, in arcseconds: Δλ cos β and
+# Δβ.
+fn residual(out: *f64, planet, jd: f64, lon: f64, lat: f64): i64 {
+    var v: f64[2];
+    var e = _jyotish_apparent_lon_lat(&v, planet, jd, 0);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var turn: f64 = _jyotish_fmod(v[0] - lon + 540.0, 360.0) - 180.0;
+    var cos_b: f64 = _jyotish_cos(_jyotish_to_radians(lat));
+    out[0] = turn * cos_b * 3600.0;
+    out[1] = (v[1] - lat) * 3600.0;
+    return JYOTISH_ERR_NONE;
+}
+
+# 1 when the file's forty places of `planet`, NAIF's `body`, are matched within `rms_limit` and `max_limit` arcseconds.
+fn matches(planet, body, rms_limit: f64, max_limit: f64): i64 {
+    var sq: f64 = 0.0;
+    var most: f64 = 0.0;
+    var rows = 0;
+    var at = data;
+    while (at < data + size) {
+        var f: f64[5];
+        for (var k = 0; k < 5; k += 1) {
+            while (load8(at) == 32) { at = at + 1; }
+            var x, end = number(at);
+            f[k] = x;
+            at = end;
+        }
+        while (at < data + size && load8(at) != 10) { at = at + 1; }
+        at = at + 1;
+        if (f[0] == f64_from(body)) {
+            var d: f64[2];
+            if (residual(&d, planet, f[1], f[3], f[4]) != JYOTISH_ERR_NONE) { return 0; }
+            sq = sq + d[0] * d[0] + d[1] * d[1];
+            most = _jyotish_max(most, _jyotish_max(f64_abs(d[0]), f64_abs(d[1])));
+            rows += 1;
+        }
+    }
+    var rms: f64 = f64_sqrt(sq / f64_from(2 * rows));
+    return rows == 40 && rms < rms_limit && most < max_limit;
+}
+
+# rust tests/accuracy.rs: sun_matches_de441, moon_matches_de441
+fn sun_and_moon() {
+    test_group("the Sun and the Moon against Horizons");
+    assert_eq(matches(JYOTISH_PLANET_SUN, 10, 0.06, 0.23), 1, "the Sun to 0.06″ rms and 0.23″ at most");
+    assert_eq(matches(JYOTISH_PLANET_MOON, 301, 0.06, 0.11), 1, "the Moon to 0.06″ and 0.11″");
+}
+
+# rust tests/accuracy.rs: inner_planets_match_de441, outer_planets_match_de441
+fn planets() {
+    test_group("the planets against Horizons");
+    assert_eq(matches(JYOTISH_PLANET_MERCURY, 199, 0.07, 0.28), 1, "Mercury to 0.07″ and 0.28″");
+    assert_eq(matches(JYOTISH_PLANET_VENUS, 299, 0.11, 0.66), 1, "Venus to 0.11″ and 0.66″");
+    assert_eq(matches(JYOTISH_PLANET_MARS, 499, 0.08, 0.34), 1, "Mars to 0.08″ and 0.34″");
+    assert_eq(matches(JYOTISH_PLANET_JUPITER, 599, 0.07, 0.14), 1, "Jupiter to 0.07″ and 0.14″");
+    assert_eq(matches(JYOTISH_PLANET_SATURN, 699, 0.07, 0.14), 1, "Saturn the same");
+    assert_eq(matches(JYOTISH_PLANET_URANUS, 799, 0.17, 0.42), 1, "Uranus to 0.17″ and 0.42″");
+    assert_eq(matches(JYOTISH_PLANET_NEPTUNE, 899, 0.08, 0.15), 1, "Neptune to 0.08″ and 0.15″");
+}
+
+# rust tests/accuracy.rs: pluto_matches_de441
+fn pluto() {
+    test_group("Pluto against Horizons");
+    var ok = 0;
+    for (var k = 0; k < 6; k += 1) {
+        var d: f64[2];
+        var e = residual(&d, JYOTISH_PLANET_PLUTO, PLUTO[3 * k], PLUTO[3 * k + 1], PLUTO[3 * k + 2]);
+        if (e == JYOTISH_ERR_NONE && f64_abs(d[0]) < 5.0 && f64_abs(d[1]) < 5.0) { ok += 1; }
+    }
+    assert_eq(ok, 6, "to 5″, in 1900, 1992, 2000 and 2026");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    data = file_read_whole("tests/data/de441_apparent_geocentric.txt", &size);
+    assert(data != 0 && size > 0, "tests/data/de441_apparent_geocentric.txt is there");
+    if (size > 0) {
+        sun_and_moon();
+        planets();
+    }
+    pluto();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

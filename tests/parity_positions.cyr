@@ -1,5 +1,5 @@
-# parity_positions.cyr — the dispatchers of the golden modules `sun`, `moon`, `planetary` and `aberration` for
-# tests/parity.tcyr. A position is its body, its three numbers and its timestamp. A refusal is its variant and its
+# parity_positions.cyr — the dispatchers of the golden modules `sun`, `moon`, `planetary`, `aberration` and `apparent`
+# for tests/parity.tcyr. A position is its body, its three numbers and its timestamp. A refusal is its variant and its
 # Display text.
 
 # Records a position.
@@ -152,8 +152,65 @@ fn _par_aberration(fp, n): i64 {
     return 0;
 }
 
-# sun, moon, planetary and aberration.
+# Records a tagged position.
+fn _par_got_typed(p: *JyotishTypedPosition): i64 {
+    var place: JyotishPlanetaryPosition = p.position;
+    _par_got_position(&place);
+    return _par_got_enum("PositionType.", _jyotish_position_type_name(p.position_type));
+}
+
+# A body's place, recorded if it has one: its code, or -1 for another function.
+fn _par_apparent_place(fp, n, err: *JyotishError): i64 {
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var jd: f64 = _par_f(1);
+    var p: JyotishTypedPosition;
+    var v: f64[2];
+    var e = 0;
+    if (_par_eq(fp, n, "apparent::apparent_sun") == 1) {
+        e = jyotish_apparent_sun(&p, _par_f(0));
+        if (e == JYOTISH_ERR_NONE) { _par_got_typed(&p); }
+    } elif (_par_eq(fp, n, "apparent::apparent_moon") == 1) {
+        e = jyotish_apparent_moon(&p, _par_f(0));
+        if (e == JYOTISH_ERR_NONE) { _par_got_typed(&p); }
+    } elif (_par_eq(fp, n, "apparent::apparent_position") == 1) {
+        e = jyotish_apparent_position(&p, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_typed(&p); }
+    } elif (_par_eq(fp, n, "apparent::geometric_position") == 1) {
+        e = jyotish_geometric_position(&p, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_typed(&p); }
+    } elif (_par_eq(fp, n, "apparent::aberrated_lon_lat") == 1) {
+        e = _jyotish_aberrated_lon_lat(&v, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_f2(v[0], v[1]); }
+    } elif (_par_eq(fp, n, "apparent::apparent_lon_lat") == 1) {
+        e = _jyotish_apparent_lon_lat(&v, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_f2(v[0], v[1]); }
+    } elif (_par_eq(fp, n, "apparent::apparent_longitude") == 1) {
+        e = _jyotish_apparent_longitude(&v, planet, jd, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_f(v[0]); }
+    } else {
+        return 0 - 1;
+    }
+    return e;
+}
+
+# apparent: 1, or 0 for another function. Each row leaves no block behind.
+fn _par_apparent(fp, n): i64 {
+    var live = fl_live_count();
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var e = _par_apparent_place(fp, n, &err);
+    if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &text); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return e >= 0;
+}
+
+# sun, moon, planetary, aberration and apparent.
 fn _par_positions(fp, n): i64 {
+    if (n > 10 && memeq(fp, "apparent::", 10) == 1) { return _par_apparent(fp, n); }
     if (n > 12 && memeq(fp, "aberration::", 12) == 1) { return _par_aberration(fp, n); }
     if (n > 11 && memeq(fp, "planetary::", 11) == 1) { return _par_planetary(fp, n); }
     var jd: f64 = _par_f(0);

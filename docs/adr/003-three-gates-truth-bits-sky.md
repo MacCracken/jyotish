@@ -69,3 +69,10 @@ signatures, guards, check order, defaults, messages and the choice of theory.
   the argument of each term of a series.
 - A **search** may be off by the tolerance it documents, beside K: 1e-8 day for phases, seasons, ingresses and conjunctions of two bodies, 1e-6 day for stations,
   elongations and the Sun's conjunctions and oppositions, 2e-8 day for rising and setting.
+
+## Update (M4, 2026-12-20)
+
+**The sky gate is `scripts/oracle/sky.py`**, a step of `gates.sh`. It builds a program on the bundle, asks it for P7's 11,318 places and compares each with DE440 by
+P7's formulas, with nutation taken off. It runs on x86_64 ELF alone, since the bits gate holds the other targets to the same bits. **The bounds are fixed**, each body's
+rms and maximum as the port gave them, rounded up in the third decimal of an arcsecond, and are not raised. They are in the script and in
+[`port-parity.md`](../development/port-parity.md), beside 1.1.0's figures.

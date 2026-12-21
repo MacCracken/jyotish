@@ -263,6 +263,37 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M4 part 4 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `apparent` | 510 | the apparent places of the ten bodies at 18 dates over 1500–2500 and 1e300, where TOP2013 refuses the second pass of light-time; the places without nutation, the longitudes alone and the geometric places; NaN and an infinity; what is refused, with 1.1.0's messages |
+| `json` | +53 | `PositionType` as serde_json writes and reads it |
+
+**The sky gate**, `scripts/oracle/sky.py`: rms / max of Δλ cos β and Δβ in arcseconds against DE440, on one ecliptic and without nutation, over 1950–2050 and for Pluto
+over 1992–2026. 1.1.0's are P7's figures for its formulas on the same dates.
+
+| Body | Places | 1.1.0 | The port | Bound |
+|---|---:|---|---|---|
+| Sun | 920 | 0.038 / 0.115 | 0.036 / 0.120 | 0.036 / 0.121 |
+| Moon | 3,638 | 0.018 / 0.103 | 0.018 / 0.103 | 0.018 / 0.103 |
+| Mercury | 920 | 0.040 / 0.167 | 0.037 / 0.133 | 0.038 / 0.134 |
+| Venus | 919 | 0.062 / 0.389 | 0.050 / 0.230 | 0.051 / 0.230 |
+| Mars | 920 | 0.058 / 0.390 | 0.045 / 0.266 | 0.046 / 0.266 |
+| Jupiter | 920 | 0.014 / 0.040 | 0.012 / 0.037 | 0.013 / 0.037 |
+| Saturn | 920 | 0.010 / 0.045 | 0.008 / 0.041 | 0.009 / 0.041 |
+| Uranus | 920 | 0.185 / 0.645 | 0.192 / 0.664 | 0.192 / 0.665 |
+| Neptune | 919 | 0.064 / 0.125 | 0.062 / 0.125 | 0.062 / 0.126 |
+| Pluto | 322 | 0.308 / 1.039 | 0.297 / 1.012 | 0.298 / 1.013 |
+
+**What moved.** VSOP87D's added terms (A10) take the inner planets' worst places down by a fifth to two fifths. The equinox of now (A12) takes a bias of about 0.02″ off
+the outer planets' longitudes: Neptune's mean goes from −0.026″ to −0.004″, Saturn's from −0.006″ to 0.001″, Pluto's from −0.268″ to −0.243″. **Uranus's goes from 0.157″
+to 0.171″**: TOP2013, fitted to INPOP10a, has it that far ahead of DE440 over the century, and 1.1.0's error hid a little of it. Over 1968–2024, the span 1.1.0
+documents, the port's Uranus is 0.084″ rms, within its 0.108″. Pluto's worst place stays a hundredth of an arcsecond past the 1″ that 1.1.0 documents (A11).
+
+**Planted faults**: three in the bundle, all caught: one pass of light-time in place of six, a planet left on the equinox its light left it on, and a constant of
+aberration of 20.55″.
+
 ## M4 part 3 (2026-12-20)
 
 | Module | Rows | What |
