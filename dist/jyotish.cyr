@@ -36,6 +36,29 @@ const _JYOTISH_RADS_PER_DEG = 0.017453292519943295;
 # 180/π as Rust's f64::to_degrees has it: 180 divided by π's double, rounded once.
 const _JYOTISH_DEGS_PER_RAD = 57.29577951308232;
 
+# ── aberration.rs ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's C_AU_DAY: c · 86400 / au, both exact.
+const _JYOTISH_ABERRATION_C_AU_DAY = 173.14463267424034;
+
+# 1.1.0's ABERRATION_CONSTANT: Meeus, ch. 23.
+const _JYOTISH_ABERRATION_ABERRATION_CONSTANT = 20.49552;
+
+# 1.1.0's SUN_SCHWARZSCHILD_AU: ERFA SRS.
+const _JYOTISH_ABERRATION_SUN_SCHWARZSCHILD_AU = 0.0000000197412574336;
+
+# The longitude of the Earth's perihelion in degrees, its coefficient of T^0 (Meeus, ch. 23). 1.1.0 has the first
+# alone (ADR 002 A7).
+const _JYOTISH_ABERRATION_PERIHELION_0 = 102.93735;
+
+# The longitude of the Earth's perihelion in degrees, its coefficient of T^1 (Meeus, ch. 23). 1.1.0 has the first
+# alone (ADR 002 A7).
+const _JYOTISH_ABERRATION_PERIHELION_1 = 1.71946;
+
+# The longitude of the Earth's perihelion in degrees, its coefficient of T^2 (Meeus, ch. 23). 1.1.0 has the first
+# alone (ADR 002 A7).
+const _JYOTISH_ABERRATION_PERIHELION_2 = 0.00046;
+
 # ── calendar.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's J2000_0: by definition.
@@ -31415,6 +31438,170 @@ fn jyotish_sun_distance_au_meeus(jd: f64): f64 {
     return 1.000001018 * (1.0 - e * e) / (1.0 + e * cos_v);
 }
 
+# --- aberration.cyr ---
+
+# aberration.cyr — light-time, annual aberration, and the Sun's deflection of light.
+# spec: aberration.rs
+#
+# A body is seen where it was when its light left it, moved by the Earth's velocity by up to 20.5″, and bent away from
+# the Sun by 1.75″ at the limb and 4 mas a quarter of the sky from it.
+
+# ── from the Sun to the Earth ───────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out`, four f64s, the vector x, y, z from the Earth to a body and its length, in au. The body's heliocentric
+# place is `p_lon`, `p_lat`, `p_r` and the Earth's `e_lon`, `e_lat`, `e_r`, in degrees and au. The Earth's latitude is
+# an arcsecond, and leaving it out would cost up to 3″ in the latitude of a planet near by.
+fn _jyotish_geocentric_vector(out: *f64, p_lon: f64, p_lat: f64, p_r: f64, e_lon: f64, e_lat: f64, e_r: f64): i64 {
+    var sin_pl, cos_pl = _jyotish_sin_cos(jyotish_deg_to_rad(p_lon));
+    var sin_pb, cos_pb = _jyotish_sin_cos(jyotish_deg_to_rad(p_lat));
+    var sin_el, cos_el = _jyotish_sin_cos(jyotish_deg_to_rad(e_lon));
+    var sin_eb, cos_eb = _jyotish_sin_cos(jyotish_deg_to_rad(e_lat));
+    var x: f64 = p_r * cos_pb * cos_pl - e_r * cos_eb * cos_el;
+    var y: f64 = p_r * cos_pb * sin_pl - e_r * cos_eb * sin_el;
+    var z: f64 = p_r * sin_pb - e_r * sin_eb;
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+    out[3] = f64_sqrt(x * x + y * y + z * z);
+    return 0;
+}
+
+# (longitude in degrees in [0, 360), latitude in degrees) of the vector at `v`.
+#must_use
+fn _jyotish_vector_direction(v: *f64): (f64, f64) {
+    var x: f64 = v[0];
+    var y: f64 = v[1];
+    var lon: f64 = jyotish_rad_to_deg(_jyotish_atan2(y, x));
+    var lat: f64 = jyotish_rad_to_deg(_jyotish_atan2(v[2], f64_sqrt(x * x + y * y)));
+    return (jyotish_normalize_degrees(lon), lat);
+}
+
+# ── the Sun's deflection ────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts the cross product `a` × `b` at `out`, which is neither.
+fn _jyotish_cross(out: *f64, a: *f64, b: *f64): i64 {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+    return 0;
+}
+
+# Puts at `out` the direction `p` from the observer to a body as the Sun's gravity bends it, p + w p × (e × q) with
+# w = (2GM/c²) / (R q · (q + e)): SOFA's ld for one solar mass. `q` is the direction from the Sun to the body, `e` that
+# from the Sun to the observer, and `em` the distance R of the observer from the Sun in au; the directions are unit
+# vectors on any one frame. `out` may be `p`.
+fn _jyotish_deflect_by_sun(out: *f64, p: *f64, q: *f64, e: *f64, em: f64): i64 {
+    var most: f64 = _jyotish_max(em * em, 1.0);
+    var dlim: f64 = 0.000001 / most;
+    var qpe0: f64 = q[0] + e[0];
+    var qpe1: f64 = q[1] + e[1];
+    var qpe2: f64 = q[2] + e[2];
+    var along: f64 = _jyotish_max(q[0] * qpe0 + q[1] * qpe1 + q[2] * qpe2, dlim);
+    var w: f64 = _JYOTISH_ABERRATION_SUN_SCHWARZSCHILD_AU / em / along;
+    var eq: f64[3];
+    var peq: f64[3];
+    _jyotish_cross(&eq, e, q);
+    _jyotish_cross(&peq, p, &eq);
+    for (var k = 0; k < 3; k += 1) { out[k] = p[k] + w * peq[k]; }
+    return 0;
+}
+
+# ── light-time ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# How long light takes over `distance_au` au, in days: 499 s for one. The speed is the exact one in au a day, rounded
+# once (ADR 002 A8).
+#must_use
+fn jyotish_light_time(distance_au: f64): f64 {
+    return distance_au / _JYOTISH_ABERRATION_C_AU_DAY;
+}
+
+# What jyotish_light_time_correction asks its two functions: the heliocentric place at the JD `jd` of TT, which the
+# function writes to the other three: longitude and latitude in degrees, distance in au (ADR 007).
+struct JyotishPlaceCall { jd: f64; lon_deg: f64; lat_deg: f64; radius_au: f64; }
+
+# Asks `cb` for the place at `jd`, into `call`: the code it returns.
+fn _jyotish_ask_place(cb: *fn, ctx, call: *JyotishPlaceCall, jd: f64): i64 {
+    call.jd = jd;
+    call.lon_deg = 0.0;                     # lit: a start, which the function sets
+    call.lat_deg = 0.0;                     # lit: likewise
+    call.radius_au = 0.0;                   # lit: likewise
+    return callptr(cb, ctx, call);
+}
+
+# Puts at `out`, four f64s, the geocentric place of a body corrected for light-time at the JD `jd` of TT: its longitude
+# in degrees in [0, 360), its latitude in degrees, its distance in au, and the light-time in days. The body is where it
+# was when its light left it, found in three passes, and the Earth where it is at `jd`.
+#
+# `planet_at` and `earth_at` are functions `fn cb(ctx, call: *JyotishPlaceCall): i64` that fill what is at `call` and
+# return JYOTISH_ERR_NONE; each is given its own context, `planet_ctx` or `earth_ctx`, untouched. A null function is
+# JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`, which may be 0. Any other code that one of them returns comes
+# straight back, with `err` left to it. On either, `out` is as it was.
+fn jyotish_light_time_correction(out: *f64, jd: f64, planet_at: *fn, planet_ctx, earth_at: *fn, earth_ctx,
+  err: *JyotishError): i64 {
+    if (planet_at == 0 || earth_at == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "light_time_correction needs both of its functions",
+          0, 0);
+    }
+    var e: JyotishPlaceCall;
+    var p: JyotishPlaceCall;
+    var code = _jyotish_ask_place(earth_at, earth_ctx, &e, jd);
+    if (code != JYOTISH_ERR_NONE) { return code; }
+    var v: f64[4];
+    var tau: f64 = 0.0;                     # lit: the first question is at `jd` itself
+    for (var pass = 0; pass < 4; pass += 1) {
+        var at: f64 = jd;
+        if (pass > 0) { at = jd - tau; }
+        code = _jyotish_ask_place(planet_at, planet_ctx, &p, at);
+        if (code != JYOTISH_ERR_NONE) { return code; }
+        _jyotish_geocentric_vector(&v, p.lon_deg, p.lat_deg, p.radius_au, e.lon_deg, e.lat_deg, e.radius_au);
+        tau = jyotish_light_time(v[3]);
+    }
+    var lon, lat = _jyotish_vector_direction(&v);
+    out[0] = lon;
+    out[1] = lat;
+    out[2] = v[3];
+    out[3] = tau;
+    return JYOTISH_ERR_NONE;
+}
+
+# ── annual aberration ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# The annual aberration (Δλ, Δβ) in degrees, to add to a geometric place, at the JD `jd_tt` of TT (Meeus 23.2).
+# `sun_lon` is the Sun's geometric longitude, `obj_lon` and `obj_lat` the body's, all in degrees. The eccentricity and
+# perihelion of the Earth's orbit are those of the date, where 1.1.0 has J2000.0's (ADR 002 A7): hence `jd_tt`, which
+# 1.1.0 does not take (row 17). `obliquity` is not used, as in 1.1.0, which keeps it for a fuller theory.
+#must_use
+fn jyotish_annual_aberration(sun_lon: f64, obj_lon: f64, obj_lat: f64, obliquity: f64, jd_tt: f64): (f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd_tt);
+    var sun_r: f64 = jyotish_deg_to_rad(sun_lon);
+    var lon_r: f64 = jyotish_deg_to_rad(obj_lon);
+    var lat_r: f64 = jyotish_deg_to_rad(obj_lat);
+    var e: f64 = _jyotish_sun_eccentricity(t);
+    var peri_deg: f64 = (_JYOTISH_ABERRATION_PERIHELION_2 * t + _JYOTISH_ABERRATION_PERIHELION_1) * t
+    + _JYOTISH_ABERRATION_PERIHELION_0;
+    var peri: f64 = jyotish_deg_to_rad(peri_deg);
+    var kappa: f64 = _JYOTISH_ABERRATION_ABERRATION_CONSTANT / 3600.0;
+
+    # A guard at the ecliptic's poles, where cos β is 0.
+    var sin_lat, cos_lat = _jyotish_sin_cos(lat_r);
+    var safe: f64 = cos_lat;
+    if (f64_abs(cos_lat) < 0.0000000001) { safe = _jyotish_copysign(0.0000000001, cos_lat); }
+
+    var sin_sun, cos_sun = _jyotish_sin_cos(sun_r - lon_r);
+    var sin_peri, cos_peri = _jyotish_sin_cos(peri - lon_r);
+    var delta_lon: f64 = (-kappa * cos_sun / safe) + (kappa * e * cos_peri / safe);
+    var delta_lat: f64 = -kappa * sin_lat * (sin_sun - e * sin_peri);
+    return (delta_lon, delta_lat);
+}
+
+# The place (longitude in [0, 360), latitude) in degrees of `geo_lon`, `geo_lat` with the annual aberration added. The
+# rest is jyotish_annual_aberration's.
+#must_use
+fn jyotish_apply_aberration(geo_lon: f64, geo_lat: f64, sun_lon: f64, obliquity: f64, jd_tt: f64): (f64, f64) {
+    var dlon, dlat = jyotish_annual_aberration(sun_lon, geo_lon, geo_lat, obliquity, jd_tt);
+    return (jyotish_normalize_degrees(geo_lon + dlon), geo_lat + dlat);
+}
+
 # --- moon_tables.cyr ---
 
 # GENERATED by scripts/oracle/gen.py. Do not edit.
@@ -31972,16 +32159,10 @@ fn _jyotish_heliocentric_on(out: *f64, planet, jd: f64, jd_equinox: f64, err: *J
 #must_use
 fn _jyotish_heliocentric_to_geocentric(h_lon: f64, h_lat: f64, h_r: f64, e_lon: f64, e_lat: f64,
   e_r: f64): (f64, f64, f64) {
-    var sin_hl, cos_hl = _jyotish_sin_cos(jyotish_deg_to_rad(h_lon));
-    var sin_hb, cos_hb = _jyotish_sin_cos(jyotish_deg_to_rad(h_lat));
-    var sin_el, cos_el = _jyotish_sin_cos(jyotish_deg_to_rad(e_lon));
-    var sin_eb, cos_eb = _jyotish_sin_cos(jyotish_deg_to_rad(e_lat));
-    var x: f64 = h_r * cos_hb * cos_hl - e_r * cos_eb * cos_el;
-    var y: f64 = h_r * cos_hb * sin_hl - e_r * cos_eb * sin_el;
-    var z: f64 = h_r * sin_hb - e_r * sin_eb;
-    var lon: f64 = jyotish_rad_to_deg(_jyotish_atan2(y, x));
-    var lat: f64 = jyotish_rad_to_deg(_jyotish_atan2(z, f64_sqrt(x * x + y * y)));
-    return (jyotish_normalize_degrees(lon), lat, f64_sqrt(x * x + y * y + z * z));
+    var v: f64[4];
+    _jyotish_geocentric_vector(&v, h_lon, h_lat, h_r, e_lon, e_lat, e_r);
+    var lon, lat = _jyotish_vector_direction(&v);
+    return (lon, lat, v[3]);
 }
 
 # Puts at `out` the geocentric place of `planet` at `jd`, the Earth's heliocentric one being `e_lon`, `e_lat`, `e_r`.

@@ -34,8 +34,8 @@ gated.
 | `apparent_mars` | 64.05 µs | — |
 | `apparent_sun` | 14.38 µs | — |
 | `apparent_moon` | 42.81 µs | — |
-| `apply_aberration` | 192.3 ns | — |
-| `light_time_correction` | 133.76 µs | — |
+| `apply_aberration` | 192.3 ns | 300 ns |
+| `light_time_correction` | 133.76 µs | 469 µs |
 | `placidus_houses` | 3.77 µs | — |
 | `whole_sign_houses` | 283.5 ns | — |
 | `sun_rise_set` | 20.19 µs | — |
@@ -83,3 +83,6 @@ gated.
 - **M4 parts 1 and 2, 2026-12-20** (`tests/sun.bcyr`, `tests/moon.bcyr`, `tests/planetary.bcyr`; the least window, load average 3.3, falling, with another
   program's work beside it): the Sun's and the Moon's two each, `mars_position` and `all_planet_positions`. P6's floors are 15.7, 25.9, 25.2, 47.6, 96.7 and
   625.2 µs. The last is under its floor because the port evaluates the Earth once for the eight planets, where 1.1.0, and so P6's count, does it eight times.
+- **M4 part 3, 2026-12-20** (`tests/aberration.bcyr`; load average 3.2, another program's work beside it; a second run gave 318 ns and 499 µs): `apply_aberration`,
+  P6's floor for which is 240 ns, three sin_cos; and `light_time_correction`, whose two functions are 1.1.0's bench's: Mars's geocentric place, asked four times, and
+  the Earth's, once.

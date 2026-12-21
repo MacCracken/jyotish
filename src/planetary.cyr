@@ -60,16 +60,10 @@ fn _jyotish_heliocentric_on(out: *f64, planet, jd: f64, jd_equinox: f64, err: *J
 #must_use
 fn _jyotish_heliocentric_to_geocentric(h_lon: f64, h_lat: f64, h_r: f64, e_lon: f64, e_lat: f64,
   e_r: f64): (f64, f64, f64) {
-    var sin_hl, cos_hl = _jyotish_sin_cos(jyotish_deg_to_rad(h_lon));
-    var sin_hb, cos_hb = _jyotish_sin_cos(jyotish_deg_to_rad(h_lat));
-    var sin_el, cos_el = _jyotish_sin_cos(jyotish_deg_to_rad(e_lon));
-    var sin_eb, cos_eb = _jyotish_sin_cos(jyotish_deg_to_rad(e_lat));
-    var x: f64 = h_r * cos_hb * cos_hl - e_r * cos_eb * cos_el;
-    var y: f64 = h_r * cos_hb * sin_hl - e_r * cos_eb * sin_el;
-    var z: f64 = h_r * sin_hb - e_r * sin_eb;
-    var lon: f64 = jyotish_rad_to_deg(_jyotish_atan2(y, x));
-    var lat: f64 = jyotish_rad_to_deg(_jyotish_atan2(z, f64_sqrt(x * x + y * y)));
-    return (jyotish_normalize_degrees(lon), lat, f64_sqrt(x * x + y * y + z * z));
+    var v: f64[4];
+    _jyotish_geocentric_vector(&v, h_lon, h_lat, h_r, e_lon, e_lat, e_r);
+    var lon, lat = _jyotish_vector_direction(&v);
+    return (lon, lat, v[3]);
 }
 
 # Puts at `out` the geocentric place of `planet` at `jd`, the Earth's heliocentric one being `e_lon`, `e_lat`, `e_r`.

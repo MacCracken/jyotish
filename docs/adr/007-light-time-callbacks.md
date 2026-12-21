@@ -28,3 +28,11 @@ Each of the two callbacks has its own `ctx`. A null callback is `JYOTISH_ERR_INV
 ## Alternatives considered
 
 - **`cb(jd, out)`, with no context.** Rejected: a plain function could not know which planet it is for.
+
+## Update (M4, 2026-12-20)
+
+**A callback's code comes back.** A function returns `JYOTISH_ERR_NONE`, and any other code ends the correction and is returned, with the result as it was, as the
+root finder does with its own (`_jyotish_find_root`). 1.1.0's closures cannot fail, and unwrap what can; here a planet's refusal reaches the caller.
+
+**The record's type goes on the parameter**: `fn cb(ctx, call: *JyotishPlaceCall): i64`. Assigning the untyped word to a typed pointer inside the function works too,
+but draws the compiler's `assigning non-pointer to typed pointer`.

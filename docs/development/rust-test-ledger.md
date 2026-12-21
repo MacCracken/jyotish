@@ -5,14 +5,14 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**134 of 404 tests, 0 of 114 documentation examples, 23 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**140 of 404 tests, 0 of 114 documentation examples, 25 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
-| M4 | 27 of 48 |  | 6 of 11 |
+| M4 | 33 of 48 |  | 8 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
@@ -21,12 +21,12 @@
 
 | File | Name | Milestone | Ported by |
 |---|---|---|---|
-| `src/aberration.rs` | `light_time_sun` | M4 | — |
-| `src/aberration.rs` | `light_time_jupiter` | M4 | — |
-| `src/aberration.rs` | `aberration_magnitude` | M4 | — |
-| `src/aberration.rs` | `aberration_zero_latitude` | M4 | — |
-| `src/aberration.rs` | `apply_aberration_roundtrip` | M4 | — |
-| `src/aberration.rs` | `light_time_correction_basic` | M4 | — |
+| `src/aberration.rs` | `light_time_sun` | M4 | `tests/aberration.tcyr:33` |
+| `src/aberration.rs` | `light_time_jupiter` | M4 | `tests/aberration.tcyr:33` |
+| `src/aberration.rs` | `aberration_magnitude` | M4 | `tests/aberration.tcyr:41` |
+| `src/aberration.rs` | `aberration_zero_latitude` | M4 | `tests/aberration.tcyr:41` |
+| `src/aberration.rs` | `apply_aberration_roundtrip` | M4 | `tests/aberration.tcyr:41` |
+| `src/aberration.rs` | `light_time_correction_basic` | M4 | `tests/aberration.tcyr:75` |
 | `src/apparent.rs` | `apparent_mars` | M4 | — |
 | `src/apparent.rs` | `apparent_vs_geometric_differs` | M4 | — |
 | `src/apparent.rs` | `apparent_sun_tagged` | M4 | — |
@@ -275,18 +275,18 @@
 | `src/planet.rs` | `planet_display` | M1 | `tests/planet.tcyr:32` |
 | `src/planet.rs` | `planet_serde_roundtrip` | M1 | `tests/planet.tcyr:47` |
 | `src/planet.rs` | `position_serde_roundtrip` | M1 | `tests/planet.tcyr:60` |
-| `src/planetary.rs` | `kepler_circular_orbit` | M4 | `tests/planetary.tcyr:40` |
-| `src/planetary.rs` | `kepler_small_eccentricity` | M4 | `tests/planetary.tcyr:40` |
-| `src/planetary.rs` | `kepler_high_eccentricity` | M4 | `tests/planetary.tcyr:40` |
-| `src/planetary.rs` | `compute_venus_j2000` | M4 | `tests/planetary.tcyr:60` |
-| `src/planetary.rs` | `compute_mars_j2000` | M4 | `tests/planetary.tcyr:60` |
-| `src/planetary.rs` | `compute_jupiter_j2000` | M4 | `tests/planetary.tcyr:60` |
-| `src/planetary.rs` | `compute_all_planets` | M4 | `tests/planetary.tcyr:76` |
-| `src/planetary.rs` | `compute_pluto_high_eccentricity` | M4 | `tests/planetary.tcyr:61` |
-| `src/planetary.rs` | `heliocentric_dispatch` | M4 | `tests/planetary.tcyr:99` |
-| `src/planetary.rs` | `sun_moon_rejected` | M4 | `tests/planetary.tcyr:150` |
-| `src/planetary.rs` | `positions_vary_over_time` | M4 | `tests/planetary.tcyr:76` |
-| `src/planetary.rs` | `outer_planets_reasonable_distances` | M4 | `tests/planetary.tcyr:61` |
+| `src/planetary.rs` | `kepler_circular_orbit` | M4 | `tests/planetary.tcyr:41` |
+| `src/planetary.rs` | `kepler_small_eccentricity` | M4 | `tests/planetary.tcyr:41` |
+| `src/planetary.rs` | `kepler_high_eccentricity` | M4 | `tests/planetary.tcyr:41` |
+| `src/planetary.rs` | `compute_venus_j2000` | M4 | `tests/planetary.tcyr:61` |
+| `src/planetary.rs` | `compute_mars_j2000` | M4 | `tests/planetary.tcyr:61` |
+| `src/planetary.rs` | `compute_jupiter_j2000` | M4 | `tests/planetary.tcyr:61` |
+| `src/planetary.rs` | `compute_all_planets` | M4 | `tests/planetary.tcyr:77` |
+| `src/planetary.rs` | `compute_pluto_high_eccentricity` | M4 | `tests/planetary.tcyr:62` |
+| `src/planetary.rs` | `heliocentric_dispatch` | M4 | `tests/planetary.tcyr:100` |
+| `src/planetary.rs` | `sun_moon_rejected` | M4 | `tests/planetary.tcyr:151` |
+| `src/planetary.rs` | `positions_vary_over_time` | M4 | `tests/planetary.tcyr:77` |
+| `src/planetary.rs` | `outer_planets_reasonable_distances` | M4 | `tests/planetary.tcyr:62` |
 | `src/refraction.rs` | `bennett_at_horizon` | M5 | — |
 | `src/refraction.rs` | `bennett_at_zenith` | M5 | — |
 | `src/refraction.rs` | `bennett_at_10_degrees` | M5 | — |
@@ -564,8 +564,8 @@
 | `benches/benchmarks.rs` | `apparent_mars` | M4 | — |
 | `benches/benchmarks.rs` | `apparent_sun` | M4 | — |
 | `benches/benchmarks.rs` | `apparent_moon` | M4 | — |
-| `benches/benchmarks.rs` | `apply_aberration` | M4 | — |
-| `benches/benchmarks.rs` | `light_time_correction` | M4 | — |
+| `benches/benchmarks.rs` | `apply_aberration` | M4 | `tests/aberration.bcyr:2` |
+| `benches/benchmarks.rs` | `light_time_correction` | M4 | `tests/aberration.bcyr:2` |
 | `benches/benchmarks.rs` | `placidus_houses` | M5 | — |
 | `benches/benchmarks.rs` | `whole_sign_houses` | M5 | — |
 | `benches/benchmarks.rs` | `sun_rise_set` | M6 | — |

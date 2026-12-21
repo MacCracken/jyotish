@@ -72,6 +72,7 @@ SCALAR = ("f64", "i64", "u64", "i32", "u32", "usize")
 # The port's own constants of a module: the numbers of a formula ADR 002 repairs, from the model, which has them from their sources.
 # file: [(name, value, description)]
 def port_constants():
+    from model import aberration as AB
     from model import calendar as CA
     from model import delta_t as DT
     from model import frames as FR
@@ -85,6 +86,8 @@ def port_constants():
                         "seconds a year squared (ADR 002 A4)."),
                        ("CORRECTION_ORIGIN", float(P.espenak_meeus()["correction"][1]), "The year from which that correction is counted.")],
         "nutation.rs": meeus,
+        "aberration.rs": [(f"PERIHELION_{k}", AB.SUN["perihelion"][k], f"The longitude of the Earth's perihelion in degrees, its coefficient of T^{k} (Meeus, ch. 23). 1.1.0 "
+                           "has the first alone (ADR 002 A7).") for k in range(3)],
         "frames.rs": [(f"DP_{k + 1}", float(FR.DP[k]), f"The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of "
                        f"t^{k + 1}: the exact difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).") for k in range(5)],
     }
@@ -567,9 +570,9 @@ COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": pari
              "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file, "src/planetary_tables.cyr": planetary_tables_file,
              **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
-           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary)
+           EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
-            "sun", "moon", "planetary")   # tests/golden/modules.txt
+            "sun", "moon", "planetary", "aberration")   # tests/golden/modules.txt
 
 
 def committed():

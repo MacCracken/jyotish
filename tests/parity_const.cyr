@@ -22,6 +22,30 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_DEGS_PER_RAD;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "aberration.rs::C_AU_DAY") == 1) {
+        x = _JYOTISH_ABERRATION_C_AU_DAY;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "aberration.rs::ABERRATION_CONSTANT") == 1) {
+        x = _JYOTISH_ABERRATION_ABERRATION_CONSTANT;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "aberration.rs::SUN_SCHWARZSCHILD_AU") == 1) {
+        x = _JYOTISH_ABERRATION_SUN_SCHWARZSCHILD_AU;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "aberration.rs::PERIHELION_0") == 1) {
+        x = _JYOTISH_ABERRATION_PERIHELION_0;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "aberration.rs::PERIHELION_1") == 1) {
+        x = _JYOTISH_ABERRATION_PERIHELION_1;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "aberration.rs::PERIHELION_2") == 1) {
+        x = _JYOTISH_ABERRATION_PERIHELION_2;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "calendar.rs::J2000_0") == 1) {
         x = JYOTISH_J2000_0;
         return (1, load64(&x));

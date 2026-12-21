@@ -263,6 +263,12 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M4 part 3 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `aberration` | 997 | light-time at 66 distances; the Sun's deflection of 203 directions, 80 of them within 0.1 rad of the Sun, one straight behind it and one a NaN; annual aberration and a place with it added at 258, the ecliptic's poles, −2000 to 6000, NaN and an infinity among them; the light-time correction of 152 orbits; the vector from the Earth at 60 places |
+
 ## M4 part 2 (2026-12-20)
 
 | Module | Rows | What |

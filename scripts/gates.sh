@@ -53,6 +53,7 @@ took() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
 BIG_TABLES="tests/parity.tcyr tests/vsop87.tcyr tests/vsop87.bcyr tests/top2013.tcyr tests/top2013.bcyr"
 BIG_TABLES+=" tests/elp2000.tcyr tests/elp2000.bcyr tests/sun.tcyr tests/sun.bcyr tests/moon.tcyr tests/moon.bcyr"
 BIG_TABLES+=" tests/planetary.tcyr tests/planetary.bcyr tests/logging.tcyr"
+BIG_TABLES+=" tests/aberration.tcyr tests/aberration.bcyr"
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }

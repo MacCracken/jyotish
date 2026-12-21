@@ -26,6 +26,7 @@ include "src/top2013_neptune.cyr"
 include "src/top2013_pluto.cyr"
 include "src/top2013.cyr"
 include "src/sun.cyr"
+include "src/aberration.cyr"
 include "src/planetary_tables.cyr"
 include "src/planetary.cyr"
 

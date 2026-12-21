@@ -62,6 +62,9 @@ release milestone.
 - **M4 part 2, the planets**: `src/planetary.cyr`, the geocentric places of Mercury to Pluto, one or all eight, and those of the Keplerian orbits with JPL's mean
   elements, generated. The Earth is evaluated once for all eight. 1.1.0's event of a Kepler solver that does not converge is in, under `-D JYOTISH_LOGGING`. 1,255
   golden rows replay bit for bit; 1.1.0's 12 tests of the module and its two benches are ported.
+- **M4 part 3, light-time and aberration**: `src/aberration.cyr`. `jyotish_annual_aberration` and `jyotish_apply_aberration` take the date, for the Earth's orbit of
+  the date (ADR 002 A7, row 17), and `jyotish_light_time_correction` takes two callbacks with a context each (ADR 007). 997 golden rows replay bit for bit;
+  1.1.0's 6 tests of the module and its two benches are ported.
 
 ### Changed
 

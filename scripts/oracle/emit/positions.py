@@ -1,5 +1,5 @@
-"""The golden modules `sun`, `moon` and `planetary`: the geometric places, the equation of time and the Meeus forms, by their models, which the
-truth gate holds to the exact values. Class C; the refusals, with 1.1.0's messages, class A. A position is its body, its three numbers and its
+"""The golden modules `sun`, `moon`, `planetary` and `aberration`: the geometric places, the equation of time, the Meeus forms, light-time and
+aberration, by their models, which the truth gate holds to the exact values. Class C; the refusals, with 1.1.0's messages, class A. A position is its body, its three numbers and its
 timestamp.
 """
 import functools
@@ -8,6 +8,7 @@ import random
 
 import golden as G
 from emit.calendar import outcome
+from model import aberration as AB
 from model import elp2000 as EM
 from model import moon as MO
 from model import planetary as PL
@@ -93,4 +94,56 @@ def emit_planetary():
     anomalies = [(1.5, 0.0), (1.0, 0.01), (0.5, 0.9), (0.0, 1.0), (math.nan, 0.1), (math.inf, 0.2), (3.0, 1.0), (0.001, 0.999)]
     for x, e in anomalies + [(rng.uniform(-7.0, 7.0), rng.uniform(0.0, 0.97)) for _ in range(120)]:
         m.row("planetary::solve_kepler", "C", f(x, e), f(PL.solve_kepler(x, e)))
+    return m
+
+
+def direction(rng):
+    z, t = rng.uniform(-1.0, 1.0), rng.uniform(0.0, 2.0 * math.pi)
+    s = math.sqrt(1.0 - z * z)
+    return s * math.cos(t), s * math.sin(t), z
+
+
+def unit(v):
+    n = math.dist(v, (0.0, 0.0, 0.0))
+    return tuple(x / n for x in v)
+
+
+def orbit_at(*c):
+    """A heliocentric place that moves evenly: (λ, β, r) at J2000.0, each with its rate a day. The dispatcher has the same."""
+    return lambda t: (c[0] + c[1] * (t - 2451545.0), c[2] + c[3] * (t - 2451545.0), c[4] + c[5] * (t - 2451545.0))
+
+
+def emit_aberration():
+    m = G.Module("aberration")
+    rng = random.Random(23)
+    for d in [0.0, -0.0, 1.0, 5.0, math.nan, math.inf] + [10.0 ** rng.uniform(-3.0, 2.0) for _ in range(60)]:
+        m.row("aberration::light_time", "B", f(d), f(AB.light_time(d)))
+    for k in range(200):
+        em, d, e = rng.uniform(0.98, 1.02), 10.0 ** rng.uniform(-0.5, 1.6), direction(rng)
+        p = direction(rng)
+        if k % 5 < 2:                                                         # beside the Sun, the limb and closer
+            p = unit(tuple(-a + 10.0 ** rng.uniform(-4.0, -1.0) * b for a, b in zip(e, p)))
+        q = unit(tuple(a * em + b * d for a, b in zip(e, p)))
+        m.row("aberration::deflect_by_sun", "B", f(*p, *q, *e, em), f(*AB.deflect_by_sun(p, q, e, em)))
+    for p, q, e, em in (((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), (-1.0, 0.0, 0.0), 1.0), ((0.0, 1.0, 0.0), (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), 0.5),
+                        ((math.nan, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), 1.0)):
+        m.row("aberration::deflect_by_sun", "B", f(*p, *q, *e, em), f(*AB.deflect_by_sun(p, q, e, em)))
+    places = [(280.0, 100.0, 5.0, 23.44, 2451545.0), (280.0, 100.0, 0.0, 23.44, 2451545.0), (45.0, 45.0, 90.0, 23.44, 2451545.0), (45.0, 45.0, -90.0, 23.44, 2451545.0),
+              (0.0, 0.0, 89.9999999999, 23.44, 2268923.5), (10.0, 20.0, 1.0, 23.44, math.nan), (math.inf, 0.0, 0.0, 23.44, 2451545.0), (10.0, 20.0, 1.0, math.nan, 2451545.0)]
+    places += [(rng.uniform(-360.0, 720.0), rng.uniform(-360.0, 720.0), rng.choice((rng.uniform(-8.0, 8.0), rng.uniform(-89.0, 89.0))), rng.uniform(22.0, 25.0),
+                rng.choice((rng.uniform(2268923.5, 2634166.5), rng.uniform(990557.5, 3912515.5)))) for _ in range(250)]
+    for sun, lon, lat, eps, jd in places:
+        m.row("aberration::annual_aberration", "C", f(sun, lon, lat, eps, jd), f(*AB.annual_aberration(sun, lon, lat, eps, jd)))
+        m.row("aberration::apply_aberration", "C", f(lon, lat, sun, eps, jd), f(*AB.apply_aberration(lon, lat, sun, eps, jd)))
+    orbits = [(2451545.0, 100.0, 0.0, 2.0, 0.0, 1.5, 0.0, 280.0, 0.0, 0.0, 0.0, 1.0, 0.0), (math.nan, 100.0, 0.1, 2.0, 0.0, 1.5, 0.0, 280.0, 1.0, 0.0, 0.0, 1.0, 0.0)]
+    for _ in range(150):
+        row = [rng.uniform(2400000.5, 2500000.5)]
+        for a in (10.0 ** rng.uniform(-0.5, 1.6), rng.uniform(0.98, 1.02)):
+            row += [rng.uniform(0.0, 360.0), 0.9856 / (a * math.sqrt(a)), rng.uniform(-7.0, 7.0), rng.uniform(-1e-6, 1e-6), a, rng.uniform(-1e-7, 1e-7) * a]
+        orbits.append(tuple(row))
+    for jd, *c in orbits:
+        m.row("aberration::light_time_correction", "C", f(jd, *c), f(*AB.light_time_correction(jd, orbit_at(*c[:6]), orbit_at(*c[6:]))))
+    for v in [tuple(c) for c in ((rng.uniform(0.0, 360.0), rng.uniform(-20.0, 20.0), rng.uniform(0.3, 50.0), rng.uniform(0.0, 360.0), rng.uniform(-0.01, 0.01), rng.uniform(0.98, 1.02))
+                                 for _ in range(60))]:
+        m.row("aberration::geocentric_vector", "C", f(*v), f(*AB.geocentric_vector(*v)))
     return m

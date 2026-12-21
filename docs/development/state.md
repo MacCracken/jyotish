@@ -30,11 +30,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M3 part 2: `top2013` | done 2026-12-20 (ba30e2f) |
 | M3 part 3: `elp2000` | done 2026-12-20 (1445152) |
 | M4 part 1: `sun` and `moon` | done 2026-12-20 (e8ddc1b) |
-| M4 part 2: `planetary` | done 2026-12-20, not yet committed |
-| M4, the rest: `aberration`, `apparent`, the sky gate | — |
+| M4 part 2: `planetary` | done 2026-12-20 (9740f00) |
+| M4 part 3: `aberration` | done 2026-12-20, not yet committed |
+| M4 part 4: `apparent`, the sky gate | — |
 | M5–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M4 part 3, 2026-12-20
+
+- **`src/aberration.cyr`**: light-time and its correction, annual aberration, and the Sun's deflection of light. The aberration takes the eccentricity and perihelion
+  of the date (A7), with the date as a fifth argument (row 17), and the speed of light is the exact one in au a day (A8). The vector from the Earth to a body, which
+  1.1.0 writes out here and in `planetary`, is here for both.
+- **The light-time callbacks** are ADR 007's, `fn cb(ctx, call: *JyotishPlaceCall): i64`. A code other than none that one returns comes straight back, as from the
+  root finder's, so a planet's refusal is not lost; the ADR has it now. The record's type goes on the parameter: assigning an untyped word to a typed pointer inside
+  the function draws a compiler warning.
+- **The bits gate**: 34,643 rows, 997 of them `aberration`'s, none of `planetary`'s moved. **Tests**: 1.1.0's 6, and one group for the callbacks. **Benches**:
+  `apply_aberration` 300 ns (1.1.0's record 192 ns) and `light_time_correction` 469 µs (134 µs), which is four places of Mars and one of the Earth.
 
 ### M4 part 2, 2026-12-20
 
@@ -259,13 +271,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 31 files in `[lib]`, through M4 part 2: 3,471 lines by hand, and 28,513 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 32 files in `[lib]`, through M4 part 3: 3,626 lines by hand, and 28,536 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon and JPL's mean elements). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-17 suites, 463 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 134 are ported, and 23
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 33,640 rows, bit for bit.
+18 suites, 482 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 140 are ported, and 25
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 34,643 rows, bit for bit.
 
 ## Dependencies
 
@@ -279,8 +291,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M4 part 3**: `aberration`, with Meeus's terms in T (A7) and the light-time callbacks (ADR 007). Then `apparent` (A12, A13), and with it the sky gate, which
-compares with DE440 and DE441 (ADR 003). These are the first of the repairs that move an apparent place.
+**M4 part 4**: `apparent`, a body's place as it is seen, with the equinox of now (A12) and the light-time to its last digit (A13); and with it the sky gate, which
+compares with DE440 and DE441 (ADR 003), and 1.1.0's `tests/accuracy.rs`. That ends M4.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

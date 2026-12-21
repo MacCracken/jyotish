@@ -17,6 +17,29 @@ const _JYOTISH_RADS_PER_DEG = 0.017453292519943295;
 # 180/π as Rust's f64::to_degrees has it: 180 divided by π's double, rounded once.
 const _JYOTISH_DEGS_PER_RAD = 57.29577951308232;
 
+# ── aberration.rs ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's C_AU_DAY: c · 86400 / au, both exact.
+const _JYOTISH_ABERRATION_C_AU_DAY = 173.14463267424034;
+
+# 1.1.0's ABERRATION_CONSTANT: Meeus, ch. 23.
+const _JYOTISH_ABERRATION_ABERRATION_CONSTANT = 20.49552;
+
+# 1.1.0's SUN_SCHWARZSCHILD_AU: ERFA SRS.
+const _JYOTISH_ABERRATION_SUN_SCHWARZSCHILD_AU = 0.0000000197412574336;
+
+# The longitude of the Earth's perihelion in degrees, its coefficient of T^0 (Meeus, ch. 23). 1.1.0 has the first
+# alone (ADR 002 A7).
+const _JYOTISH_ABERRATION_PERIHELION_0 = 102.93735;
+
+# The longitude of the Earth's perihelion in degrees, its coefficient of T^1 (Meeus, ch. 23). 1.1.0 has the first
+# alone (ADR 002 A7).
+const _JYOTISH_ABERRATION_PERIHELION_1 = 1.71946;
+
+# The longitude of the Earth's perihelion in degrees, its coefficient of T^2 (Meeus, ch. 23). 1.1.0 has the first
+# alone (ADR 002 A7).
+const _JYOTISH_ABERRATION_PERIHELION_2 = 0.00046;
+
 # ── calendar.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's J2000_0: by definition.

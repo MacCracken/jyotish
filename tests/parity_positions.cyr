@@ -1,5 +1,6 @@
-# parity_positions.cyr — the dispatchers of the golden modules `sun`, `moon` and `planetary` for tests/parity.tcyr. A
-# position is its body, its three numbers and its timestamp. A refusal is its variant and its Display text.
+# parity_positions.cyr — the dispatchers of the golden modules `sun`, `moon`, `planetary` and `aberration` for
+# tests/parity.tcyr. A position is its body, its three numbers and its timestamp. A refusal is its variant and its
+# Display text.
 
 # Records a position.
 fn _par_got_position(p: *JyotishPlanetaryPosition): i64 {
@@ -104,8 +105,56 @@ fn _par_planetary(fp, n): i64 {
     return e >= 0;
 }
 
-# sun, moon and planetary.
+# A heliocentric place that moves evenly: `c` has the longitude, latitude and distance at J2000.0, each with its rate
+# a day.
+fn _par_orbit(c: *f64, p: *JyotishPlaceCall): i64 {
+    var days: f64 = p.jd - 2451545.0;
+    p.lon_deg = c[0] + c[1] * days;
+    p.lat_deg = c[2] + c[3] * days;
+    p.radius_au = c[4] + c[5] * days;
+    return JYOTISH_ERR_NONE;
+}
+
+# aberration: 1, or 0 for another function.
+fn _par_aberration(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    var z: f64 = _par_f(2);
+    var u: f64 = _par_f(3);
+    var w: f64 = _par_f(4);
+    var row: f64[13];
+    var v: f64[4];
+    if (_par_eq(fp, n, "aberration::light_time") == 1) { return 1 + _par_got_f(jyotish_light_time(x)); }
+    if (_par_eq(fp, n, "aberration::annual_aberration") == 1) {
+        var dlon, dlat = jyotish_annual_aberration(x, y, z, u, w);
+        return 1 + _par_got_f2(dlon, dlat);
+    }
+    if (_par_eq(fp, n, "aberration::apply_aberration") == 1) {
+        var lon, lat = jyotish_apply_aberration(x, y, z, u, w);
+        return 1 + _par_got_f2(lon, lat);
+    }
+    if (_par_eq(fp, n, "aberration::geocentric_vector") == 1) {
+        _jyotish_geocentric_vector(&v, x, y, z, u, w, _par_f(5));
+        return 1 + _par_got_vector(&v) + _par_got_f(v[3]);
+    }
+    if (_par_eq(fp, n, "aberration::deflect_by_sun") == 1) {
+        for (var k = 0; k < 10; k += 1) { row[k] = _par_f(k); }
+        var from: *f64 = &row;
+        _jyotish_deflect_by_sun(from, from, from + 3, from + 6, row[9]);
+        return 1 + _par_got_vector(from);
+    }
+    if (_par_eq(fp, n, "aberration::light_time_correction") == 1) {
+        for (var j = 0; j < 13; j += 1) { row[j] = _par_f(j); }
+        var c: *f64 = &row;
+        jyotish_light_time_correction(&v, x, &_par_orbit, c + 1, &_par_orbit, c + 7, 0);
+        return 1 + _par_got_vector(&v) + _par_got_f(v[3]);
+    }
+    return 0;
+}
+
+# sun, moon, planetary and aberration.
 fn _par_positions(fp, n): i64 {
+    if (n > 12 && memeq(fp, "aberration::", 12) == 1) { return _par_aberration(fp, n); }
     if (n > 11 && memeq(fp, "planetary::", 11) == 1) { return _par_planetary(fp, n); }
     var jd: f64 = _par_f(0);
     if (n > 5 && memeq(fp, "sun::", 5) == 1) { return _par_sun(fp, n, jd); }

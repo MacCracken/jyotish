@@ -1,0 +1,142 @@
+# aberration.tcyr — light-time, annual aberration and the Sun's deflection: 1.1.0's tests, and the callbacks' rules (ADR
+# 007). Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/aberration.rs: light_time_sun, light_time_jupiter
+fn light_time() {
+    test_group("light-time");
+    assert_eq(close(jyotish_light_time(1.0), 0.005776, 0.001), 1, "an au in about 0.005776 day");
+    var five: f64 = jyotish_light_time(5.0);
+    assert_eq(close(five * 86400.0, 2497.0, 10.0), 1, "and Jupiter's five in about 2497 s");
+}
+
+# rust src/aberration.rs: aberration_magnitude, aberration_zero_latitude, apply_aberration_roundtrip
+fn aberration() {
+    test_group("annual aberration");
+    var most: f64 = 0.0;
+    for (var k = 0; k < 36; k += 1) {
+        var dlon, dlat = jyotish_annual_aberration(280.0, 10.0 * f64_from(k), 0.0, 23.44, J2000);
+        most = _jyotish_max(most, f64_abs(dlon));
+    }
+    assert(most > 0.004 && most < 0.007, "in longitude it reaches about 20.5″");
+    var on_lon, on_lat = jyotish_annual_aberration(280.0, 100.0, 0.0, 23.44, J2000);
+    assert(f64_abs(on_lat) < 0.001, "and on the ecliptic none in latitude");
+    var lon, lat = jyotish_apply_aberration(100.0, 5.0, 280.0, 23.44, J2000);
+    assert_eq(close(lon, 100.0, 0.01) + close(lat, 5.0, 0.01), 2, "it moves a place by under 0.01°");
+    var then, then_lat = jyotish_apply_aberration(100.0, 5.0, 280.0, 23.44, 2268923.5);
+    var moved: f64 = (then - lon) * 3600.0;
+    assert(moved != 0.0 && f64_abs(moved) < 0.06, "the orbit of 1500 gives it up to 0.05″ more or less (ADR 002 A7)");
+}
+
+# A planet that stands still.
+fn still(ctx, p: *JyotishPlaceCall): i64 {
+    p.lon_deg = 100.0;
+    p.lat_deg = 2.0;
+    p.radius_au = 1.5;
+    return JYOTISH_ERR_NONE;
+}
+
+# The Earth, standing still.
+fn still_earth(ctx, p: *JyotishPlaceCall): i64 {
+    p.lon_deg = 280.0;
+    p.lat_deg = 0.0;
+    p.radius_au = 1.0;
+    return JYOTISH_ERR_NONE;
+}
+
+# rust src/aberration.rs: light_time_correction_basic
+fn correction() {
+    test_group("the light-time correction");
+    var out: f64[4];
+    var e = jyotish_light_time_correction(&out, J2000, &still, 0, &still_earth, 0, 0);
+    assert_eq(e, JYOTISH_ERR_NONE, "two bodies that stand still");
+    assert(out[0] >= 0.0 && out[0] < 360.0 && f64_abs(out[1]) < 90.0, "a place on the sky");
+    assert(out[2] > 0.0 && out[3] > 0.0, "a distance and a light-time");
+    var tau: f64 = jyotish_light_time(out[2]);
+    assert(out[3] == tau, "the light-time is the distance's");
+}
+
+# A planet that moves by a degree a day and keeps what it is asked: `seen` has how often, then the last date.
+fn watched(seen: *f64, p: *JyotishPlaceCall): i64 {
+    seen[0] = seen[0] + 1.0;
+    seen[1] = p.jd;
+    p.lon_deg = p.jd - 2451545.0;
+    p.lat_deg = 0.0;
+    p.radius_au = 5.0;
+    return JYOTISH_ERR_NONE;
+}
+
+# A planet that refuses.
+fn refuses(ctx, call): i64 { return JYOTISH_ERR_EPHEMERIS; }
+
+# ADR 007's rules: a context, a null function and a code.
+fn callbacks() {
+    test_group("its two functions");
+    var out: f64[4];
+    var seen: f64[2];
+    seen[0] = 0.0;
+    seen[1] = 0.0;
+    var e = jyotish_light_time_correction(&out, J2000, &watched, &seen, &still_earth, 0, 0);
+    assert(e == JYOTISH_ERR_NONE && seen[0] == 4.0, "the planet is asked four times, with its own context");
+    assert_eq(close(seen[1], J2000 - out[3], 0.000001), 1, "the last time where its light left it");
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    out[0] = 7.0;
+    e = jyotish_light_time_correction(&out, J2000, 0, 0, &still_earth, 0, &err);
+    e = e + jyotish_light_time_correction(&out, J2000, &still, 0, 0, 0, 0);
+    assert_eq(e, 2 * JYOTISH_ERR_INVALID_PARAMETER, "a null function is refused, either one");
+    assert_eq(jyotish_error_display(&err, &text), JYOTISH_ERR_NONE, "... with a message");
+    var want = "invalid parameter: light_time_correction needs both of its functions";
+    assert(text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1, "... that says so");
+    assert_eq(jyotish_light_time_correction(&out, J2000, &refuses, 0, &still_earth, 0, 0), JYOTISH_ERR_EPHEMERIS,
+      "the planet's own code comes back");
+    assert_eq(jyotish_light_time_correction(&out, J2000, &still, 0, &refuses, 0, 0), JYOTISH_ERR_EPHEMERIS,
+      "and the Earth's");
+    assert(out[0] == 7.0, "with nothing written");
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    light_time();
+    aberration();
+    correction();
+    callbacks();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
