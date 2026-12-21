@@ -204,6 +204,14 @@ const _JYOTISH_PHASE_QUARTER_SYNODIC = 7.38264721325;
 # 1.1.0's LUNATION_953_EPOCH: Meeus 49.1.
 const _JYOTISH_PHASE_LUNATION_953_EPOCH = 2451550.09766;
 
+# ── phenomena.rs ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's MAX_SEARCH_STEPS: a cap.
+const _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS = 500;
+
+# 1.1.0's BISECT_TOL: a tolerance.
+const _JYOTISH_PHENOMENA_BISECT_TOL = 0.000001;
+
 # ── physical.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's AU_KM: IAU 2012 B2.

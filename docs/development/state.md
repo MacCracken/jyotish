@@ -38,11 +38,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M5 part 3: `zodiac` | done 2026-12-20 (b910998) |
 | M5 part 4: `house` and `aspect` | done 2026-12-20 (d3e2f87) |
 | M6 part 1: `event` and `phase` | done 2026-12-20 (e4cd047) |
-| M6 part 2: `transit` | done 2026-12-20, not yet committed |
-| M6, the rest: `phenomena`, `riseset`, `eclipse` | — |
+| M6 part 2: `transit` | done 2026-12-20 (7df8e5c) |
+| M6 part 3: `phenomena` | done 2026-12-20, not yet committed |
+| M6, the rest: `riseset`, `eclipse` | — |
 | M7, M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M6 part 3, 2026-12-20
+
+- **`src/phenomena.cyr`**: a planet's elongation from the Sun, east or west, its next greatest elongation, station, opposition and conjunction, and the event with its
+  JSON.
+- **A greatest elongation is where the elongation's rate is zero** (A15), and a station where the longitude's is (A1). The elongation itself is by `atan2` (A16). The
+  golden-section search has no twin, so its cap of passes, `BISECT_ITERS`, is not generated: `gen.py`'s `REPLACED` says why.
+- **Little of it is new**: the rate and the callback of a station are `transit`'s, the lead in longitude `event`'s, and the angle between two directions `physical`'s.
+- **After a NaN**, Mercury, Venus and Mars have a station at a NaN, as in 1.1.0, whose test for a change of sign lets a NaN through. The other searches refuse it.
+- **The bits gate**: 43,362 rows, 175 of them `phenomena`'s, 16 `stations`'s, 196 the enum's and the event's JSON and 2 constants. **Tests**: 1.1.0's 22, what is
+  refused, and the event's JSON cut short at every byte and refused memory at every point. **Benches**: `elongation_from_sun` takes 122 µs,
+  `next_greatest_elongation_mercury` 15.2 ms and `next_opposition_mars` 34 ms, 5 % to 12 % over P6's floors.
 
 ### M6 part 2, 2026-12-20
 
@@ -366,13 +379,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 44 files in `[lib]`, through M6 part 2: 5,964 lines by hand, and 28,864 generated (the constants, ΔT's observations, the nutation series,
+- **Cyrius port**: 45 files in `[lib]`, through M6 part 3: 6,347 lines by hand, and 28,872 generated (the constants, ΔT's observations, the nutation series,
   VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-30 suites, 761 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 300 are ported, and 43
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 42,973 rows, bit for bit, and the sky gate 11,318 places.
+31 suites, 801 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 322 are ported, and 46
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 43,362 rows, bit for bit, and the sky gate 11,318 places.
 
 ## Dependencies
 
@@ -386,7 +399,7 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M6 part 3**: `phenomena`, the elongations (A15, A16), oppositions, conjunctions and stations (A1). Then `riseset` (A2, A5) and `eclipse`.
+**M6 part 4**: `riseset`, the rise, set and transit of any body (A2, A5). Then `eclipse`, which ends M6.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

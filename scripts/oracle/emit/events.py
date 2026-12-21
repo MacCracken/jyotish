@@ -1,7 +1,8 @@
-"""The golden modules `event`, `synodic`, which is event's conjunctions and oppositions, `phase`, `transit` and `station`, which is
-transit's stations, by their models, which the truth gate holds to the exact values. The seasons and phases, with the angles 1.1.0 documents
-for each, and the refusals are class A; a search's window, class B; an elongation, a motion and what is read off them, class C; what a search
-finds, class D. The searches that take the model seconds are asked for some weeks before what they find.
+"""The golden modules `event`, `synodic`, which is event's conjunctions and oppositions, `phase`, `transit`, `station`, which is transit's
+stations, `phenomena` and `stations`, which is phenomena's, by their models, which the truth gate holds to the exact values. The seasons and
+phases, with the angles 1.1.0 documents for each, and the refusals are class A; a search's window, class B; an elongation, a motion and what
+is read off them, class C; what a search finds, class D. The searches that take the model seconds are asked for some weeks before what they
+find.
 """
 import functools
 import math
@@ -13,11 +14,15 @@ import rustsrc as R
 from emit.calendar import outcome
 from model import event as EV
 from model import phase as PH
+from model import phenomena as PN
 from model import transit as TR
 from model.num import JyotishError
 
 J2000 = 2451545.0
 BODIES = ("Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto")
+
+# Some weeks before each planet turns retrograde.
+WEEKS_BEFORE = {"Mercury": J2000, "Venus": 2460108.5, "Mars": 2460610.5, "Jupiter": 2460552.5, "Saturn": 2460450.5, "Uranus": 2460514.5, "Neptune": 2460453.5, "Pluto": 2460392.5}
 
 
 def f(*xs):
@@ -163,8 +168,7 @@ def emit_station():
     back = cached(TR, "apparent_longitude")
     # Each planet's from some weeks before it, as the model takes seconds to go round a whole loop; from just after one, when the
     # planet is retrograde, and from other centuries for some; and the states about them. tests/transit.tcyr has the search that finds none.
-    weeks_before = {"Mercury": J2000, "Venus": 2460108.5, "Mars": 2460610.5, "Jupiter": 2460552.5, "Saturn": 2460450.5, "Uranus": 2460514.5, "Neptune": 2460453.5, "Pluto": 2460392.5}
-    for b, start in weeks_before.items():
+    for b, start in WEEKS_BEFORE.items():
         first = TR.next_retrograde_station(b, start)
         if first - start > 60.0:
             raise ValueError(f"events.py: {b} has no station in the weeks after {start}")
@@ -177,4 +181,58 @@ def emit_station():
     for b, jd in (("Sun", J2000), ("Moon", J2000), ("Saturn", math.inf)):
         m.row("transit::next_retrograde_station", "A", body(b, jd), outcome(TR.next_retrograde_station, b, jd, kinds=""))
     back()
+    return m
+
+
+def happening(e):
+    """The tokens of a PhenomenonEvent."""
+    return [G.e("Planet", e[0]), G.e("Phenomenon", e[1]), *f(*e[2:])]
+
+
+def emit_phenomena():
+    m = G.Module("phenomena")
+    rng = random.Random(116)
+    text = (R.SRC / "phenomena.rs").read_text(encoding="utf-8")
+    for name, *_ in next(e for e in R.enums("phenomena.rs") if e[0] == "Phenomenon")[4]:
+        shown = re.search(rf'Self::{name} => write!\(f, "([^"]*)"\)', text)[1]
+        m.row("Phenomenon::to_string", "A", [G.e("Phenomenon", name)], [G.s(shown)])
+    back, back_pair = cached(PN), cached(TR, "apparent_longitude")
+    planets = BODIES[2:]
+    for b in planets:
+        for jd in [J2000, 2460310.5, *(rng.uniform(1356173.5, 3547272.5) for _ in range(12))] + ([math.nan] if b == "Venus" else []):
+            m.row("phenomena::elongation_from_sun", "C", body(b, jd), f(PN.elongation_from_sun(b, jd)))
+    # Greatest elongations: from J2000.0, from before, at and just after one, and from other centuries.
+    top = PN.next_greatest_elongation("Mercury", 2460380.0)[2]
+    asked = [("next_greatest_elongation", "Mercury", jd) for jd in [J2000, 2460380.0, *beside(top, -0.4, -0.1, -2.0, -1e-7, 1e-7), rng.uniform(1356173.5, 3547272.5)]]
+    asked += [("next_greatest_elongation", "Venus", jd) for jd in (2460090.5, rng.uniform(1356173.5, 3547272.5))]
+    # The outer planets go a year from one to the next, and the model takes its time: from some weeks before.
+    asked += [("next_opposition", b, jd) for b, jd in (("Jupiter", J2000), ("Mars", 2459100.5), ("Jupiter", 2460610.5), ("Saturn", 2460520.5), ("Uranus", 2460590.5), ("Neptune", 2460530.5), ("Pluto", 2460470.5))]
+    asked += [("next_conjunction", b, jd) for b, jd in (("Mercury", J2000), ("Mercury", 2460380.0), ("Venus", J2000), ("Venus", 2460440.5), ("Mars", 2460250.5), ("Jupiter", 2460430.5), ("Saturn", 2460340.5),
+                                                        ("Uranus", 2460420.5), ("Neptune", 2460360.5), ("Pluto", 2460310.5))]
+    for name, b in (("next_opposition", "Mars"), ("next_conjunction", "Venus")):
+        at = getattr(PN, name)(b, {"Mars": 2459100.5, "Venus": 2460440.5}[b])[2]
+        asked += [(name, b, at - d) for d in (1e-5, 4.9, 5.0, 5.1)]
+    asked += [(name, b, J2000) for name in ("next_greatest_elongation", "next_opposition", "next_conjunction", "next_station") for b in ("Sun", "Moon")]
+    asked += [("next_greatest_elongation", "Mars", J2000), ("next_opposition", "Venus", J2000), ("next_opposition", "Mercury", J2000)]
+    asked += [(name, "Saturn", math.inf) for name in ("next_opposition", "next_conjunction", "next_station")]
+    for name, b, jd in asked:
+        kind, out = found(happening, getattr(PN, name), b, jd)
+        m.row(f"phenomena::{name}", kind, body(b, jd), out)
+    for b, jd in (("Sun", J2000), ("Moon", J2000), ("Pluto", math.inf)):
+        m.row("phenomena::elongation_from_sun", "A", body(b, jd), outcome(PN.elongation_from_sun, b, jd, kinds=""))
+    back()
+    back_pair()
+    return m
+
+
+def emit_stations():
+    """phenomena's own: each planet's next of either kind, from some weeks before one it turns retrograde at, and after it."""
+    m = G.Module("stations")
+    back, back_pair = cached(TR, "apparent_longitude"), cached(PN)
+    for b, start in WEEKS_BEFORE.items():
+        first = PN.next_station(b, start)
+        m.row("phenomena::next_station", "D", body(b, start), happening(first))
+        m.row("phenomena::next_station", "D", body(b, first[2] + 3.0), happening(PN.next_station(b, first[2] + 3.0)))
+    back()
+    back_pair()
     return m

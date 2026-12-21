@@ -85,6 +85,8 @@ release milestone.
   phases and Brown's lunation number. 924 golden rows replay bit for bit; 1.1.0's 29 tests of the two modules and their three benches are ported.
 - **M6 part 2, motion, stations and ingresses**: `src/transit.cyr`, with a planet's station at the zero of its rate (ADR 002 A1). `next_ingress` refuses a JD so large
   that 1.1.0's never returns (row 20). 527 golden rows replay bit for bit; 1.1.0's 14 tests of the module and its two benches are ported.
+- **M6 part 3, the planets beside the Sun**: `src/phenomena.cyr`, with elongations (ADR 002 A16), greatest elongations at the zero of their rate (A15), stations (A1),
+  oppositions and conjunctions. 387 golden rows replay bit for bit; 1.1.0's 22 tests of the module and its three benches are ported.
 
 ### Changed
 

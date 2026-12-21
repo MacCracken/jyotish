@@ -114,6 +114,8 @@ ROUNDED_ONCE = {("elp2000/mod.rs", "DISTANCE_SCALE"): "the exact quotient rounde
 KEPT = {("apparent.rs", "moon_light_time_corrected.MEAN_TAU"): "as 1.1.0 divides it: the date a correction is counted from, whose last digit cancels"}
 # Lengths of a module's own tables: its tables' file has them.
 TABLED = {("elp2000/mod.rs", "POW_LEN")}
+# Constants of a method the port has another for.
+REPLACED = {("phenomena.rs", "BISECT_ITERS"): "the passes of the golden-section search, for which the port has the zero of the rate (ADR 002 A15)"}
 
 
 def module_stem(file):
@@ -131,7 +133,7 @@ def scalars():
             if ty not in SCALAR:
                 continue
             key = (file, f"{owner}.{name}" if owner else name)
-            if key in TABLED:
+            if key in TABLED or key in REPLACED:
                 continue
             if key not in named:
                 raise ValueError(f"gen.py: {key} is in no list of constants.py")
@@ -628,10 +630,11 @@ COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": pari
 MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
            EPO.emit_sun, EPO.emit_moon, EPO.emit_planetary, EPO.emit_aberration, EPO.emit_apparent, EO.emit_star, EO.emit_refraction, EO.emit_parallax,
            EO.emit_physical, ECH.emit_zodiac, ECH.emit_house, ECH.emit_aspect,
-           EEV.emit_event, EEV.emit_synodic, EEV.emit_phase, EEV.emit_transit, EEV.emit_station)
+           EEV.emit_event, EEV.emit_synodic, EEV.emit_phase, EEV.emit_transit, EEV.emit_station,
+           EEV.emit_phenomena, EEV.emit_stations)
 REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
             "sun", "moon", "planetary", "aberration", "apparent", "star", "refraction", "parallax", "physical", "zodiac", "house", "aspect", "event",
-            "synodic", "phase", "transit", "station")   # tests/golden/modules.txt
+            "synodic", "phase", "transit", "station", "phenomena", "stations")   # tests/golden/modules.txt
 
 
 def committed():

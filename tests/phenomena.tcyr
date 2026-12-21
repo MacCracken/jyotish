@@ -1,0 +1,264 @@
+# phenomena.tcyr — the planets beside the Sun: 1.1.0's tests, and what the port refuses. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/top2013_jupiter.cyr"
+include "src/top2013_saturn.cyr"
+include "src/top2013_uranus.cyr"
+include "src/top2013_neptune.cyr"
+include "src/top2013_pluto.cyr"
+include "src/top2013.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/aberration.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+include "src/planetary_tables.cyr"
+include "src/planetary.cyr"
+include "src/apparent.cyr"
+include "src/physical.cyr"
+include "src/zodiac.cyr"
+include "src/aspect.cyr"
+include "src/event.cyr"
+include "src/transit.cyr"
+include "src/phenomena.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The elongation of `planet` at J2000.0, or a NaN if it is refused.
+fn elongation(planet): f64 {
+    var x: f64[1];
+    if (jyotish_phenomena_elongation_from_sun(&x, planet, J2000, 0) != JYOTISH_ERR_NONE) { return F64_NAN; }
+    return x[0];
+}
+
+# rust src/phenomena.rs: elongation_venus_at_j2000, elongation_mars_at_j2000, elongation_jupiter_at_known_date
+fn elongations() {
+    test_group("elongations at J2000.0");
+    var venus: f64 = elongation(JYOTISH_PLANET_VENUS);
+    var mars: f64 = elongation(JYOTISH_PLANET_MARS);
+    assert(venus < 0.0 && venus > -48.0, "Venus is west of the Sun, within 48°");
+    assert(mars > 0.0 && mars <= 180.0, "Mars east of it");
+    assert(elongation(JYOTISH_PLANET_JUPITER) > 0.0, "and so is Jupiter");
+}
+
+# rust src/phenomena.rs: mercury_greatest_elongation_after_j2000, venus_greatest_elongation
+# rust src/phenomena.rs: greatest_elongation_just_after_start_is_found
+# rust src/phenomena.rs: venus_greatest_elongation_2023_uses_true_elongation
+fn greatest() {
+    test_group("greatest elongations");
+    var v: JyotishPhenomenonEvent;
+    var e = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_MERCURY, J2000, 0);
+    var size: f64 = f64_abs(v.elongation);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 116.0, "Mercury has one within 116 days of J2000.0");
+    assert(size >= 17.0 && size <= 28.5 && v.phenomenon <= JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST,
+      "of 17° to 28.5°, east or west");
+    e = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_VENUS, J2000, 0);
+    size = f64_abs(v.elongation);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && size >= 44.0 && size <= 48.0, "Venus one of 44° to 48°");
+    e = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_VENUS, 2460090.5, 0);
+    assert_eq(close(v.elongation, 45.40, 0.02), 1, "that of 2023 June 4 is 45.4°");
+    assert_eq(close(v.jd, 2460100.0, 0.3), 1, "about 11 h");
+    var top: JyotishPhenomenonEvent;
+    e = jyotish_phenomena_next_greatest_elongation(&top, JYOTISH_PLANET_MERCURY, 2460380.0, 0);
+    assert_eq(close(top.jd, 2460394.42, 0.25), 1, "Mercury's of 2024 March 24 is about 22 h");
+    assert_eq(top.phenomenon, JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST, "and east");
+    var same = 0;
+    for (var k = 0; k < 3; k += 1) {
+        var lead: f64 = 0.4;
+        if (k == 1) { lead = 0.1; }
+        if (k == 2) { lead = 2.0; }
+        e = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_MERCURY, top.jd - lead, 0);
+        same += close(v.jd, top.jd, 0.001);
+    }
+    assert_eq(same, 3, "it is found from hours and from two days before it");
+    e = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_MERCURY, top.jd + 0.01, 0);
+    assert(v.jd > top.jd + 30.0, "and from just after it the next is");
+}
+
+# rust src/phenomena.rs: jupiter_opposition_after_j2000, mars_opposition, mars_opposition_2020
+# rust src/phenomena.rs: venus_conjunction_after_j2000, mars_conjunction
+fn beside_the_sun() {
+    test_group("oppositions and conjunctions");
+    var v: JyotishPhenomenonEvent;
+    var e = jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 400.0,
+      "Jupiter is opposite the Sun within 400 days of J2000.0");
+    assert(v.phenomenon == JYOTISH_PHENOMENON_OPPOSITION && f64_abs(v.elongation) > 170.0, "over 170° from it");
+    e = jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_MARS, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 800.0 && f64_abs(v.elongation) > 170.0,
+      "Mars within 800");
+    e = jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_MARS, 2459100.5, 0);
+    assert_eq(close(v.jd, 2459136.473, 0.02), 1, "and on 2020 October 13 at 23:20 UT, to half an hour");
+    e = jyotish_phenomena_next_conjunction(&v, JYOTISH_PLANET_VENUS, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 585.0,
+      "Venus meets the Sun within 585 days of J2000.0");
+    assert(v.phenomenon == JYOTISH_PHENOMENON_CONJUNCTION && f64_abs(v.elongation) < 5.0, "within 5° of it");
+    e = jyotish_phenomena_next_conjunction(&v, JYOTISH_PLANET_MARS, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && f64_abs(v.elongation) < 5.0, "and Mars meets it");
+}
+
+# rust src/phenomena.rs: mars_station_after_j2000, saturn_station
+fn stations() {
+    test_group("stations");
+    var v: JyotishPhenomenonEvent;
+    var e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_MARS, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 900.0, "Mars has one within 900 days of J2000.0");
+    assert(v.phenomenon == JYOTISH_PHENOMENON_STATION && f64_abs(v.elongation) <= 180.0, "and it is a station");
+    var retrograde: f64[1];
+    jyotish_next_retrograde_station(&retrograde, JYOTISH_PLANET_MARS, J2000, 0);
+    assert_eq(close(v.jd, retrograde[0], 0.000001), 1, "transit's, where it turns retrograde");
+    e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_SATURN, J2000, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd > J2000 && v.jd - J2000 < 400.0, "Saturn's is within 400 days");
+    e = jyotish_phenomena_next_station(&v, JYOTISH_PLANET_VENUS, F64_NAN, 0);
+    assert(e == JYOTISH_ERR_NONE && v.jd != v.jd, "and after a NaN Venus's is a NaN, as in 1.1.0");
+}
+
+# 1 when each of the module's five functions refuses `planet`, for the reason JYOTISH_ERR_INVALID_PARAMETER, and writes
+# nothing.
+fn all_refuse(planet): i64 {
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var v: JyotishPhenomenonEvent;
+    var x: f64[1];
+    v.planet = 77;
+    x[0] = 7.0;
+    var want = JYOTISH_ERR_INVALID_PARAMETER;
+    var ok = jyotish_phenomena_elongation_from_sun(&x, planet, J2000, &err) == want && err.msg.len > 0;
+    ok += jyotish_phenomena_next_greatest_elongation(&v, planet, J2000, &err) == want && err.msg.len > 0;
+    ok += jyotish_phenomena_next_station(&v, planet, J2000, &err) == want && err.msg.len > 0;
+    ok += jyotish_phenomena_next_opposition(&v, planet, J2000, &err) == want && err.msg.len > 0;
+    ok += jyotish_phenomena_next_conjunction(&v, planet, J2000, &err) == want && err.msg.len > 0;
+    jyotish_error_drop(&err);
+    return ok == 5 && v.planet == 77 && x[0] == 7.0;
+}
+
+# rust src/phenomena.rs: elongation_sun_errors, greatest_elongation_mars_errors, opposition_venus_errors
+# rust src/phenomena.rs: station_sun_moon_errors, conjunction_sun_moon_errors
+fn refusals() {
+    test_group("what is refused");
+    assert(all_refuse(JYOTISH_PLANET_SUN) == 1 && all_refuse(JYOTISH_PLANET_MOON) == 1,
+      "all of it for the Sun and the Moon");
+    assert(all_refuse(10) == 1 && all_refuse(0 - 1) == 1, "and for a number that is no body");
+    var v: JyotishPhenomenonEvent;
+    var want = JYOTISH_ERR_INVALID_PARAMETER;
+    var ok = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_MARS, J2000, 0) == want;
+    ok += jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_JUPITER, J2000, 0) == want;
+    ok += jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_VENUS, J2000, 0) == want;
+    ok += jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_MERCURY, J2000, 0) == want;
+    assert_eq(ok, 4, "a greatest elongation of an outer planet, and an opposition of an inner one");
+    ok = jyotish_phenomena_next_greatest_elongation(&v, JYOTISH_PLANET_VENUS, F64_NAN, 0) == want;
+    ok += jyotish_phenomena_next_opposition(&v, JYOTISH_PLANET_MARS, F64_NAN, 0) == want;
+    ok += jyotish_phenomena_next_conjunction(&v, JYOTISH_PLANET_VENUS, F64_INFINITY, 0) == want;
+    assert_eq(ok, 3, "and a date that is none");
+}
+
+# rust src/phenomena.rs: phenomenon_display, phenomenon_serde_roundtrip
+fn texts() {
+    test_group("the phenomena's names, and JSON and back");
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = JYOTISH_ERR_NONE;
+    for (var k = 0; k < 7; k += 1) { e = e | jyotish_phenomenon_display(k, &text) | _jyotish_buf_cstr(&text, ";"); }
+    var want = "Greatest Elongation East;Greatest Elongation West;Opposition;Conjunction;Station;Perihelion;Aphelion;";
+    assert(e == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1,
+      "their seven names");
+    text.len = 0;
+    var back = 9;
+    e = jyotish_phenomenon_to_json(JYOTISH_PHENOMENON_OPPOSITION, &text);
+    e = e | jyotish_phenomenon_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && back == JYOTISH_PHENOMENON_OPPOSITION, "Opposition");
+    text.len = 0;
+    e = jyotish_phenomenon_display(7, &text);
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && text.len == 0, "a number that is none has no name");
+    jyotish_buf_drop(&text);
+}
+
+# rust src/phenomena.rs: phenomenon_event_serde_roundtrip
+fn events() {
+    test_group("an event to JSON and back");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var v: JyotishPhenomenonEvent;
+    v.planet = JYOTISH_PLANET_JUPITER;
+    v.phenomenon = JYOTISH_PHENOMENON_OPPOSITION;
+    v.jd = 2451800.0;
+    v.elongation = 179.5;
+    var text: JyotishBuf;
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_phenomenon_event_to_json(&v, &text);
+    var want = "{\"planet\":\"Jupiter\",\"phenomenon\":\"Opposition\",\"jd\":2451800.0,\"elongation\":179.5}";
+    assert(e == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1,
+      "is serde_json's text");
+    var back: JyotishPhenomenonEvent;
+    e = jyotish_phenomenon_event_from_json(&back, text.ptr, text.len, 0);
+    assert(e == JYOTISH_ERR_NONE && jyotish_phenomenon_event_eq(&v, &back) == 1, "and reads as the same event");
+    back.elongation = F64_NAN;
+    assert_eq(jyotish_phenomenon_event_eq(&back, &back), 0, "one with a NaN equals nothing");
+    back.planet = 77;
+    var refused = 0;
+    for (var n = 0; n < text.len; n += 1) {
+        refused += jyotish_phenomenon_event_from_json(&back, text.ptr, n, 0) == JYOTISH_ERR_DESERIALIZE;
+    }
+    assert(refused == text.len && back.planet == 77, "a text cut short anywhere is refused, with nothing written");
+    var small: JyotishBuf;
+    jyotish_buf_init(&small, 0);
+    var tries = 0;
+    e = JYOTISH_ERR_OUT_OF_MEMORY;
+    while (e == JYOTISH_ERR_OUT_OF_MEMORY && small.len == 0 && tries < 50) {
+        fl_fail_after(tries);
+        e = jyotish_phenomenon_event_to_json(&v, &small);
+        fl_fail_after(0 - 1);
+        tries += 1;
+    }
+    assert(e == JYOTISH_ERR_NONE && small.len == text.len && tries > 1 && tries < 50,
+      "nor is anything when memory is refused at any point");
+    small.len = 0;
+    e = jyotish_phenomenon_event_to_json(&back, &small);
+    v.phenomenon = 7;
+    assert(e == JYOTISH_ERR_INVALID_PARAMETER && jyotish_phenomenon_event_to_json(&v, &small) == e && small.len == 0,
+      "or when the planet or the phenomenon is none");
+    jyotish_buf_drop(&small);
+    jyotish_buf_drop(&text);
+    assert_eq(fl_live_count(), live, "and no block is left");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    elongations();
+    greatest();
+    beside_the_sun();
+    stations();
+    refusals();
+    texts();
+    events();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

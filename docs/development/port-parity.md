@@ -263,6 +263,14 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M6 part 3 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `phenomena` | 175 | the phenomena's texts; the elongation of the eight planets at 14 dates over −1000 to 5000, and at a NaN; Mercury's greatest elongations from hours, days and a hair before one, at it and after it; an opposition of each outer planet and a conjunction of each planet, some from a hair and from about a step before; what is refused, with 1.1.0's messages |
+| `stations` | 16 | each planet's next station of either kind |
+| `json` | +196 | `Phenomenon` and `PhenomenonEvent` as serde_json writes and reads them |
+
 ## M6 part 2 (2026-12-20)
 
 | Module | Rows | What |

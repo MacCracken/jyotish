@@ -5,7 +5,7 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**300 of 404 tests, 0 of 114 documentation examples, 43 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**322 of 404 tests, 0 of 114 documentation examples, 46 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -14,7 +14,7 @@
 | M3 | 22 of 22 |  | 4 of 4 |
 | M4 | 48 of 48 |  | 11 of 11 |
 | M5 | 102 of 102 |  | 10 of 10 |
-| M6 | 43 of 92 |  | 5 of 11 |
+| M6 | 65 of 92 |  | 8 of 11 |
 | M7 | 0 of 18 |  |  |
 | M8 | 0 of 24 | 0 of 109 |  |
 | held | 0 of 13 | 0 of 5 |  |
@@ -227,28 +227,28 @@
 | `src/phase.rs` | `phase_serde` | M6 | `tests/phase.tcyr:122` |
 | `src/phase.rs` | `phase_target_elongations` | M6 | `tests/phase.tcyr:122` |
 | `src/phase.rs` | `consecutive_new_moons_synodic_period` | M6 | `tests/phase.tcyr:70` |
-| `src/phenomena.rs` | `elongation_sun_errors` | M6 | — |
-| `src/phenomena.rs` | `elongation_venus_at_j2000` | M6 | — |
-| `src/phenomena.rs` | `elongation_mars_at_j2000` | M6 | — |
-| `src/phenomena.rs` | `elongation_jupiter_at_known_date` | M6 | — |
-| `src/phenomena.rs` | `mercury_greatest_elongation_after_j2000` | M6 | — |
-| `src/phenomena.rs` | `venus_greatest_elongation` | M6 | — |
-| `src/phenomena.rs` | `greatest_elongation_mars_errors` | M6 | — |
-| `src/phenomena.rs` | `jupiter_opposition_after_j2000` | M6 | — |
-| `src/phenomena.rs` | `mars_opposition` | M6 | — |
-| `src/phenomena.rs` | `opposition_venus_errors` | M6 | — |
-| `src/phenomena.rs` | `mars_station_after_j2000` | M6 | — |
-| `src/phenomena.rs` | `saturn_station` | M6 | — |
-| `src/phenomena.rs` | `station_sun_moon_errors` | M6 | — |
-| `src/phenomena.rs` | `venus_conjunction_after_j2000` | M6 | — |
-| `src/phenomena.rs` | `mars_conjunction` | M6 | — |
-| `src/phenomena.rs` | `conjunction_sun_moon_errors` | M6 | — |
-| `src/phenomena.rs` | `phenomenon_display` | M6 | — |
-| `src/phenomena.rs` | `phenomenon_serde_roundtrip` | M6 | — |
-| `src/phenomena.rs` | `phenomenon_event_serde_roundtrip` | M6 | — |
-| `src/phenomena.rs` | `greatest_elongation_just_after_start_is_found` | M6 | — |
-| `src/phenomena.rs` | `venus_greatest_elongation_2023_uses_true_elongation` | M6 | — |
-| `src/phenomena.rs` | `mars_opposition_2020` | M6 | — |
+| `src/phenomena.rs` | `elongation_sun_errors` | M6 | `tests/phenomena.tcyr:159` |
+| `src/phenomena.rs` | `elongation_venus_at_j2000` | M6 | `tests/phenomena.tcyr:58` |
+| `src/phenomena.rs` | `elongation_mars_at_j2000` | M6 | `tests/phenomena.tcyr:58` |
+| `src/phenomena.rs` | `elongation_jupiter_at_known_date` | M6 | `tests/phenomena.tcyr:58` |
+| `src/phenomena.rs` | `mercury_greatest_elongation_after_j2000` | M6 | `tests/phenomena.tcyr:68` |
+| `src/phenomena.rs` | `venus_greatest_elongation` | M6 | `tests/phenomena.tcyr:68` |
+| `src/phenomena.rs` | `greatest_elongation_mars_errors` | M6 | `tests/phenomena.tcyr:159` |
+| `src/phenomena.rs` | `jupiter_opposition_after_j2000` | M6 | `tests/phenomena.tcyr:102` |
+| `src/phenomena.rs` | `mars_opposition` | M6 | `tests/phenomena.tcyr:102` |
+| `src/phenomena.rs` | `opposition_venus_errors` | M6 | `tests/phenomena.tcyr:159` |
+| `src/phenomena.rs` | `mars_station_after_j2000` | M6 | `tests/phenomena.tcyr:124` |
+| `src/phenomena.rs` | `saturn_station` | M6 | `tests/phenomena.tcyr:124` |
+| `src/phenomena.rs` | `station_sun_moon_errors` | M6 | `tests/phenomena.tcyr:160` |
+| `src/phenomena.rs` | `venus_conjunction_after_j2000` | M6 | `tests/phenomena.tcyr:103` |
+| `src/phenomena.rs` | `mars_conjunction` | M6 | `tests/phenomena.tcyr:103` |
+| `src/phenomena.rs` | `conjunction_sun_moon_errors` | M6 | `tests/phenomena.tcyr:160` |
+| `src/phenomena.rs` | `phenomenon_display` | M6 | `tests/phenomena.tcyr:179` |
+| `src/phenomena.rs` | `phenomenon_serde_roundtrip` | M6 | `tests/phenomena.tcyr:179` |
+| `src/phenomena.rs` | `phenomenon_event_serde_roundtrip` | M6 | `tests/phenomena.tcyr:200` |
+| `src/phenomena.rs` | `greatest_elongation_just_after_start_is_found` | M6 | `tests/phenomena.tcyr:69` |
+| `src/phenomena.rs` | `venus_greatest_elongation_2023_uses_true_elongation` | M6 | `tests/phenomena.tcyr:70` |
+| `src/phenomena.rs` | `mars_opposition_2020` | M6 | `tests/phenomena.tcyr:102` |
 | `src/physical.rs` | `sun_apparent_diameter_j2000` | M5 | `tests/physical.tcyr:63` |
 | `src/physical.rs` | `moon_apparent_diameter_j2000` | M5 | `tests/physical.tcyr:63` |
 | `src/physical.rs` | `jupiter_apparent_diameter` | M5 | `tests/physical.tcyr:63` |
@@ -574,9 +574,9 @@
 | `benches/benchmarks.rs` | `next_full_moon` | M6 | `tests/phase.bcyr:2` |
 | `benches/benchmarks.rs` | `next_solar_eclipse` | M6 | — |
 | `benches/benchmarks.rs` | `next_lunar_eclipse` | M6 | — |
-| `benches/benchmarks.rs` | `elongation_from_sun` | M6 | — |
-| `benches/benchmarks.rs` | `next_greatest_elongation_mercury` | M6 | — |
-| `benches/benchmarks.rs` | `next_opposition_mars` | M6 | — |
+| `benches/benchmarks.rs` | `elongation_from_sun` | M6 | `tests/phenomena.bcyr:2` |
+| `benches/benchmarks.rs` | `next_greatest_elongation_mercury` | M6 | `tests/phenomena.bcyr:2` |
+| `benches/benchmarks.rs` | `next_opposition_mars` | M6 | `tests/phenomena.bcyr:2` |
 | `benches/benchmarks.rs` | `refraction_bennett` | M5 | `tests/refraction.bcyr:2` |
 | `benches/benchmarks.rs` | `refraction_saemundsson` | M5 | `tests/refraction.bcyr:2` |
 | `benches/benchmarks.rs` | `refraction_with_conditions` | M5 | `tests/refraction.bcyr:2` |

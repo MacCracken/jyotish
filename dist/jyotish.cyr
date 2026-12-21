@@ -223,6 +223,14 @@ const _JYOTISH_PHASE_QUARTER_SYNODIC = 7.38264721325;
 # 1.1.0's LUNATION_953_EPOCH: Meeus 49.1.
 const _JYOTISH_PHASE_LUNATION_953_EPOCH = 2451550.09766;
 
+# ── phenomena.rs ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's MAX_SEARCH_STEPS: a cap.
+const _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS = 500;
+
+# 1.1.0's BISECT_TOL: a tolerance.
+const _JYOTISH_PHENOMENA_BISECT_TOL = 0.000001;
+
 # ── physical.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's AU_KM: IAU 2012 B2.
@@ -34973,4 +34981,390 @@ fn jyotish_next_retrograde_station(out: *f64, planet, jd: f64, err: *JyotishErro
         a.value = b.value;
     }
     return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "retrograde station search did not converge", 0, 0);
+}
+
+# --- phenomena.cyr ---
+
+# phenomena.cyr — the planets beside the Sun: elongations, oppositions, conjunctions and stations.
+# spec: phenomena.rs
+#
+# All of it is on apparent places. Nutation moves the Sun and a planet alike, so it is left out but at stations. Dates
+# are JDs of TT, and a search looks forward from the one it is given. Each function puts its result at `out` and returns
+# JYOTISH_ERR_NONE, or a JYOTISH_ERR_* code with the reason in `err`, which may be 0, and `out` as it was. The Sun, the
+# Moon, a number that is no body, and from Jupiter on a JD that is not finite are JYOTISH_ERR_INVALID_PARAMETER.
+
+# ── the phenomena ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# What a planet does beside the Sun: 1.1.0's `Phenomenon`. Its members are append-only, and a number that is none of
+# them is refused (ADR 002 row 8). No search gives the last two, in 1.1.0 either.
+enum JyotishPhenomenon {
+    # Mercury or Venus at its farthest east of the Sun, seen after sunset.
+    JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST = 0;
+    # Mercury or Venus at its farthest west, seen before sunrise.
+    JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST = 1;
+    # A planet from Mars on opposite the Sun.
+    JYOTISH_PHENOMENON_OPPOSITION = 2;
+    # A planet at the Sun's longitude.
+    JYOTISH_PHENOMENON_CONJUNCTION = 3;
+    # A planet that stops to turn back.
+    JYOTISH_PHENOMENON_STATION = 4;
+    # A planet at its nearest to the Sun.
+    JYOTISH_PHENOMENON_PERIHELION = 5;
+    # A planet at its farthest from it.
+    JYOTISH_PHENOMENON_APHELION = 6;
+}
+
+# How many phenomena `JyotishPhenomenon` has.
+const _JYOTISH_PHENOMENA = 7;
+
+# The name of the phenomenon `k`, as 1.1.0's serde writes it; "" for a number that is none.
+#must_use
+fn _jyotish_phenomenon_name(k): cstring {
+    match k {
+        JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST => { return "GreatestElongationEast"; }
+        JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST => { return "GreatestElongationWest"; }
+        JYOTISH_PHENOMENON_OPPOSITION => { return "Opposition"; }
+        JYOTISH_PHENOMENON_CONJUNCTION => { return "Conjunction"; }
+        JYOTISH_PHENOMENON_STATION => { return "Station"; }
+        JYOTISH_PHENOMENON_PERIHELION => { return "Perihelion"; }
+        JYOTISH_PHENOMENON_APHELION => { return "Aphelion"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The text of the phenomenon `k`, as 1.1.0's Display writes it; "" for a number that is none.
+#must_use
+fn _jyotish_phenomenon_text(k): cstring {
+    if (k == JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST) { return "Greatest Elongation East"; }
+    if (k == JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST) { return "Greatest Elongation West"; }
+    return _jyotish_phenomenon_name(k);
+}
+
+# Appends the phenomenon's text to `out`: Rust's `phenomenon.to_string()`, "Greatest Elongation East".
+# JYOTISH_ERR_INVALID_PARAMETER, with nothing written, for a number that is none; JYOTISH_ERR_OUT_OF_MEMORY, with `out`
+# as it was, when the text does not fit.
+fn jyotish_phenomenon_display(phenomenon, out: *JyotishBuf): i64 {
+    return _jyotish_buf_name(out, _jyotish_phenomenon_text(phenomenon));
+}
+
+# Appends the phenomenon as serde_json writes it: `"Opposition"`. Refuses as jyotish_phenomenon_display does.
+fn jyotish_phenomenon_to_json(phenomenon, out: *JyotishBuf): i64 {
+    return _jyotish_json_write_variant(phenomenon, &_jyotish_phenomenon_name, _JYOTISH_PHENOMENA, out);
+}
+
+# Reads the `n` bytes at `p`, `"Station"` or `{"Station":null}` as serde_json reads a unit variant, into the word at
+# `out`. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`, which may be 0, and `out` as it
+# was.
+fn jyotish_phenomenon_from_json(out, p, n, err: *JyotishError): i64 {
+    return _jyotish_json_read_variant(out, p, n, err, &_jyotish_phenomenon_name, _JYOTISH_PHENOMENA);
+}
+
+# ── an event ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A phenomenon, when it is, and where the planet then is: 1.1.0's `PhenomenonEvent`. `planet` is a JYOTISH_PLANET_*,
+# `phenomenon` a JYOTISH_PHENOMENON_*, `jd` the JD of TT, and `elongation` the planet's from the Sun in degrees, −180 to
+# 180, east positive.
+struct JyotishPhenomenonEvent { planet; phenomenon; jd: f64; elongation: f64; }
+
+# 1 when the two are equal, field by field: Rust's `a == b`, so a NaN equals nothing.
+#must_use
+fn jyotish_phenomenon_event_eq(a: *JyotishPhenomenonEvent, b: *JyotishPhenomenonEvent): i64 {
+    return a.planet == b.planet && a.phenomenon == b.phenomenon && a.jd == b.jd && a.elongation == b.elongation;
+}
+
+# Appends the event as serde_json writes it: its fields in order, a non-finite f64 as `null`.
+# JYOTISH_ERR_INVALID_PARAMETER for a planet or a phenomenon that is none, and JYOTISH_ERR_OUT_OF_MEMORY when the text
+# does not fit, with `out` as it was.
+fn jyotish_phenomenon_event_to_json(evt: *JyotishPhenomenonEvent, out: *JyotishBuf): i64 {
+    var name = _jyotish_phenomenon_name(evt.phenomenon);
+    if (_jyotish_planet_valid(evt.planet) == 0 || strlen(name) == 0) { return JYOTISH_ERR_INVALID_PARAMETER; }
+    var before = out.len;
+    var e = _jyotish_buf_cstr(out, "{");
+    e = e | _jyotish_json_put_key(out, "planet") | _jyotish_json_put_name(out, _jyotish_planet_name(evt.planet));
+    e = e | _jyotish_json_put_key(out, "phenomenon") | _jyotish_json_put_name(out, name);
+    e = e | _jyotish_json_put_key(out, "jd") | _jyotish_json_put_f64(out, evt.jd);
+    e = e | _jyotish_json_put_key(out, "elongation") | _jyotish_json_put_f64(out, evt.elongation);
+    e = e | _jyotish_buf_cstr(out, "}");
+    if (e != JYOTISH_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as serde_json reads a PhenomenonEvent: an object of its fields by name, unknown ones passed
+# over, or an array of them in order. Returns JYOTISH_ERR_NONE, or JYOTISH_ERR_DESERIALIZE with the reason in `err`,
+# which may be 0, and `out` as it was.
+fn jyotish_phenomenon_event_from_json(out: *JyotishPhenomenonEvent, p, n, err: *JyotishError): i64 {
+    var r: JyotishJson;
+    var v = _jyotish_json_struct(&r, _jyotish_json_open(&r, p, n, err), 4);
+    var named = _jyotish_json_field(&r, v, 0, "planet");
+    var planet = _jyotish_json_variant(&r, named, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    named = _jyotish_json_field(&r, v, 1, "phenomenon");
+    var phenomenon = _jyotish_json_variant(&r, named, &_jyotish_phenomenon_name, _JYOTISH_PHENOMENA);
+    var jd: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 2, "jd"));
+    var elongation: f64 = _jyotish_json_f64(&r, _jyotish_json_field(&r, v, 3, "elongation"));
+    var e = _jyotish_json_close(&r);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.planet = planet;
+    out.phenomenon = phenomenon;
+    out.jd = jd;
+    out.elongation = elongation;
+    return JYOTISH_ERR_NONE;
+}
+
+# ── the elongation ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 for the Sun and the Moon.
+#must_use
+fn _jyotish_is_sun_or_moon(planet): i64 { return planet == JYOTISH_PLANET_SUN || planet == JYOTISH_PLANET_MOON; }
+
+# 1 for Mercury and Venus.
+#must_use
+fn _jyotish_is_inner(planet): i64 { return planet == JYOTISH_PLANET_MERCURY || planet == JYOTISH_PLANET_VENUS; }
+
+# Puts at `out` the elongation of `planet` from the Sun in degrees at the JD `jd`: the whole angle between them,
+# latitude and all, with the sign of the planet's lead in longitude, so east, in the evening, is positive.
+fn jyotish_phenomena_elongation_from_sun(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    if (_jyotish_is_sun_or_moon(planet) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "elongation is not defined for Sun or Moon", 0, 0);
+    }
+    var v: f64[2];
+    var e = _jyotish_aberrated_lon_lat(&v, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var s_lon, s_lat, s_r = _jyotish_sun_aberrated(jd);
+    var psi: f64 = _jyotish_to_degrees(_jyotish_separation(v[0], v[1], s_lon, s_lat));
+    var lead: f64 = jyotish_normalize_degrees(v[0] - s_lon);
+    if (lead > 180.0) { psi = -psi; }
+    out[0] = psi;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the size of the elongation `h` days from `jd`.
+fn _jyotish_elongation_size(out: *f64, planet, jd: f64, h: f64, err: *JyotishError): i64 {
+    var psi: f64[1];
+    var e = jyotish_phenomena_elongation_from_sun(&psi, planet, jd + h, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out[0] = f64_abs(psi[0]);
+    return JYOTISH_ERR_NONE;
+}
+
+# How fast in degrees a day a planet's elongation grows, by the central difference of the fourth order: what a search
+# for the greatest one goes by, for _jyotish_find_root. At the top the elongation itself is flat, and 1.1.0's search on
+# it is seconds off (ADR 002 A15). The target is not used.
+fn _jyotish_elongation_rate(at: *JyotishCrossing, call: *JyotishRootCall): i64 {
+    var h: f64 = _JYOTISH_TRANSIT_RATE_STEP;
+    var size: f64[4];
+    var steps: f64[4];
+    steps[0] = -2.0 * h;                                    # lit: of the central difference (A15)
+    steps[1] = -h;
+    steps[2] = h;
+    steps[3] = 2.0 * h;                                     # lit: likewise
+    for (var k = 0; k < 4; k += 1) {
+        var e = _jyotish_elongation_size(&size + 8 * k, at.planet, call.x, steps[k], at.err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+    }
+    call.value = (8.0 * (size[2] - size[1]) - (size[3] - size[0])) / (12.0 * h);        # lit: likewise
+    return JYOTISH_ERR_NONE;
+}
+
+# ── the searches ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the `phenomenon` of `planet` at the JD `jd`, with its elongation then.
+fn _jyotish_phenomenon_at(out: *JyotishPhenomenonEvent, planet, phenomenon, jd: f64, err: *JyotishError): i64 {
+    var psi: f64[1];
+    var e = jyotish_phenomena_elongation_from_sun(&psi, planet, jd, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    out.planet = planet;
+    out.phenomenon = phenomenon;
+    out.jd = jd;
+    out.elongation = psi[0];
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the next greatest elongation of Mercury or Venus after the JD `jd`, east or west, to 1e-6 day.
+# JYOTISH_ERR_INVALID_PARAMETER for any other body, and when 500 days bring none, as for a JD that is not finite.
+fn jyotish_phenomena_next_greatest_elongation(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_greatest_elongation");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _jyotish_planet_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (_jyotish_is_inner(planet) == 0) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+          "greatest elongation is only defined for inner planets, not {s}", _jyotish_planet_name(planet), 0);
+    }
+    var at: JyotishCrossing;
+    at.planet = planet;
+    at.target = 0.0;
+    at.err = err;
+    # From a day before `jd`, so that a top just after it is seen; one that turns out not to be after it is passed over.
+    var before: f64[1];
+    var now: f64[1];
+    var after: f64[1];
+    e = _jyotish_elongation_size(&before, planet, jd, -1.0, err);
+    if (e == JYOTISH_ERR_NONE) { e = _jyotish_elongation_size(&now, planet, jd, 0.0, err); }
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    var day: f64 = jd;
+    for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
+        e = _jyotish_elongation_size(&after, planet, day, 1.0, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (now[0] > before[0] && now[0] > after[0]) {
+            var a: JyotishRootCall;
+            var b: JyotishRootCall;
+            a.x = day - 1.0;
+            b.x = day + 1.0;
+            e = _jyotish_elongation_rate(&at, &a) | _jyotish_elongation_rate(&at, &b);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var top: f64[1];
+            e = _jyotish_find_root(&_jyotish_elongation_rate, &at, a.x, b.x, a.value, b.value,
+              _JYOTISH_PHENOMENA_BISECT_TOL, &top);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            if (top[0] > jd) {
+                e = _jyotish_phenomenon_at(out, planet, JYOTISH_PHENOMENON_GREATEST_ELONGATION_WEST, top[0], err);
+                if (e == JYOTISH_ERR_NONE && out.elongation > 0.0) {
+                    out.phenomenon = JYOTISH_PHENOMENON_GREATEST_ELONGATION_EAST;
+                }
+                return e;
+            }
+        }
+        before[0] = now[0];
+        now[0] = after[0];
+        day = day + 1.0;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+      "greatest elongation search did not converge for {s} within {i} days", _jyotish_planet_name(planet),
+      _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS);
+}
+
+# Puts at `out` the next station of a planet after the JD `jd`, where its rate is zero (ADR 002 A1), before it turns
+# retrograde or direct, to 1e-6 day. JYOTISH_ERR_INVALID_PARAMETER when seven years bring none. At a JD that is not
+# finite Mercury, Venus and Mars have one at a NaN, as in 1.1.0.
+fn jyotish_phenomena_next_station(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_station");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    if (_jyotish_is_sun_or_moon(planet) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "Sun and Moon do not have stations", 0, 0);
+    }
+    var at: JyotishCrossing;
+    at.planet = planet;
+    at.target = 0.0;                                        # lit: a rate has no other
+    at.err = err;
+    var a: JyotishRootCall;
+    a.x = jd;
+    var e = _jyotish_station_rate(&at, &a);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
+        var b: JyotishRootCall;
+        b.x = a.x + 5.0;
+        e = _jyotish_station_rate(&at, &b);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (_jyotish_signum(a.value) != _jyotish_signum(b.value)) {
+            var root: f64[1];
+            e = _jyotish_find_root(&_jyotish_station_rate, &at, a.x, b.x, a.value, b.value,
+              _JYOTISH_PHENOMENA_BISECT_TOL, &root);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            return _jyotish_phenomenon_at(out, planet, JYOTISH_PHENOMENON_STATION, root[0], err);
+        }
+        a.x = b.x;
+        a.value = b.value;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "station search did not converge for {s}",
+      _jyotish_planet_name(planet), 0);
+}
+
+# 1 when `a` and `b` are on either side of zero and both under 90 in size: a longitude is passed, and not the one 180°
+# from it.
+#must_use
+fn _jyotish_passed(a: f64, b: f64): i64 {
+    return _jyotish_signum(a) != _jyotish_signum(b) && f64_abs(a) < 90.0 && f64_abs(b) < 90.0;
+}
+
+# Puts at `out` the next opposition of a planet from Mars on after the JD `jd`, when its longitude is 180° from the
+# Sun's, to 1e-6 day. JYOTISH_ERR_INVALID_PARAMETER for any other body, and when seven years bring none, as for a JD
+# that is not finite.
+fn jyotish_phenomena_next_opposition(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_opposition");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _jyotish_planet_check(planet, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    if (_jyotish_is_sun_or_moon(planet) == 1 || _jyotish_is_inner(planet) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+          "opposition is only defined for outer planets, not {s}", _jyotish_planet_name(planet), 0);
+    }
+    var pair: JyotishSynodicPair;
+    pair.body1 = planet;
+    pair.body2 = JYOTISH_PLANET_SUN;
+    pair.target = 180.0;
+    pair.err = err;
+    var a: JyotishRootCall;
+    a.x = jd;
+    e = _jyotish_synodic_diff(&pair, &a);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
+        var b: JyotishRootCall;
+        b.x = a.x + 5.0;
+        e = _jyotish_synodic_diff(&pair, &b);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (_jyotish_passed(a.value, b.value) == 1) {
+            var root: f64[1];
+            e = _jyotish_find_root(&_jyotish_synodic_diff, &pair, a.x, b.x, a.value, b.value,
+              _JYOTISH_PHENOMENA_BISECT_TOL, &root);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            return _jyotish_phenomenon_at(out, planet, JYOTISH_PHENOMENON_OPPOSITION, root[0], err);
+        }
+        a.x = b.x;
+        a.value = b.value;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "opposition search did not converge for {s}",
+      _jyotish_planet_name(planet), 0);
+}
+
+# Puts at `out` the next conjunction of a planet with the Sun after the JD `jd`, when their longitudes are the same, to
+# 1e-6 day. The steps go by the elongation, and the last search by the longitudes, for the elongation jumps from one
+# side to the other there by as much as the latitudes differ. JYOTISH_ERR_INVALID_PARAMETER when seven years bring none,
+# as for a JD that is not finite.
+fn jyotish_phenomena_next_conjunction(out: *JyotishPhenomenonEvent, planet, jd: f64, err: *JyotishError): i64 {
+    #ifdef JYOTISH_LOGGING
+    _jyotish_span(SK_DEBUG, "jyotish::phenomena::next_conjunction");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    if (_jyotish_is_sun_or_moon(planet) == 1) {
+        return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER,
+          "conjunction with Sun is not defined for Sun or Moon", 0, 0);
+    }
+    var pair: JyotishSynodicPair;
+    pair.body1 = planet;
+    pair.body2 = JYOTISH_PLANET_SUN;
+    pair.target = 0.0;                                      # lit: the Sun's longitude itself
+    pair.err = err;
+    var day: f64 = jd;
+    var before: f64[1];
+    var after: f64[1];
+    var e = jyotish_phenomena_elongation_from_sun(&before, planet, day, err);
+    if (e != JYOTISH_ERR_NONE) { return e; }
+    for (var k = 0; k < _JYOTISH_PHENOMENA_MAX_SEARCH_STEPS; k += 1) {
+        e = jyotish_phenomena_elongation_from_sun(&after, planet, day + 5.0, err);
+        if (e != JYOTISH_ERR_NONE) { return e; }
+        if (_jyotish_passed(before[0], after[0]) == 1) {
+            var a: JyotishRootCall;
+            var b: JyotishRootCall;
+            a.x = day;
+            b.x = day + 5.0;
+            e = _jyotish_synodic_diff(&pair, &a) | _jyotish_synodic_diff(&pair, &b);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            var root: f64[1];
+            e = _jyotish_find_root(&_jyotish_synodic_diff, &pair, a.x, b.x, a.value, b.value,
+              _JYOTISH_PHENOMENA_BISECT_TOL, &root);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            return _jyotish_phenomenon_at(out, planet, JYOTISH_PHENOMENON_CONJUNCTION, root[0], err);
+        }
+        before[0] = after[0];
+        day = day + 5.0;
+    }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "conjunction search did not converge for {s}",
+      _jyotish_planet_name(planet), 0);
 }

@@ -44,9 +44,9 @@ gated.
 | `next_full_moon` | 1.21 ms | 1.20 ms |
 | `next_solar_eclipse` | 26.23 µs | — |
 | `next_lunar_eclipse` | 11.24 µs | — |
-| `elongation_from_sun` | 39.93 µs | — |
-| `next_greatest_elongation_mercury` | 5.25 ms | — |
-| `next_opposition_mars` | 9.13 ms | — |
+| `elongation_from_sun` | 39.93 µs | 122 µs |
+| `next_greatest_elongation_mercury` | 5.25 ms | 15.2 ms |
+| `next_opposition_mars` | 9.13 ms | 34.1 ms |
 | `refraction_bennett` | 43.5 ns | 146 ns |
 | `refraction_saemundsson` | 47.7 ns | 146 ns |
 | `refraction_with_conditions` | 55.5 ns | 152 ns |
@@ -101,3 +101,5 @@ gated.
   nutation and all, and `next_full_moon` thirteen elongations. P6's table in `port-parity.md` has their floors.
 - **M6 part 2, 2026-12-20** (`tests/transit.bcyr`; the least window, load average 1.6): `daily_motion_mars` is two apparent places of Mars, and `next_ingress_mars`
   nine. P6's floors for them are 501 µs and 2.3 ms: Mars's series are the longest of the inner planets', and each term is a correctly rounded cosine.
+- **M6 part 3, 2026-12-20** (`tests/phenomena.bcyr`; the least window, load average 1.2): P6's floors are 116 µs, 13.8 ms and 30.4 ms. The greatest elongation steps a
+  day at a time to the top and then finds the zero of the rate, four elongations a pass (A15).
