@@ -5,13 +5,13 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**85 of 404 tests, 0 of 114 documentation examples, 13 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**91 of 404 tests, 0 of 114 documentation examples, 15 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
-| M3 | 0 of 22 |  | 0 of 4 |
+| M3 | 6 of 22 |  | 2 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
@@ -358,12 +358,12 @@
 | `src/transit.rs` | `slow_planet_ingress_is_a_real_sign_change` | M6 | — |
 | `src/transit.rs` | `sun_aries_ingress_2024_matches_equinox` | M6 | — |
 | `src/transit.rs` | `slow_planets_are_not_always_stationary` | M6 | — |
-| `src/vsop87/mod.rs` | `earth_heliocentric_j2000` | M3 | — |
-| `src/vsop87/mod.rs` | `sun_geocentric_from_earth` | M3 | — |
-| `src/vsop87/mod.rs` | `mars_heliocentric_j2000` | M3 | — |
-| `src/vsop87/mod.rs` | `all_vsop87_planets` | M3 | — |
-| `src/vsop87/mod.rs` | `pluto_rejected` | M3 | — |
-| `src/vsop87/mod.rs` | `sun_moon_rejected` | M3 | — |
+| `src/vsop87/mod.rs` | `earth_heliocentric_j2000` | M3 | `tests/vsop87.tcyr:28` |
+| `src/vsop87/mod.rs` | `sun_geocentric_from_earth` | M3 | `tests/vsop87.tcyr:28` |
+| `src/vsop87/mod.rs` | `mars_heliocentric_j2000` | M3 | `tests/vsop87.tcyr:40` |
+| `src/vsop87/mod.rs` | `all_vsop87_planets` | M3 | `tests/vsop87.tcyr:40` |
+| `src/vsop87/mod.rs` | `pluto_rejected` | M3 | `tests/vsop87.tcyr:76` |
+| `src/vsop87/mod.rs` | `sun_moon_rejected` | M3 | `tests/vsop87.tcyr:76` |
 | `src/zodiac.rs` | `tropical_sign_boundaries` | M5 | — |
 | `src/zodiac.rs` | `tropical_sign_degrees_in_sign` | M5 | — |
 | `src/zodiac.rs` | `tropical_sign_zero` | M5 | — |
@@ -558,9 +558,9 @@
 | `benches/benchmarks.rs` | `nutation_components` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `true_obliquity` | M2 | `tests/nutation.bcyr:2` |
 | `benches/benchmarks.rs` | `nutation_components_2006a` | M2 | `tests/nutation.bcyr:2` |
-| `benches/benchmarks.rs` | `vsop87_earth` | M3 | — |
+| `benches/benchmarks.rs` | `vsop87_earth` | M3 | `tests/vsop87.bcyr:2` |
 | `benches/benchmarks.rs` | `top2013_saturn` | M3 | — |
-| `benches/benchmarks.rs` | `vsop87_jupiter` | M3 | — |
+| `benches/benchmarks.rs` | `vsop87_jupiter` | M3 | `tests/vsop87.bcyr:2` |
 | `benches/benchmarks.rs` | `apparent_mars` | M4 | — |
 | `benches/benchmarks.rs` | `apparent_sun` | M4 | — |
 | `benches/benchmarks.rs` | `apparent_moon` | M4 | — |

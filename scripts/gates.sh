@@ -13,7 +13,7 @@
 #   A step's order in the log is not its order in time;
 # - a wine run can lose its output and still exit 0, so each target's test log must equal ELF's, and every warning counts but one: a
 #   build that reads more than 128 KB of tables prints the compiler's `large static data` advisory, which the builds BIG_TABLES names
-#   may print once each (ADR 006). The suites run with -v, which names each build before compiling it;
+#   may print once each (ADR 006). The suites and benches run with -v, which names each build before compiling it;
 # - a step whose tooling or sources are missing is SKIPped by name, never passed silently;
 # - everything is written under build/ and tests/golden/; nothing is staged; no Rust is compiled or run.
 #
@@ -49,7 +49,7 @@ fail() { # fail <what> [its log]
 }
 skip() { SKIPPED+=("$1"); echo "=== SKIP: $1"; }
 took() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
-BIG_TABLES="tests/parity.tcyr" # the builds that read the big tables
+BIG_TABLES="tests/parity.tcyr tests/vsop87.tcyr tests/vsop87.bcyr" # the builds that read the big tables
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
@@ -235,7 +235,7 @@ run hygiene '^hygiene: .* 0 failures$' bash scripts/hygiene.sh
 join
 
 # ── 5. Alone: benches, fuzzing, coverage, the audit ─────────────────────────────────────────────────────────────────
-run bench '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius bench
+run bench '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius bench -v
 clean bench
 run fuzz '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius fuzz --poison=ab --bounds
 clean fuzz

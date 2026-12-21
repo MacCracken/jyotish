@@ -1,0 +1,98 @@
+# vsop87.tcyr — the planets' heliocentric places by VSOP87D: 1.1.0's tests, and what the port refuses. Values are
+# parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/vsop87/mod.rs: earth_heliocentric_j2000, sun_geocentric_from_earth
+fn earth() {
+    test_group("the Earth at J2000.0");
+    var lon, lat, r = jyotish_vsop87_earth_heliocentric(J2000);
+    assert_eq(close(lon, 100.47, 0.5), 1, "its longitude is about 100.47°");
+    assert(f64_abs(lat) < 0.01, "its latitude about 0°");
+    assert_eq(close(r, 0.983, 0.02), 1, "and it is about 0.983 au from the Sun, in early January");
+    var sun: f64 = jyotish_normalize_degrees(lon + 180.0);
+    assert_eq(close(sun, 280.47, 0.5), 1, "the Sun is at about 280.47°");
+    assert(r > 0.98 && r < 1.02, "at 0.98 to 1.02 au");
+}
+
+# rust src/vsop87/mod.rs: mars_heliocentric_j2000, all_vsop87_planets
+fn planets() {
+    test_group("the other planets at J2000.0");
+    var p: f64[3];
+    assert_eq(jyotish_vsop87_planet_heliocentric(&p, JYOTISH_PLANET_MARS, J2000, 0), JYOTISH_ERR_NONE, "Mars is there");
+    assert(p[0] >= 0.0 && p[0] < 360.0 && f64_abs(p[1]) < 10.0, "its longitude in [0°, 360°), its latitude under 10°");
+    assert(p[2] > 1.3 && p[2] < 1.7, "and its distance 1.3 to 1.7 au");
+    var ok = 0;
+    for (var k = JYOTISH_PLANET_MERCURY; k <= JYOTISH_PLANET_NEPTUNE; k += 1) {
+        var e = jyotish_vsop87_planet_heliocentric(&p, k, J2000, 0);
+        var there = p[0] >= 0.0 && p[0] < 360.0 && f64_abs(p[1]) < 15.0 && p[2] > 0.3 && p[2] < 35.0;
+        if (e == JYOTISH_ERR_NONE && there) { ok += 1; }
+    }
+    assert_eq(ok, 7, "Mercury to Neptune: under 15° of latitude, 0.3 to 35 au");
+}
+
+# 1 when `planet` is refused with the message `want`, with nothing written.
+fn refused(planet, want: cstring): i64 {
+    var err: JyotishError;
+    var text: JyotishBuf;
+    var p: f64[3];
+    p[0] = 1.0;
+    p[1] = 2.0;
+    p[2] = 3.0;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var e = jyotish_vsop87_planet_heliocentric(&p, planet, J2000, &err);
+    var ok = e == JYOTISH_ERR_INVALID_PARAMETER && err.code == e && p[0] == 1.0 && p[1] == 2.0 && p[2] == 3.0;
+    if (jyotish_error_display(&err, &text) != JYOTISH_ERR_NONE) { ok = 0; }
+    if (text.len != strlen(want)) { ok = 0; } elif (memeq(text.ptr, want, text.len) == 0) { ok = 0; }
+    if (jyotish_vsop87_planet_heliocentric(&p, planet, J2000, 0) != e) { ok = 0; }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    return ok;
+}
+
+# rust src/vsop87/mod.rs: pluto_rejected, sun_moon_rejected
+fn refusals() {
+    test_group("the bodies VSOP87 has not");
+    assert_eq(refused(JYOTISH_PLANET_PLUTO, "invalid parameter: Pluto is not supported by VSOP87"), 1, "Pluto");
+    assert_eq(refused(JYOTISH_PLANET_SUN, "invalid parameter: Sun is not supported by VSOP87"), 1, "the Sun");
+    assert_eq(refused(JYOTISH_PLANET_MOON, "invalid parameter: Moon is not supported by VSOP87"), 1, "the Moon");
+    assert_eq(refused(10, "invalid parameter: 10 is no body of JyotishPlanet"), 1,
+      "a number past Pluto (ADR 002 row 8)");
+    assert_eq(refused(-1, "invalid parameter: -1 is no body of JyotishPlanet"), 1, "and one below the Sun");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    earth();
+    planets();
+    refusals();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

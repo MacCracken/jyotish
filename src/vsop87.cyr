@@ -1,0 +1,115 @@
+# vsop87.cyr — the planets' heliocentric places on the mean ecliptic and equinox of date, from VSOP87D.
+# spec: vsop87/mod.rs
+#
+# VSOP87 (Bretagnon and Francou 1988) in its version D gives the longitude L, latitude B and radius vector R of Mercury
+# to Neptune, each as S₀ + S₁ τ + S₂ τ² + …, where Sₙ = Σ A cos(B + C τ) and τ is in thousands of Julian years of TT
+# from J2000.0. The terms are src/vsop87_tables.cyr's: L and B stay within 0.1″ of the full theory over 1500–2500 (ADR
+# 002 A10), and the truncation's error grows slowly outside it. The frame is VSOP87D's own dynamical ecliptic with an
+# equinox precessed by IAU 1976; jyotish_vsop87d_to_iau2006 brings a place to the frame the rest of jyotish uses.
+
+# ── the series ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The variable `v` of a body, 0 for L, 1 for B and 2 for R, at `tau` thousands of years from J2000.0. The body's terms
+# are at `terms`, three numbers each, and `counts` has how many each power of τ has: six for L, six for B, six for R.
+# Each power's terms, and then the powers, are summed with Kahan's compensation.
+#must_use
+fn _jyotish_vsop87_evaluate_series(terms: *f64, counts: *u16, v, tau: f64): f64 {
+    var t: *f64 = terms;
+    for (var j = 0; j < 6 * v; j += 1) { t = t + 3 * counts[j]; }
+    var result: JyotishKahanSum;
+    var sub: JyotishKahanSum;
+    jyotish_kahan_sum_new(&result);
+    var tau_power: f64 = 1.0;
+    for (var k = 6 * v; k < 6 * v + 6; k += 1) {
+        var n = counts[k];
+        if (n == 0) { break; }
+        jyotish_kahan_sum_new(&sub);
+        for (var i = 0; i < n; i += 1) {
+            var c: f64 = _jyotish_cos(t[1] + t[2] * tau);
+            jyotish_kahan_sum_add(&sub, t[0] * c);
+            t = t + 3;
+        }
+        var s: f64 = jyotish_kahan_sum_sum(&sub);
+        jyotish_kahan_sum_add(&result, s * tau_power);
+        tau_power = tau_power * tau;
+    }
+    return jyotish_kahan_sum_sum(&result);
+}
+
+# VSOP87's time argument τ at the JD `jd` of TT: thousands of Julian years from J2000.0.
+#must_use
+fn _jyotish_vsop87_millennia(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    return t / 10.0;
+}
+
+# ── the Earth ───────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each variable has a function of its own, for the callers that need one: each is a sum of its own.
+
+# The Earth's heliocentric longitude in degrees in [0, 360) at the JD `jd` of TT.
+#must_use
+fn _jyotish_vsop87_earth_longitude(jd: f64): f64 {
+    var tau: f64 = _jyotish_vsop87_millennia(jd);
+    var l: f64 = _jyotish_vsop87_evaluate_series(&_jyotish_vsop87_earth, &_jyotish_vsop87_earth_n, 0, tau);
+    return jyotish_normalize_degrees(jyotish_rad_to_deg(l));
+}
+
+# The Earth's heliocentric latitude in degrees at the JD `jd` of TT.
+#must_use
+fn _jyotish_vsop87_earth_latitude(jd: f64): f64 {
+    var tau: f64 = _jyotish_vsop87_millennia(jd);
+    var b: f64 = _jyotish_vsop87_evaluate_series(&_jyotish_vsop87_earth, &_jyotish_vsop87_earth_n, 1, tau);
+    return jyotish_rad_to_deg(b);
+}
+
+# The Earth's distance from the Sun in au at the JD `jd` of TT.
+#must_use
+fn _jyotish_vsop87_earth_radius(jd: f64): f64 {
+    var tau: f64 = _jyotish_vsop87_millennia(jd);
+    return _jyotish_vsop87_evaluate_series(&_jyotish_vsop87_earth, &_jyotish_vsop87_earth_n, 2, tau);
+}
+
+# The Earth's heliocentric place at the JD `jd` of TT, on the mean ecliptic and equinox of date: (longitude in degrees
+# in [0, 360), latitude in degrees, distance in au). The Sun's geocentric place is this one turned by 180°, and every
+# planet's geocentric place is taken from it.
+#must_use
+fn jyotish_vsop87_earth_heliocentric(jd: f64): (f64, f64, f64) {
+    var lon: f64 = _jyotish_vsop87_earth_longitude(jd);
+    var lat: f64 = _jyotish_vsop87_earth_latitude(jd);
+    var r: f64 = _jyotish_vsop87_earth_radius(jd);
+    return (lon, lat, r);
+}
+
+# ── the other planets ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out`, three f64s, the heliocentric place of `planet` at the JD `jd` of TT, on the mean ecliptic and equinox
+# of date: its longitude in degrees in [0, 360), its latitude in degrees and its distance in au. The Sun, the Moon and
+# Pluto, which VSOP87 has not, and a number that is no body are JYOTISH_ERR_INVALID_PARAMETER, with the reason in `err`,
+# which may be 0, and `out` as it was.
+fn jyotish_vsop87_planet_heliocentric(out: *f64, planet, jd: f64, err: *JyotishError): i64 {
+    var terms: *f64 = 0;
+    var counts: *u16 = 0;
+    match planet {
+        JYOTISH_PLANET_MERCURY => { terms = &_jyotish_vsop87_mercury; counts = &_jyotish_vsop87_mercury_n; }
+        JYOTISH_PLANET_VENUS => { terms = &_jyotish_vsop87_venus; counts = &_jyotish_vsop87_venus_n; }
+        JYOTISH_PLANET_MARS => { terms = &_jyotish_vsop87_mars; counts = &_jyotish_vsop87_mars_n; }
+        JYOTISH_PLANET_JUPITER => { terms = &_jyotish_vsop87_jupiter; counts = &_jyotish_vsop87_jupiter_n; }
+        JYOTISH_PLANET_SATURN => { terms = &_jyotish_vsop87_saturn; counts = &_jyotish_vsop87_saturn_n; }
+        JYOTISH_PLANET_URANUS => { terms = &_jyotish_vsop87_uranus; counts = &_jyotish_vsop87_uranus_n; }
+        JYOTISH_PLANET_NEPTUNE => { terms = &_jyotish_vsop87_neptune; counts = &_jyotish_vsop87_neptune_n; }
+        _ => {
+            var e = _jyotish_planet_check(planet, err);
+            if (e != JYOTISH_ERR_NONE) { return e; }
+            return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "{s} is not supported by VSOP87",
+              _jyotish_planet_name(planet), 0);
+        }
+    }
+    var tau: f64 = _jyotish_vsop87_millennia(jd);
+    var l: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 0, tau);
+    var b: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 1, tau);
+    var r: f64 = _jyotish_vsop87_evaluate_series(terms, counts, 2, tau);
+    out[0] = jyotish_normalize_degrees(jyotish_rad_to_deg(l));
+    out[1] = jyotish_rad_to_deg(b);
+    out[2] = r;
+    return JYOTISH_ERR_NONE;
+}

@@ -1,0 +1,68 @@
+# vsop87.bcyr — the twins of 1.1.0's benches of VSOP87D.
+# rust benches/benchmarks.rs: vsop87_earth, vsop87_jupiter
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var jd_in: f64 = 2451545.0;
+var planet_in = 5;        # JYOTISH_PLANET_JUPITER
+var sink = 0;
+
+# `vsop87::earth_heliocentric(JD)`.
+fn b_vsop87_earth(x): i64 {
+    var lon, lat, r = jyotish_vsop87_earth_heliocentric(jd_in);
+    return load64(&lon) + load64(&lat) + load64(&r);
+}
+
+# `vsop87::planet_heliocentric(Planet::Jupiter, JD)`.
+fn b_vsop87_jupiter(x): i64 {
+    var p: f64[3];
+    jyotish_vsop87_planet_heliocentric(&p, planet_in, jd_in, 0);
+    return load64(&p) + load64(&p + 8) + load64(&p + 16);
+}
+
+# Times WINDOWS windows of CALLS calls of `f`.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the two.
+fn main(): i64 {
+    alloc_init();
+    measure("vsop87_earth", &b_vsop87_earth);
+    measure("vsop87_jupiter", &b_vsop87_jupiter);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -1,0 +1,24 @@
+# parity_theories.cyr — the dispatcher of the golden module `vsop87` for tests/parity.tcyr. A refusal is its variant and
+# its Display text, 1.1.0's message byte for byte. Each row leaves no block behind.
+
+# vsop87.
+fn _par_theories(fp, n): i64 {
+    if (_par_eq(fp, n, "vsop87::earth_heliocentric") == 1) {
+        var lon, lat, r = jyotish_vsop87_earth_heliocentric(_par_f(0));
+        return 1 + _par_got_f3(lon, lat, r);
+    }
+    if (_par_eq(fp, n, "vsop87::planet_heliocentric") == 0) { return 0; }
+    var live = fl_live_count();
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var place: f64[3];
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    var e = jyotish_vsop87_planet_heliocentric(&place, planet, _par_f(1), &err);
+    if (e == JYOTISH_ERR_NONE) { _par_got_vector(&place); } else { _par_got_error(e, &err, &text); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return 1;
+}

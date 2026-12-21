@@ -28,9 +28,9 @@ gated.
 | `nutation_components` | 2.62 µs | 9.0 µs |
 | `true_obliquity` | 2.64 µs | 9.0 µs |
 | `nutation_components_2006a` | 118.46 µs | 186 µs |
-| `vsop87_earth` | 12.04 µs | — |
+| `vsop87_earth` | 12.04 µs | 26.0 µs |
 | `top2013_saturn` | 43.74 µs | — |
-| `vsop87_jupiter` | 27.82 µs | — |
+| `vsop87_jupiter` | 27.82 µs | 62.7 µs |
 | `apparent_mars` | 64.05 µs | — |
 | `apparent_sun` | 14.38 µs | — |
 | `apparent_moon` | 42.81 µs | — |
@@ -73,3 +73,5 @@ gated.
 - **M2 part 3, 2026-12-20** (`tests/frames.bcyr`; two runs at 943 ns, load average 3.5 after them): `icrs_to_mean_ecliptic_matrix`. P6's floor is 621 ns: seven
   correctly rounded sin_cos and a sine, three of them for the frame bias, which 1.1.0 computes on every call and so does the port. The rest is six matrix products.
   Written as loops they brought it to 1.19 µs.
+- **M3 part 1, 2026-12-20** (`tests/vsop87.bcyr`; load average 1.2): `vsop87_earth` and `vsop87_jupiter`, within 2 % of P6's floors, 25.7 µs and 61.7 µs: a correctly
+  rounded cosine and a Kahan addition a term, 360 and 866 of them. The tables have 27 % and 20 % more terms than 1.1.0's for these two (A10).

@@ -54,6 +54,14 @@ fn _jyotish_planet_valid(planet): i64 {
     return planet >= 0 && planet < _JYOTISH_PLANETS;
 }
 
+# JYOTISH_ERR_NONE for a member of JyotishPlanet; for any other number JYOTISH_ERR_INVALID_PARAMETER, with a message of
+# the port's own in `err`, which may be 0.
+#must_use
+fn _jyotish_planet_check(planet, err: *JyotishError): i64 {
+    if (_jyotish_planet_valid(planet) == 1) { return JYOTISH_ERR_NONE; }
+    return _jyotish_fail(err, JYOTISH_ERR_INVALID_PARAMETER, "{i} is no body of JyotishPlanet", planet, 0);
+}
+
 # Appends the body's name to `out`: Rust's `planet.to_string()`, "Mars". JYOTISH_ERR_INVALID_PARAMETER, with nothing
 # written, for a number that is no body; JYOTISH_ERR_OUT_OF_MEMORY, with `out` as it was, when the text does not fit.
 fn jyotish_planet_display(planet, out: *JyotishBuf): i64 {

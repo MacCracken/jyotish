@@ -25,10 +25,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M1 part 3: `logging`; the gate and CI in minutes | done 2026-12-20 (ad8632d) |
 | M2 part 1: `calendar` and `delta_t` | done 2026-12-20 (6cc1e13) |
 | M2 part 2: `nutation` with IAU 2000A | done 2026-12-20 (c8fd4a9) |
-| M2 part 3: `frames` | done 2026-12-20, not yet committed |
-| M3–M8 | — |
+| M2 part 3: `frames` | done 2026-12-20 (ee0c273) |
+| M3 part 1: `vsop87` | done 2026-12-20, not yet committed |
+| M3 part 2: `top2013` | — |
+| M3 part 3: `elp2000` | — |
+| M4–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M3 part 1, 2026-12-20
+
+- **`src/vsop87.cyr`**: the Earth's heliocentric place, whole and by variable, and the other seven planets', each power's terms and then the powers summed with
+  Kahan's compensation, as 1.1.0 sums them. A planet's place goes to an `f64[3]`. The Sun, the Moon and Pluto are refused with 1.1.0's message, and a number that is
+  no body with the port's own (row 8), from `_jyotish_planet_check` in `planet`, which the modules to come share.
+- **Generated**: `src/vsop87_tables.cyr`, 5,880 terms from the IMCCE's files as bit patterns (ADR 006): 1.1.0's 5,334 and the 546 of A10. Each body has a table of
+  its own, so a program carries what it reads: 56 KB with the Earth's place alone, 217 KB with the other seven.
+- **The bits gate**: 29,855 rows, 486 of them `vsop87`'s. **Tests**: 1.1.0's 6. **Benches**: the Earth 26.0 µs (1.1.0's record 12.0 µs) and Jupiter 62.7 µs
+  (27.8 µs), both at the floor P6 measured, which is the correctly rounded cosines and the Kahan additions.
+- **The gate** runs the benches with `-v` too, and `BIG_TABLES` names this module's test and bench. The whole run takes 108 s.
 
 ### M2 part 3, 2026-12-20
 
@@ -197,13 +211,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 16 files in `[lib]`, through M2: 2,340 lines by hand, and 3,811 generated (the constants, ΔT's observations and the nutation series).
-  `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 18 files in `[lib]`, through M3 part 1: 2,463 lines by hand, and 9,740 generated (the constants, ΔT's observations, the nutation series and
+  VSOP87D). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-11 suites, 367 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 85 are ported, and 13
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 29,369 rows, bit for bit.
+12 suites, 382 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 91 are ported, and 15
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 29,855 rows, bit for bit.
 
 ## Dependencies
 
@@ -217,8 +231,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M3 part 1**: `vsop87`, VSOP87D's 5,880 terms (A10) as a generated table of bit patterns (ADR 006), with its tests and its two benches. Then `top2013` and
-`elp2000`. M3's tables are the largest: every build that reads them passes the compiler's 128 KB advisory, and is named in `gates.sh`'s `BIG_TABLES`.
+**M3 part 2**: `top2013`, Jupiter to Pluto: its 29,282 terms as a generated table of bit patterns (ADR 006), with its tests and its bench. Then part 3,
+`elp2000`, which ends M3. TOP2013's table is the largest of all: its test and bench are named in `gates.sh`'s `BIG_TABLES` too.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

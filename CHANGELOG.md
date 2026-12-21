@@ -47,11 +47,14 @@ release milestone.
 - **M2 part 3, the reference frames**: `src/frames.cyr`, with the frame bias, the IAU 2006 precession matrix and the ties of the ICRS, FK5 and VSOP87.
   `vsop87d_to_iau2006` takes the whole difference of the two precessions, to t⁵ (ADR 002 A6), and a matrix is `JyotishMatrix3`. 3,051 golden rows replay bit for
   bit; 1.1.0's 5 tests of the module and its bench are ported (943 ns, where 1.1.0's record is 212 ns). M2 is whole.
+- **M3 part 1, VSOP87D**: `src/vsop87.cyr` and its generated `src/vsop87_tables.cyr`, 5,880 terms from the IMCCE's files: 1.1.0's, and the 546 that hold the 0.1″
+  it documents (ADR 002 A10). 486 golden rows replay bit for bit; 1.1.0's 6 tests of the module and its two benches are ported. The Earth takes 26.0 µs (1.1.0's
+  record: 12.0 µs) and Jupiter 62.7 µs (27.8 µs). A program that reads the Earth's place alone carries no other planet's terms.
 
 ### Changed
 
-- `scripts/gates.sh` runs the suites with `-v` and allows the compiler's `large static data` advisory once in each build it names, as ADR 006 says: for now
-  the golden replay, which is to read every table. Any other build that prints it fails the gate.
+- `scripts/gates.sh` runs the suites and benches with `-v` and allows the compiler's `large static data` advisory once in each build it names, as ADR 006 says:
+  the golden replay, which is to read every table, and the test and bench of each large series. Any other build that prints it fails the gate.
 - The Rust 1.1.0 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - `CLAUDE.md`, `CONTRIBUTING.md`, the README, the roadmap and the module map describe the port. The last two moved to
   `docs/development/roadmap.md` and `docs/architecture/overview.md`.

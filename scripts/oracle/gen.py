@@ -48,6 +48,7 @@ from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
 from emit import frames as EF  # noqa: E402
 from emit import nutation as EN  # noqa: E402
+from emit import vsop87 as EV  # noqa: E402
 from model import coords as CO  # noqa: E402
 from model import num as N  # noqa: E402
 from model import summing as SU  # noqa: E402
@@ -415,11 +416,33 @@ def nutation_tables_file():
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def vsop87_tables_file():
+    """src/vsop87_tables.cyr: the terms of VSOP87D the port keeps (theories.port_vsop), each number as its binary64's bits (ADR 006)."""
+    tables = {name: T.port_vsop(abbr) for abbr, name in T.VSOP.items()}
+    total = sum(len(rows) for t in tables.values() for rows in t.values())
+    about = (f"VSOP87D (Bretagnon & Francou 1988): {total:,} terms of the IMCCE's files VSOP87D.mer to VSOP87D.nep, read by scripts/oracle/theories.py "
+             "from the copies published.py pins. A term is A cos(B + C τ), τ in thousands of Julian years of TT from J2000.0, and its three numbers are "
+             "here as the bits of their binary64s (ADR 006). The terms kept are each variable's largest, in the source's order: 1.1.0's, and those that "
+             "hold L, B and R to the 0.1″ it documents over 1500–2500 (ADR 002 A10).")
+    lines = [MARK, "#", *(f"# {x}" for x in textwrap.wrap(about, 116, break_on_hyphens=False)), "#",
+             "# A body has one table of terms, the series L0 to L5, then B0 to B5, then R0 to R5, and one of how many terms each has.", ""]
+    for name, t in tables.items():
+        counts = [len(t.get(f"{v}{k}", [])) for v in "LBR" for k in range(6)]
+        if any(a == 0 < b for i in range(3) for a, b in zip(counts[6 * i:6 * i + 6], counts[6 * i + 1:6 * i + 6])):
+            raise ValueError(f"VSOP87D, {name}: a power without a term below one that has some")
+        rows = [r for v in "LBR" for k in range(6) for r in t.get(f"{v}{k}", [])]
+        lines += [f"# {name.capitalize()}: how many terms L, B and R have at each power of τ, and the {len(rows):,} terms.",
+                  f"var _jyotish_vsop87_{name}_n: u16[18] = {{ {', '.join(map(str, counts))} }};", f"var _jyotish_vsop87_{name}: i64[{3 * len(rows)}] = {{"]
+        lines += ["    " + ", ".join(f"0x{M.bits(x):016X}" for x in r) + ("," if j + 1 < len(rows) else "") for j, r in enumerate(rows)]
+        lines += ["};", ""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
-             "src/nutation_tables.cyr": nutation_tables_file}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit)
-REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames")   # tests/golden/modules.txt
+             "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file}
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87")   # tests/golden/modules.txt
 
 
 def committed():

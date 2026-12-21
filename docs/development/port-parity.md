@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M3 part 1 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `vsop87` | 486 | the Earth and the seven other planets at 60 dates each: J2000.0, a thousand years either side of it, 1500 and 2500, 34 between those two and 16 over −2000 to 6000, 1e300, NaN and the infinities; the Sun, the Moon and Pluto refused with 1.1.0's message |
+
+**What a program carries** (x86_64 ELF): 55,624 bytes with `jyotish_vsop87_earth_heliocentric` alone, and no advisory; 217,176 with
+`jyotish_vsop87_planet_heliocentric`, which reads the other seven tables, and the advisory once.
+
 ## M2 part 3 (2026-12-20)
 
 | Module | Rows | What |
