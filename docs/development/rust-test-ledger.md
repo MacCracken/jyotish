@@ -5,12 +5,12 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**80 of 404 tests, 0 of 114 documentation examples, 12 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**85 of 404 tests, 0 of 114 documentation examples, 13 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
-| M2 | 63 of 68 |  | 9 of 10 |
+| M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 0 of 22 |  | 0 of 4 |
 | M4 | 0 of 48 |  | 0 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
@@ -134,11 +134,11 @@
 | `src/event.rs` | `seasons_of_year_stays_in_the_calendar_year` | M6 | — |
 | `src/event.rs` | `great_conjunction_2020` | M6 | — |
 | `src/event.rs` | `same_body_rejected` | M6 | — |
-| `src/frames.rs` | `bias_and_precession_match_erfa_bp06` | M2 | — |
-| `src/frames.rs` | `fk5_to_icrs_matches_erfa_fk52h` | M2 | — |
-| `src/frames.rs` | `icrs_to_ecliptic_at_j2000_is_bias_plus_obliquity` | M2 | — |
-| `src/frames.rs` | `spherical_roundtrip` | M2 | — |
-| `src/frames.rs` | `vsop87_fk5_correction_meeus_32a` | M2 | — |
+| `src/frames.rs` | `bias_and_precession_match_erfa_bp06` | M2 | `tests/frames.tcyr:48` |
+| `src/frames.rs` | `fk5_to_icrs_matches_erfa_fk52h` | M2 | `tests/frames.tcyr:61` |
+| `src/frames.rs` | `icrs_to_ecliptic_at_j2000_is_bias_plus_obliquity` | M2 | `tests/frames.tcyr:71` |
+| `src/frames.rs` | `spherical_roundtrip` | M2 | `tests/frames.tcyr:87` |
+| `src/frames.rs` | `vsop87_fk5_correction_meeus_32a` | M2 | `tests/frames.tcyr:102` |
 | `src/house.rs` | `ascendant_in_range` | M5 | — |
 | `src/house.rs` | `midheaven_in_range` | M5 | — |
 | `src/house.rs` | `equal_houses_30_degree_spacing` | M5 | — |
@@ -583,7 +583,7 @@
 | `benches/benchmarks.rs` | `find_star` | M5 | — |
 | `benches/benchmarks.rs` | `brightest_stars_10` | M5 | — |
 | `benches/benchmarks.rs` | `star_position_at` | M5 | — |
-| `benches/benchmarks.rs` | `icrs_to_mean_ecliptic_matrix` | M2 | — |
+| `benches/benchmarks.rs` | `icrs_to_mean_ecliptic_matrix` | M2 | `tests/frames.bcyr:2` |
 | `benches/benchmarks.rs` | `sidereal_sign` | M5 | — |
 | `benches/benchmarks.rs` | `find_all_aspects` | M5 | — |
 | `benches/benchmarks.rs` | `daily_motion_mars` | M6 | — |

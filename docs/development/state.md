@@ -24,11 +24,21 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M1 part 2: `error`, JSON, owned memory, `planet` | done 2026-12-20 (27d4033) |
 | M1 part 3: `logging`; the gate and CI in minutes | done 2026-12-20 (ad8632d) |
 | M2 part 1: `calendar` and `delta_t` | done 2026-12-20 (6cc1e13) |
-| M2 part 2: `nutation` with IAU 2000A | done 2026-12-20, not yet committed |
-| M2 part 3: `frames` | — |
+| M2 part 2: `nutation` with IAU 2000A | done 2026-12-20 (c8fd4a9) |
+| M2 part 3: `frames` | done 2026-12-20, not yet committed |
 | M3–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M2 part 3, 2026-12-20
+
+- **`src/frames.cyr`**: the matrices and vectors, the frame bias, the IAU 2006 precession matrix, the ICRS to the mean equator and ecliptic of date, FK5 and the
+  ICRS both ways, and VSOP87 to FK5 and to IAU 2006. `Matrix3` is `JyotishMatrix3`, a record with one `f64[9]` field by rows, and a `[f64; 3]` an `f64[3]` passed
+  by pointer; results go through an out-pointer, which may be one of the inputs. The two atan2 of `to_spherical` keep every digit, as 1.1.0's do.
+- **`vsop87d_to_iau2006` goes to t⁵** (A6): the exact difference of the IAU 1976 and 2006 precessions, five generated constants where 1.1.0 has the first three.
+- **M2's surface is whole: 59 of 59**, and so are its 68 unit tests. **The bits gate**: 29,369 rows, 3,051 of them `frames`'. **Tests**: 1.1.0's 5, against ERFA's
+  bp06 and fk52h values and Meeus 32.a, and one group of the port's own, for results over their inputs. **Bench**: `icrs_to_mean_ecliptic_matrix`, 943 ns (1.1.0's
+  record 212 ns). P6 put its floor at 621 ns: seven sin_cos and a sine. The matrix product is written out, each element read once; its loop cost twice as much.
 
 ### M2 part 2, 2026-12-20
 
@@ -187,13 +197,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 15 files in `[lib]`, through M2 part 2: 2,052 lines by hand, and 3,786 generated (the constants, ΔT's observations and the nutation
-  series). `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 16 files in `[lib]`, through M2: 2,340 lines by hand, and 3,811 generated (the constants, ΔT's observations and the nutation series).
+  `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-10 suites, 352 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 80 are ported, and 12
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 26,318 rows, bit for bit.
+11 suites, 367 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 85 are ported, and 13
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 29,369 rows, bit for bit.
 
 ## Dependencies
 
@@ -207,8 +217,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M2 part 3**: `frames`: the ICRS, FK5 and of-date frames, the frame bias matrix and the rotations, with their tests and the bench of
-`icrs_to_mean_ecliptic_matrix`. That ends M2; M3 is the theories.
+**M3 part 1**: `vsop87`, VSOP87D's 5,880 terms (A10) as a generated table of bit patterns (ADR 006), with its tests and its two benches. Then `top2013` and
+`elp2000`. M3's tables are the largest: every build that reads them passes the compiler's 128 KB advisory, and is named in `gates.sh`'s `BIG_TABLES`.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -217,7 +227,8 @@ Each part ends with the full gate run, a summary and a request to commit.
 - After a change to a model, a truth or the published record, the gate fails until the long runs are done again: `truth_mutants.py .` (27 minutes on 14
   workers) and `records.py --write truth .` (30 minutes), and `--write accuracy` or `--write primitives` for what they read. Run one at a time. They print only
   when they end: an empty log is not a hang.
-- `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's.
+- `literals.py --complete` names the two `1.0`s of `ecliptic_to_equatorial`'s clamp: A16 dropped them with the asin. It is an M8 check, not the gate's. It
+  names the first three coefficients of `vsop87d_to_iau2006`'s cubic too: they are among the five generated constants of A6.
 - A build that reads more than 128 KB of tables prints `large static data`. Only the builds in `gates.sh`'s `BIG_TABLES` may; add one there by name when its
   tables need it, never by loosening the count.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.

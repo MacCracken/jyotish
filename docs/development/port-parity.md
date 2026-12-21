@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M2 part 3 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `frames` | 3,051 | products, matrix by vector and transposes of 173 matrices: rotations, integers, −0, a NaN, an infinity; R1, R2 and R3 at 128 angles and `rotation_from_vector` at 155 vectors, the zero vector among them; spherical and Cartesian both ways at the poles, the origin, −0, NaN and the infinities; the frame bias, the precession, the ICRS to the mean equator and ecliptic at 147 dates over −2000 to 6000; FK5 and the ICRS both ways at 206 places; VSOP87 to FK5 and to IAU 2006 at 256 |
+
+**ERFA's test values** for bp06 and fk52h hold to 1e-12 and 1e-13 rad, as 1.1.0's tests say. **`vsop87d_to_iau2006`** is 1.1.0's with the two terms more of A6,
+0.015″ at 5 centuries from J2000.0.
+
 ## M2 part 2 (2026-12-20)
 
 | Module | Rows | What |

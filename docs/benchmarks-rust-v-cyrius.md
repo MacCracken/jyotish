@@ -57,7 +57,7 @@ gated.
 | `find_all_aspects` | 79.0 ns | — |
 | `daily_motion_mars` | 119.44 µs | — |
 | `next_ingress_mars` | 612.87 µs | — |
-| `icrs_to_mean_ecliptic_matrix` | 211.8 ns | — |
+| `icrs_to_mean_ecliptic_matrix` | 211.8 ns | 943 ns |
 
 ## Notes on the Cyrius column
 
@@ -70,3 +70,6 @@ gated.
   `nutation_components_2006a`. P6 put their floors at 7.4 µs and 130.6 µs: 77 and 1,365 correctly rounded sin_cos and twice as many Kahan additions. IAU
   2000B took 13.2 µs with a sine and a cosine apiece, as 1.1.0 writes them; one sin_cos gives the same bits. Above the floor of 2006A are the term's argument
   and its reduction by Rust's `%`, which 1.1.0 makes too.
+- **M2 part 3, 2026-12-20** (`tests/frames.bcyr`; two runs at 943 ns, load average 3.5 after them): `icrs_to_mean_ecliptic_matrix`. P6's floor is 621 ns: seven
+  correctly rounded sin_cos and a sine, three of them for the frame bias, which 1.1.0 computes on every call and so does the port. The rest is six matrix products.
+  Written as loops they brought it to 1.19 µs.

@@ -64,6 +64,31 @@ const _JYOTISH_DELTA_T_CORRECTION = 0.000012932;
 # The year from which that correction is counted.
 const _JYOTISH_DELTA_T_CORRECTION_ORIGIN = 1955.0;
 
+# ── frames.rs ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's AS2R: mathematics.
+const _JYOTISH_FRAMES_AS2R = 0.00000484813681109536;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^1: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_1 = 0.300405;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^2: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_2 = 0.0056952;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^3: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_3 = -0.00008564;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^4: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_4 = 0.000023857;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^5: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_5 = 0.0000000383;
+
 # ── nutation.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's TURNAS: 360 · 3600.

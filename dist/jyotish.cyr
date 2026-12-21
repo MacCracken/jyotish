@@ -83,6 +83,31 @@ const _JYOTISH_DELTA_T_CORRECTION = 0.000012932;
 # The year from which that correction is counted.
 const _JYOTISH_DELTA_T_CORRECTION_ORIGIN = 1955.0;
 
+# ── frames.rs ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1.1.0's AS2R: mathematics.
+const _JYOTISH_FRAMES_AS2R = 0.00000484813681109536;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^1: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_1 = 0.300405;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^2: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_2 = 0.0056952;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^3: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_3 = -0.00008564;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^4: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_4 = 0.000023857;
+
+# The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of t^5: the exact
+# difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).
+const _JYOTISH_FRAMES_DP_5 = 0.0000000383;
+
 # ── nutation.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # 1.1.0's TURNAS: 360 · 3600.
@@ -5896,4 +5921,295 @@ fn jyotish_precession_equatorial_meeus(t: f64): (f64, f64, f64) {
     var theta: f64 = _jyotish_meeus_cubic(t, _JYOTISH_NUTATION_MEEUS_THETA_1, _JYOTISH_NUTATION_MEEUS_THETA_2,
       _JYOTISH_NUTATION_MEEUS_THETA_3);
     return (zeta, z, theta);
+}
+
+# --- frames.cyr ---
+
+# frames.cyr — reference-frame ties: the ICRS, FK5, the mean J2000.0 frame, and the mean equator and ecliptic of date.
+# spec: frames.rs
+#
+# The frame bias is the fixed rotation from the ICRS to the mean equator and equinox of J2000.0 (IERS Conventions 2010,
+# eq. 5.21); the IAU 2006 precession carries that frame to the mean equator and equinox of date; FK5 is rotated from the
+# ICRS as Feissel and Mignard (1998) give it, ERFA's fk5hip; and VSOP87's dynamical frame is brought to FK5 by Meeus
+# 32.3. Matrices follow SOFA's convention: they act on column vectors, v′ = M · v, and R1, R2 and R3 rotate the axes
+# about x, y and z. A vector is an f64[3] passed by pointer, and a matrix a JyotishMatrix3 (ADR 002 row 4); a result
+# goes through an out-pointer, which may be one of the inputs.
+
+# A 3 × 3 rotation matrix acting on column vectors: row i, column j at m[3i + j]. 1.1.0's `Matrix3`.
+struct JyotishMatrix3 { m: f64[9]; }
+
+# ── matrices ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the nine elements `a` … `i` by rows.
+fn _jyotish_frames_rows(out: *JyotishMatrix3, a: f64, b: f64, c: f64, d: f64, e: f64, f: f64, g: f64, h: f64,
+  i: f64): i64 {
+    out.m[0] = a;
+    out.m[1] = b;
+    out.m[2] = c;
+    out.m[3] = d;
+    out.m[4] = e;
+    out.m[5] = f;
+    out.m[6] = g;
+    out.m[7] = h;
+    out.m[8] = i;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts the product `a` · `b` at `out`, which may be `a` or `b`. Written out, each element read once: a loop over the
+# cells takes twice as long.
+fn jyotish_mat_mul(out: *JyotishMatrix3, a: *JyotishMatrix3, b: *JyotishMatrix3): i64 {
+    var a0: f64 = a.m[0];
+    var a1: f64 = a.m[1];
+    var a2: f64 = a.m[2];
+    var a3: f64 = a.m[3];
+    var a4: f64 = a.m[4];
+    var a5: f64 = a.m[5];
+    var a6: f64 = a.m[6];
+    var a7: f64 = a.m[7];
+    var a8: f64 = a.m[8];
+    var b0: f64 = b.m[0];
+    var b1: f64 = b.m[1];
+    var b2: f64 = b.m[2];
+    var b3: f64 = b.m[3];
+    var b4: f64 = b.m[4];
+    var b5: f64 = b.m[5];
+    var b6: f64 = b.m[6];
+    var b7: f64 = b.m[7];
+    var b8: f64 = b.m[8];
+    out.m[0] = a0 * b0 + a1 * b3 + a2 * b6;
+    out.m[1] = a0 * b1 + a1 * b4 + a2 * b7;
+    out.m[2] = a0 * b2 + a1 * b5 + a2 * b8;
+    out.m[3] = a3 * b0 + a4 * b3 + a5 * b6;
+    out.m[4] = a3 * b1 + a4 * b4 + a5 * b7;
+    out.m[5] = a3 * b2 + a4 * b5 + a5 * b8;
+    out.m[6] = a6 * b0 + a7 * b3 + a8 * b6;
+    out.m[7] = a6 * b1 + a7 * b4 + a8 * b7;
+    out.m[8] = a6 * b2 + a7 * b5 + a8 * b8;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts the product `m` · `v` of a matrix and a vector at `out`, which may be `v`.
+fn jyotish_mat_vec(out: *f64, m: *JyotishMatrix3, v: *f64): i64 {
+    var x: f64 = m.m[0] * v[0] + m.m[1] * v[1] + m.m[2] * v[2];
+    var y: f64 = m.m[3] * v[0] + m.m[4] * v[1] + m.m[5] * v[2];
+    var z: f64 = m.m[6] * v[0] + m.m[7] * v[1] + m.m[8] * v[2];
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts the transpose of `m` at `out`, which may be `m`: a rotation's inverse.
+fn jyotish_transpose(out: *JyotishMatrix3, m: *JyotishMatrix3): i64 {
+    var r: JyotishMatrix3;
+    for (var i = 0; i < 3; i += 1) {
+        for (var j = 0; j < 3; j += 1) { r.m[3 * i + j] = m.m[3 * j + i]; }
+    }
+    for (var k = 0; k < 9; k += 1) { out.m[k] = r.m[k]; }
+    return JYOTISH_ERR_NONE;
+}
+
+# Puts at `out` the rotation of the axes about x by `phi` radians.
+fn _jyotish_frames_r1(out: *JyotishMatrix3, phi: f64): i64 {
+    var s, c = _jyotish_sin_cos(phi);
+    return _jyotish_frames_rows(out, 1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c);
+}
+
+# Puts at `out` the rotation of the axes about y by `phi` radians.
+fn _jyotish_frames_r2(out: *JyotishMatrix3, phi: f64): i64 {
+    var s, c = _jyotish_sin_cos(phi);
+    return _jyotish_frames_rows(out, c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c);
+}
+
+# Puts at `out` the rotation of the axes about z by `phi` radians.
+fn _jyotish_frames_r3(out: *JyotishMatrix3, phi: f64): i64 {
+    var s, c = _jyotish_sin_cos(phi);
+    return _jyotish_frames_rows(out, c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0);
+}
+
+# Puts at `out` the rotation of the rotation vector `w`, its axis times its angle in radians: SOFA's rv2m.
+fn _jyotish_rotation_from_vector(out: *JyotishMatrix3, w: *f64): i64 {
+    var phi: f64 = f64_sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
+    var s, c = _jyotish_sin_cos(phi);
+    var f: f64 = 1.0 - c;
+    var x: f64 = w[0];
+    var y: f64 = w[1];
+    var z: f64 = w[2];
+    if (phi > 0.0) {
+        x = w[0] / phi;
+        y = w[1] / phi;
+        z = w[2] / phi;
+    }
+    return _jyotish_frames_rows(out, x * x * f + c, x * y * f + z * s, x * z * f - y * s, y * x * f - z * s,
+      y * y * f + c,
+      y * z * f + x * s, z * x * f + y * s, z * y * f - x * s, z * z * f + c);
+}
+
+# ── spherical and Cartesian ─────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the Cartesian vector of the longitude `lon_deg` and latitude `lat_deg` in degrees at the distance `r`,
+# in any unit.
+fn jyotish_to_cartesian(out: *f64, lon_deg: f64, lat_deg: f64, r: f64): i64 {
+    var sl, cl = _jyotish_sin_cos(_jyotish_to_radians(lon_deg));
+    var sb, cb = _jyotish_sin_cos(_jyotish_to_radians(lat_deg));
+    out[0] = r * cb * cl;
+    out[1] = r * cb * sl;
+    out[2] = r * sb;
+    return JYOTISH_ERR_NONE;
+}
+
+# (longitude in [0°, 360°), latitude in degrees, distance) of the Cartesian vector at `v`. Both angles are taken by
+# atan2, so each keeps its digits everywhere; the zero vector is at 0°, 0°.
+#must_use
+fn jyotish_to_spherical(v: *f64): (f64, f64, f64) {
+    var rxy: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1]);
+    var r: f64 = f64_sqrt(rxy * rxy + v[2] * v[2]);
+    var lon: f64 = _jyotish_to_degrees(_jyotish_atan2(v[1], v[0]));
+    var lat: f64 = _jyotish_to_degrees(_jyotish_atan2(v[2], rxy));
+    return (jyotish_normalize_degrees(lon), lat, r);
+}
+
+# ── the ICRS, the mean J2000.0 frame and the mean frames of date ────────────────────────────────────────────────────
+
+# Puts at `out` the frame bias, from the ICRS to the mean equator and equinox of J2000.0: B = R1(−η₀) · R2(ξ₀) ·
+# R3(dα₀), with dα₀ = −0.0146″, ξ₀ = −0.041775″ sin ε₀ and η₀ = −0.0068192″ (IERS Conventions 2010, eq. 5.21; SOFA's
+# bi00).
+fn jyotish_frame_bias_matrix(out: *JyotishMatrix3): i64 {
+    var eps0: f64 = 84381.448 * _JYOTISH_FRAMES_AS2R;
+    var dpsi_bias: f64 = -0.041775 * _JYOTISH_FRAMES_AS2R;
+    var deps_bias: f64 = -0.0068192 * _JYOTISH_FRAMES_AS2R;
+    var dra0: f64 = -0.0146 * _JYOTISH_FRAMES_AS2R;
+    var sin_eps0: f64 = _jyotish_sin(eps0);
+    var a: JyotishMatrix3;
+    var b: JyotishMatrix3;
+    _jyotish_frames_r1(&a, -deps_bias);
+    _jyotish_frames_r2(&b, dpsi_bias * sin_eps0);
+    jyotish_mat_mul(&a, &a, &b);
+    _jyotish_frames_r3(&b, dra0);
+    return jyotish_mat_mul(out, &a, &b);
+}
+
+# Puts at `out` the IAU 2006 precession at the JD `jd_tt` of TT, from the mean equator and equinox of J2000.0 to those
+# of date: P = R3(−z_A) · R2(θ_A) · R3(−ζ_A).
+fn jyotish_precession_matrix(out: *JyotishMatrix3, jd_tt: f64): i64 {
+    var zeta, z, theta = jyotish_precession_equatorial(jyotish_julian_centuries(jd_tt));
+    var z_rad: f64 = _jyotish_to_radians(z);
+    var theta_rad: f64 = _jyotish_to_radians(theta);
+    var zeta_rad: f64 = _jyotish_to_radians(zeta);
+    var a: JyotishMatrix3;
+    var b: JyotishMatrix3;
+    _jyotish_frames_r3(&a, -z_rad);
+    _jyotish_frames_r2(&b, theta_rad);
+    jyotish_mat_mul(&a, &a, &b);
+    _jyotish_frames_r3(&b, -zeta_rad);
+    return jyotish_mat_mul(out, &a, &b);
+}
+
+# Puts at `out` the bias and precession at the JD `jd_tt` of TT, from the ICRS to the mean equator and equinox of date:
+# P · B.
+fn jyotish_icrs_to_mean_equator_matrix(out: *JyotishMatrix3, jd_tt: f64): i64 {
+    var p: JyotishMatrix3;
+    var b: JyotishMatrix3;
+    jyotish_precession_matrix(&p, jd_tt);
+    jyotish_frame_bias_matrix(&b);
+    return jyotish_mat_mul(out, &p, &b);
+}
+
+# Puts at `out` the rotation from equatorial to ecliptic coordinates for the obliquity `eps_deg` in degrees: R1(ε).
+fn jyotish_equator_to_ecliptic_matrix(out: *JyotishMatrix3, eps_deg: f64): i64 {
+    return _jyotish_frames_r1(out, _jyotish_to_radians(eps_deg));
+}
+
+# Puts at `out` the rotation at the JD `jd_tt` of TT from the ICRS to the mean ecliptic and equinox of date:
+# R1(ε_A) · P · B.
+fn jyotish_icrs_to_mean_ecliptic_matrix(out: *JyotishMatrix3, jd_tt: f64): i64 {
+    var e: JyotishMatrix3;
+    var pb: JyotishMatrix3;
+    jyotish_equator_to_ecliptic_matrix(&e, jyotish_mean_obliquity(jyotish_julian_centuries(jd_tt)));
+    jyotish_icrs_to_mean_equator_matrix(&pb, jd_tt);
+    return jyotish_mat_mul(out, &e, &pb);
+}
+
+# (longitude in [0°, 360°), latitude in degrees, distance) on the mean ecliptic and equinox of the JD `jd_tt` of TT of
+# the ICRS vector at `v`.
+#must_use
+fn jyotish_icrs_to_ecliptic_of_date(v: *f64, jd_tt: f64): (f64, f64, f64) {
+    var m: JyotishMatrix3;
+    var w: f64[3];
+    jyotish_icrs_to_mean_ecliptic_matrix(&m, jd_tt);
+    jyotish_mat_vec(&w, &m, v);
+    return jyotish_to_spherical(&w);
+}
+
+# ── FK5 and the ICRS ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts at `out` the orientation of FK5 in the ICRS: the rotation by (−19.9, −9.1, +22.9) mas about x, y and z (Feissel
+# and Mignard 1998; ERFA's fk5hip).
+fn jyotish_fk5_to_icrs_matrix(out: *JyotishMatrix3): i64 {
+    var w: f64[3];
+    w[0] = -0.0199 * _JYOTISH_FRAMES_AS2R;
+    w[1] = -0.0091 * _JYOTISH_FRAMES_AS2R;
+    w[2] = 0.0229 * _JYOTISH_FRAMES_AS2R;
+    return _jyotish_rotation_from_vector(out, &w);
+}
+
+# The place in the ICRS, (right ascension in [0°, 360°), declination) in degrees, of the FK5 (J2000.0) place `ra_deg`,
+# `dec_deg`. The orientation only: FK5's spin against the ICRS, at most 0.7 mas a year, acts through proper motion, and
+# a bare place has none.
+#must_use
+fn jyotish_fk5_to_icrs(ra_deg: f64, dec_deg: f64): (f64, f64) {
+    var m: JyotishMatrix3;
+    var v: f64[3];
+    jyotish_fk5_to_icrs_matrix(&m);
+    jyotish_to_cartesian(&v, ra_deg, dec_deg, 1.0);
+    jyotish_mat_vec(&v, &m, &v);
+    var ra, dec, r = jyotish_to_spherical(&v);
+    return (ra, dec);
+}
+
+# The FK5 (J2000.0) place, (right ascension in [0°, 360°), declination) in degrees, of the ICRS place `ra_deg`,
+# `dec_deg`: jyotish_fk5_to_icrs's inverse.
+#must_use
+fn jyotish_icrs_to_fk5(ra_deg: f64, dec_deg: f64): (f64, f64) {
+    var m: JyotishMatrix3;
+    var v: f64[3];
+    jyotish_fk5_to_icrs_matrix(&m);
+    jyotish_transpose(&m, &m);
+    jyotish_to_cartesian(&v, ra_deg, dec_deg, 1.0);
+    jyotish_mat_vec(&v, &m, &v);
+    var ra, dec, r = jyotish_to_spherical(&v);
+    return (ra, dec);
+}
+
+# ── VSOP87 and FK5 ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The ecliptic place (longitude in [0°, 360°), latitude) in degrees on FK5 of a VSOP87 place `lon_deg`, `lat_deg` on the
+# mean ecliptic and equinox of the JD `jd` of TT, by Meeus 32.3: λ′ = L − 1.397° T − 0.00031° T², then
+# Δλ = −0.09033″ + 0.03916″ (cos λ′ + sin λ′) tan β and Δβ = 0.03916″ (cos λ′ − sin λ′).
+#must_use
+fn jyotish_vsop87_to_fk5(lon_deg: f64, lat_deg: f64, jd: f64): (f64, f64) {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var lp: f64 = lon_deg - 1.397 * t - 0.00031 * t * t;
+    var s, c = _jyotish_sin_cos(_jyotish_to_radians(lp));
+    var tan_b: f64 = _jyotish_tan(_jyotish_to_radians(lat_deg));
+    var dlon: f64 = -0.09033 + 0.03916 * (c + s) * tan_b;
+    var dlat: f64 = 0.03916 * (c - s);
+    var lon: f64 = jyotish_normalize_degrees(lon_deg + dlon / 3600.0);
+    return (lon, lat_deg + dlat / 3600.0);
+}
+
+# The ecliptic place (longitude in [0°, 360°), latitude) in degrees of a VSOP87D place `lon_deg`, `lat_deg` at the JD
+# `jd` of TT, on the frame the rest of jyotish uses. VSOP87D has its own dynamical ecliptic and an equinox of date
+# carried at the IAU 1976 rate; TOP2013, ELP/MPP02, the JPL reader and jyotish_icrs_to_ecliptic_of_date are tied to the
+# ICRS and precess by IAU 2006. This applies jyotish_vsop87_to_fk5, about −0.09″ in λ, and takes off the IAU 1976
+# general precession less the IAU 2006 one, 0.30″ a century: the exact difference of the two polynomials, to t⁵, where
+# 1.1.0 stopped at t³ (ADR 002 A6). Against DE441 it halves the Sun's error, 0.093″ to about 0.04″ rms over 1968–2024.
+#must_use
+fn jyotish_vsop87d_to_iau2006(lon_deg: f64, lat_deg: f64, jd: f64): (f64, f64) {
+    var lon, lat = jyotish_vsop87_to_fk5(lon_deg, lat_deg, jd);
+    var t: f64 = jyotish_julian_centuries(jd);
+    var h: f64 = (_JYOTISH_FRAMES_DP_5 * t + _JYOTISH_FRAMES_DP_4) * t + _JYOTISH_FRAMES_DP_3;
+    h = (h * t + _JYOTISH_FRAMES_DP_2) * t + _JYOTISH_FRAMES_DP_1;
+    var dp: f64 = h * t / 3600.0;
+    return (jyotish_normalize_degrees(lon - dp), lat);
 }

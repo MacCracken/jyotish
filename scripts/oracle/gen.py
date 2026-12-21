@@ -46,6 +46,7 @@ from emit import calendar as EC  # noqa: E402
 from emit import error as EE  # noqa: E402
 from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
+from emit import frames as EF  # noqa: E402
 from emit import nutation as EN  # noqa: E402
 from model import coords as CO  # noqa: E402
 from model import num as N  # noqa: E402
@@ -68,6 +69,7 @@ SCALAR = ("f64", "i64", "u64", "i32", "u32", "usize")
 def port_constants():
     from model import calendar as CA
     from model import delta_t as DT
+    from model import frames as FR
     from model import nutation as NU
     meeus = [(f"MEEUS_{n.upper()}_{k + 1}", float(NU.OTHER[n][k]), f"Meeus 21.3's {sym} in arcseconds, its coefficient of T^{k + 1}: 1.1.0 has it in degrees, to seven "
               "places (ADR 002 A8, C2).") for n, sym in (("zeta", "ζ"), ("z", "z"), ("theta", "θ")) for k in range(3)]
@@ -78,6 +80,8 @@ def port_constants():
                         "seconds a year squared (ADR 002 A4)."),
                        ("CORRECTION_ORIGIN", float(P.espenak_meeus()["correction"][1]), "The year from which that correction is counted.")],
         "nutation.rs": meeus,
+        "frames.rs": [(f"DP_{k + 1}", float(FR.DP[k]), f"The IAU 1976 general precession in longitude less the IAU 2006 one, in arcseconds, its coefficient of "
+                       f"t^{k + 1}: the exact difference of the two published polynomials. 1.1.0 stops at t³ (ADR 002 A6).") for k in range(5)],
     }
 
 
@@ -414,8 +418,8 @@ def nutation_tables_file():
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
              "src/nutation_tables.cyr": nutation_tables_file}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit)
-REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation")   # tests/golden/modules.txt
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames")   # tests/golden/modules.txt
 
 
 def committed():

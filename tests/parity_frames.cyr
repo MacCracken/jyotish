@@ -1,0 +1,129 @@
+# parity_frames.cyr — the dispatcher of the golden module `frames` for tests/parity.tcyr. A matrix is its nine elements
+# by rows, and a vector its three.
+
+# Reads inputs `at` … `at` + 8 as the matrix `out`.
+fn _par_matrix(out: *JyotishMatrix3, at): i64 {
+    for (var k = 0; k < 9; k += 1) { out.m[k] = _par_f(at + k); }
+    return 0;
+}
+
+# Reads inputs `at` … `at` + 2 as the vector `out`.
+fn _par_vector(out: *f64, at): i64 {
+    for (var k = 0; k < 3; k += 1) { out[k] = _par_f(at + k); }
+    return 0;
+}
+
+# Records a matrix.
+fn _par_got_matrix(m: *JyotishMatrix3): i64 {
+    for (var k = 0; k < 9; k += 1) { _par_got_f(m.m[k]); }
+    return 0;
+}
+
+# Records a vector.
+fn _par_got_vector(v: *f64): i64 {
+    for (var k = 0; k < 3; k += 1) { _par_got_f(v[k]); }
+    return 0;
+}
+
+# The matrices and vectors by themselves: 1, or 0 for another function.
+fn _par_matrices(fp, n): i64 {
+    var a: JyotishMatrix3;
+    var b: JyotishMatrix3;
+    var v: f64[3];
+    if (_par_eq(fp, n, "frames::mat_mul") == 1) {
+        _par_matrix(&a, 0);
+        _par_matrix(&b, 9);
+        jyotish_mat_mul(&b, &a, &b);
+        return 1 + _par_got_matrix(&b);
+    }
+    if (_par_eq(fp, n, "frames::mat_vec") == 1) {
+        _par_matrix(&a, 0);
+        _par_vector(&v, 9);
+        jyotish_mat_vec(&v, &a, &v);
+        return 1 + _par_got_vector(&v);
+    }
+    if (_par_eq(fp, n, "frames::transpose") == 1) {
+        _par_matrix(&a, 0);
+        jyotish_transpose(&a, &a);
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::rotation_from_vector") == 1) {
+        _par_vector(&v, 0);
+        _jyotish_rotation_from_vector(&a, &v);
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::r1") == 1) { _jyotish_frames_r1(&a, _par_f(0)); return 1 + _par_got_matrix(&a); }
+    if (_par_eq(fp, n, "frames::r2") == 1) { _jyotish_frames_r2(&a, _par_f(0)); return 1 + _par_got_matrix(&a); }
+    if (_par_eq(fp, n, "frames::r3") == 1) { _jyotish_frames_r3(&a, _par_f(0)); return 1 + _par_got_matrix(&a); }
+    if (_par_eq(fp, n, "frames::frame_bias_matrix") == 1) {
+        jyotish_frame_bias_matrix(&a);
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::fk5_to_icrs_matrix") == 1) {
+        jyotish_fk5_to_icrs_matrix(&a);
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::precession_matrix") == 1) {
+        jyotish_precession_matrix(&a, _par_f(0));
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::icrs_to_mean_equator_matrix") == 1) {
+        jyotish_icrs_to_mean_equator_matrix(&a, _par_f(0));
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::icrs_to_mean_ecliptic_matrix") == 1) {
+        jyotish_icrs_to_mean_ecliptic_matrix(&a, _par_f(0));
+        return 1 + _par_got_matrix(&a);
+    }
+    if (_par_eq(fp, n, "frames::equator_to_ecliptic_matrix") == 1) {
+        jyotish_equator_to_ecliptic_matrix(&a, _par_f(0));
+        return 1 + _par_got_matrix(&a);
+    }
+    return 0;
+}
+
+# The places: 1, or 0 for another function.
+fn _par_places(fp, n): i64 {
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    var z: f64 = _par_f(2);
+    var v: f64[3];
+    if (_par_eq(fp, n, "frames::to_cartesian") == 1) {
+        jyotish_to_cartesian(&v, x, y, z);
+        return 1 + _par_got_vector(&v);
+    }
+    if (_par_eq(fp, n, "frames::to_spherical") == 1) {
+        _par_vector(&v, 0);
+        var lon, lat, r = jyotish_to_spherical(&v);
+        return 1 + _par_got_f3(lon, lat, r);
+    }
+    if (_par_eq(fp, n, "frames::icrs_to_ecliptic_of_date") == 1) {
+        _par_vector(&v, 0);
+        var l, b, d = jyotish_icrs_to_ecliptic_of_date(&v, _par_f(3));
+        return 1 + _par_got_f3(l, b, d);
+    }
+    if (_par_eq(fp, n, "frames::fk5_to_icrs") == 1) {
+        var ra, dec = jyotish_fk5_to_icrs(x, y);
+        return 1 + _par_got_f2(ra, dec);
+    }
+    if (_par_eq(fp, n, "frames::icrs_to_fk5") == 1) {
+        var ra5, dec5 = jyotish_icrs_to_fk5(x, y);
+        return 1 + _par_got_f2(ra5, dec5);
+    }
+    if (_par_eq(fp, n, "frames::vsop87_to_fk5") == 1) {
+        var lf, bf = jyotish_vsop87_to_fk5(x, y, z);
+        return 1 + _par_got_f2(lf, bf);
+    }
+    if (_par_eq(fp, n, "frames::vsop87d_to_iau2006") == 1) {
+        var li, bi = jyotish_vsop87d_to_iau2006(x, y, z);
+        return 1 + _par_got_f2(li, bi);
+    }
+    return 0;
+}
+
+# frames.
+fn _par_frames(fp, n): i64 {
+    if (n < 8 || memeq(fp, "frames::", 8) == 0) { return 0; }
+    if (_par_matrices(fp, n) == 1) { return 1; }
+    return _par_places(fp, n);
+}

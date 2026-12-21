@@ -66,6 +66,30 @@ fn _par_const(p, n): (i64, i64) {
         x = _JYOTISH_DELTA_T_CORRECTION_ORIGIN;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "frames.rs::AS2R") == 1) {
+        x = _JYOTISH_FRAMES_AS2R;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "frames.rs::DP_1") == 1) {
+        x = _JYOTISH_FRAMES_DP_1;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "frames.rs::DP_2") == 1) {
+        x = _JYOTISH_FRAMES_DP_2;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "frames.rs::DP_3") == 1) {
+        x = _JYOTISH_FRAMES_DP_3;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "frames.rs::DP_4") == 1) {
+        x = _JYOTISH_FRAMES_DP_4;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "frames.rs::DP_5") == 1) {
+        x = _JYOTISH_FRAMES_DP_5;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "nutation.rs::TURNAS") == 1) {
         x = _JYOTISH_NUTATION_TURNAS;
         return (1, load64(&x));

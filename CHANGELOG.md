@@ -44,6 +44,9 @@ release milestone.
   and `src/nutation_tables.cyr`, ERFA 2.0.1's three series generated with ERFA's notice. The ecliptic place's latitude is taken by atan2 (ADR 002 A16), and
   Meeus 21.3 keeps its arcseconds (A8). 2,715 golden rows replay bit for bit; 1.1.0's 25 tests of the two modules and its three benches are ported. IAU 2000B
   takes 9.0 µs here (1.1.0's record: 2.6 µs) and 2006A 186 µs (118 µs).
+- **M2 part 3, the reference frames**: `src/frames.cyr`, with the frame bias, the IAU 2006 precession matrix and the ties of the ICRS, FK5 and VSOP87.
+  `vsop87d_to_iau2006` takes the whole difference of the two precessions, to t⁵ (ADR 002 A6), and a matrix is `JyotishMatrix3`. 3,051 golden rows replay bit for
+  bit; 1.1.0's 5 tests of the module and its bench are ported (943 ns, where 1.1.0's record is 212 ns). M2 is whole.
 
 ### Changed
 

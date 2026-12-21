@@ -1,0 +1,156 @@
+# frames.tcyr — the reference-frame ties: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+
+# ERFA's t_bp06 values at eraBp06(2400000.5, 50123.9999, …), by rows: the bias, the precession, their product.
+var ERFA_RB: f64[9] = {
+    0.9999999999999942, -0.00000007078368960971557, 0.00000008056213977613186,
+    0.00000007078368694637674, 0.9999999999999969, 0.00000003305943742989134,
+    -0.00000008056214211620057, -0.00000003305943172740587, 0.9999999999999962
+};
+var ERFA_RP: f64[9] = {
+    0.999999550486496, 0.0008696112578855405, 0.000377892929334139,
+    -0.0008696112560510186, 0.9999996218880459, -0.0000001691646168941896,
+    -0.0003778929335557603, -0.0000001594554040786495, 0.9999999285984501
+};
+var ERFA_RBP: f64[9] = {
+    0.9999995505176007, 0.0008695404617348208, 0.0003779735201865589,
+    -0.0008695404723772031, 0.9999996219496027, -0.000000136175249708027,
+    -0.0003779734957034089, -0.0000001924880847894457, 0.9999999285679972
+};
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# How many of the nine elements of `m` are within `tol` of `want`.
+fn near_matrix(m: *JyotishMatrix3, want: *f64, tol: f64): i64 {
+    var ok = 0;
+    for (var k = 0; k < 9; k += 1) { ok += close(m.m[k], want[k], tol); }
+    return ok;
+}
+
+# rust src/frames.rs: bias_and_precession_match_erfa_bp06
+fn erfa_bp06() {
+    test_group("the bias and the precession against ERFA's bp06");
+    var jd: f64 = 2400000.5 + 50123.9999;
+    var m: JyotishMatrix3;
+    jyotish_frame_bias_matrix(&m);
+    assert_eq(near_matrix(&m, &ERFA_RB, 0.000000000001), 9, "the frame bias, to 1e-12 rad (0.2 µas)");
+    jyotish_precession_matrix(&m, jd);
+    assert_eq(near_matrix(&m, &ERFA_RP, 0.000000000001), 9, "the precession on 1996-02-11");
+    jyotish_icrs_to_mean_equator_matrix(&m, jd);
+    assert_eq(near_matrix(&m, &ERFA_RBP, 0.000000000001), 9, "and P · B");
+}
+
+# rust src/frames.rs: fk5_to_icrs_matches_erfa_fk52h
+fn erfa_fk52h() {
+    test_group("FK5 to the ICRS against ERFA's fk52h");
+    var ra, dec = jyotish_fk5_to_icrs(_jyotish_to_degrees(1.76779433), _jyotish_to_degrees(-0.2917517103));
+    var ra_rad: f64 = _jyotish_to_radians(ra);
+    var dec_rad: f64 = _jyotish_to_radians(dec);
+    assert_eq(close(ra_rad, 1.7677942262999476, 0.0000000000001), 1, "the right ascension to 1e-13 rad");
+    assert_eq(close(dec_rad, -0.2917516070530392, 0.0000000000001), 1, "the declination to 1e-13 rad");
+}
+
+# rust src/frames.rs: icrs_to_ecliptic_at_j2000_is_bias_plus_obliquity
+fn j2000() {
+    test_group("the ICRS on the ecliptic of J2000.0");
+    var v: f64[3];
+    v[0] = 1.0;
+    v[1] = 0.0;
+    v[2] = 0.0;
+    var lon, lat, r = jyotish_icrs_to_ecliptic_of_date(&v, 2451545.0);
+    assert_eq(close(r, 1.0, 0.000000000000001), 1, "the ICRS x axis keeps its length");
+    if (lon > 180.0) { lon = lon - 360.0; }
+    var lon_mas: f64 = lon * 3600000.0;
+    var lat_mas: f64 = lat * 3600000.0;
+    var small = f64_abs(lon_mas) < 30.0 && f64_abs(lat_mas) < 30.0;
+    assert(small, "and is within 30 mas of the equinox: the bias, 14.6 mas in RA");
+}
+
+# rust src/frames.rs: spherical_roundtrip
+fn roundtrip() {
+    test_group("spherical to Cartesian and back");
+    var v: f64[3];
+    jyotish_to_cartesian(&v, 123.4, -45.6, 7.8);
+    var lon, lat, r = jyotish_to_spherical(&v);
+    var ok = close(lon, 123.4, 0.000000000001) + close(lat, -45.6, 0.000000000001) + close(r, 7.8, 0.000000000001);
+    assert_eq(ok, 3, "123.4°, −45.6° at 7.8 comes back to 1e-12");
+    v[0] = 0.0;
+    v[1] = 0.0;
+    v[2] = 0.0;
+    var l0, b0, r0 = jyotish_to_spherical(&v);
+    assert(l0 == 0.0 && b0 == 0.0 && r0 == 0.0, "the zero vector is at 0°, 0°");
+}
+
+# rust src/frames.rs: vsop87_fk5_correction_meeus_32a
+fn meeus_32a() {
+    test_group("VSOP87 to FK5");
+    var lon, lat = jyotish_vsop87_to_fk5(26.11428, 0.0, 2448976.5);
+    var dlon: f64 = (lon - 26.11428) * 3600.0;
+    assert_eq(close(dlon, -0.09033, 0.000001), 1, "on the ecliptic Δλ is −0.09033″ (Meeus 32.a)");
+    var dlat: f64 = lat * 3600.0;
+    assert(f64_abs(dlat) < 0.04, "and Δβ is under 0.04″");
+}
+
+# Results through an out-pointer over an input.
+fn aliases() {
+    test_group("results over their inputs");
+    var a: JyotishMatrix3;
+    var b: JyotishMatrix3;
+    var c: JyotishMatrix3;
+    for (var k = 0; k < 9; k += 1) {
+        a.m[k] = f64_from(k + 1);
+        b.m[k] = f64_from(9 - k);
+    }
+    jyotish_mat_mul(&c, &a, &b);
+    jyotish_mat_mul(&a, &a, &b);
+    var same = 1;
+    for (var i = 0; i < 9; i += 1) { if (a.m[i] != c.m[i]) { same = 0; } }
+    assert_eq(same, 1, "a product over its first factor");
+    var v: f64[3];
+    v[0] = 1.0;
+    v[1] = 2.0;
+    v[2] = 3.0;
+    var w: f64[3];
+    jyotish_mat_vec(&w, &b, &v);
+    jyotish_mat_vec(&v, &b, &v);
+    assert(v[0] == w[0] && v[1] == w[1] && v[2] == w[2], "a matrix times a vector over the vector");
+    jyotish_transpose(&c, &b);
+    jyotish_transpose(&b, &b);
+    var flipped = 1;
+    for (var j = 0; j < 9; j += 1) { if (b.m[j] != c.m[j]) { flipped = 0; } }
+    assert_eq(flipped, 1, "and a transpose in place");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    erfa_bp06();
+    erfa_fk52h();
+    j2000();
+    roundtrip();
+    meeus_32a();
+    aliases();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
