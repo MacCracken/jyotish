@@ -1,0 +1,181 @@
+# moon.cyr — the Moon's geocentric place, and Meeus's abridged theory of it.
+# spec: moon.rs
+#
+# The places are ELP/MPP02's (src/elp2000.cyr): geometric, on the mean ecliptic and equinox of date. The functions whose
+# names end in _meeus are chapter 47 of Astronomical Algorithms, the abridged ELP 2000-82 that jyotish used before
+# 1.1.0: about 2″ rms from DE441 and at most 17″ (ADR 002 A11), with the Moon's 0.7″ of light-time in its longitude.
+
+# ── the Moon ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Moon's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT.
+#must_use
+fn jyotish_moon_longitude(jd: f64): f64 {
+    return jyotish_elp2000_longitude(jd);
+}
+
+# The Moon's geocentric latitude in degrees at the JD `jd` of TT.
+#must_use
+fn jyotish_moon_latitude(jd: f64): f64 {
+    return jyotish_elp2000_latitude(jd);
+}
+
+# The Moon's geocentric distance in km, centre to centre, at the JD `jd` of TT.
+#must_use
+fn jyotish_moon_distance_km(jd: f64): f64 {
+    return jyotish_elp2000_distance_km(jd);
+}
+
+# The Moon's geocentric distance in au at the JD `jd` of TT.
+#must_use
+fn jyotish_moon_distance_au(jd: f64): f64 {
+    return jyotish_elp2000_distance_au(jd);
+}
+
+# Puts at `out` the Moon's geocentric place at the JD `jd` of TT, from one evaluation of the theory. Its timestamp is
+# civil time, ΔT taken off.
+fn jyotish_moon_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+    var lon, lat, km = jyotish_elp2000_coordinates(jd);
+    return jyotish_planetary_position_new(out, JYOTISH_PLANET_MOON, lon, lat, km / 149597870.7,
+      _jyotish_tt_to_unix(jd));
+}
+
+# ── Meeus's chapter 47: the arguments ───────────────────────────────────────────────────────────────────────────────
+# Each is in degrees in [0, 360), at `t` Julian centuries of TT from J2000.0.
+
+# The Moon's mean longitude L′ (Meeus 47.1).
+#must_use
+fn _jyotish_moon_mean_longitude(t: f64): f64 {
+    var a: f64 = ((-1.0 / 65194000.0 * t + 1.0 / 538841.0) * t - 0.0015786) * t + 481267.88123421;
+    return jyotish_normalize_degrees(a * t + 218.3164477);
+}
+
+# The Moon's mean elongation D (Meeus 47.2).
+#must_use
+fn _jyotish_moon_mean_elongation(t: f64): f64 {
+    var a: f64 = ((-1.0 / 113065000.0 * t + 1.0 / 545868.0) * t - 0.0018819) * t + 445267.1114034;
+    return jyotish_normalize_degrees(a * t + 297.8501921);
+}
+
+# The Sun's mean anomaly M (Meeus 47.3).
+#must_use
+fn _jyotish_moon_sun_mean_anomaly(t: f64): f64 {
+    var a: f64 = (1.0 / 24490000.0 * t - 0.0001536) * t + 35999.0502909;
+    return jyotish_normalize_degrees(a * t + 357.5291092);
+}
+
+# The Moon's mean anomaly M′ (Meeus 47.4).
+#must_use
+fn _jyotish_moon_moon_mean_anomaly(t: f64): f64 {
+    var a: f64 = ((-1.0 / 14712000.0 * t + 1.0 / 69699.0) * t + 0.0087414) * t + 477198.8675055;
+    return jyotish_normalize_degrees(a * t + 134.9633964);
+}
+
+# The Moon's argument of latitude F (Meeus 47.5).
+#must_use
+fn _jyotish_moon_argument_of_latitude(t: f64): f64 {
+    var a: f64 = ((1.0 / 863310000.0 * t - 1.0 / 3526000.0) * t - 0.0036539) * t + 483202.0175233;
+    return jyotish_normalize_degrees(a * t + 93.2720950);
+}
+
+# The factor E of a term with M in it, for the changing eccentricity of the Earth's orbit (Meeus 47.6).
+#must_use
+fn _jyotish_moon_eccentricity_correction(t: f64): f64 {
+    return (-0.0000074 * t - 0.002516) * t + 1.0;
+}
+
+# The angle A₁ of the additive terms, of Venus, in radians in [0, 2π).
+#must_use
+fn _jyotish_moon_a1(t: f64): f64 {
+    return jyotish_normalize_radians(jyotish_deg_to_rad(119.75 + 131.849 * t));
+}
+
+# ── Meeus's chapter 47: the series ──────────────────────────────────────────────────────────────────────────────────
+
+# The power of E that a term with the multiple `m` of M has: E^|m|. The tables' multiples are at most 2.
+#must_use
+fn _jyotish_moon_e_power(e: f64, m): f64 {
+    if (m == 0) { return 1.0; }
+    if (m == 1 || m == -1) { return e; }
+    return e * e;
+}
+
+# Adds to `sum` the sixty terms of a column of Meeus's tables at `t`: each its coefficient at `c`, `step` apart, times a
+# power of E and the sine of its argument, or the cosine if `cosine` is 1. `n` has the multiples of D, M, M′ and F.
+fn _jyotish_moon_add_terms(sum: *JyotishKahanSum, t: f64, n: *i8, c: *i32, step, cosine): i64 {
+    var d: f64 = jyotish_deg_to_rad(_jyotish_moon_mean_elongation(t));
+    var m: f64 = jyotish_deg_to_rad(_jyotish_moon_sun_mean_anomaly(t));
+    var mp: f64 = jyotish_deg_to_rad(_jyotish_moon_moon_mean_anomaly(t));
+    var f: f64 = jyotish_deg_to_rad(_jyotish_moon_argument_of_latitude(t));
+    var e: f64 = _jyotish_moon_eccentricity_correction(t);
+    for (var k = 0; k < _JYOTISH_MOON_MEEUS_TERMS; k += 1) {
+        var nd: f64 = f64_from(n[4 * k]);
+        var nm: f64 = f64_from(n[4 * k + 1]);
+        var nmp: f64 = f64_from(n[4 * k + 2]);
+        var nf: f64 = f64_from(n[4 * k + 3]);
+        var arg: f64 = nd * d + nm * m + nmp * mp + nf * f;
+        var a: f64 = f64_from(c[step * k]);
+        var power: f64 = _jyotish_moon_e_power(e, n[4 * k + 1]);
+        var wave: f64 = 0.0;                      # lit: a start, which both ways set
+        if (cosine == 1) { wave = _jyotish_cos(arg); } else { wave = _jyotish_sin(arg); }
+        jyotish_kahan_sum_add(sum, a * power * wave);
+    }
+    return 0;
+}
+
+# The Moon's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT by Meeus's chapter 47, table 47.A and the
+# additive terms of Venus, the Earth's flattening and Jupiter.
+#must_use
+fn jyotish_moon_longitude_meeus(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var lp: f64 = _jyotish_moon_mean_longitude(t);
+    var f: f64 = jyotish_deg_to_rad(_jyotish_moon_argument_of_latitude(t));
+    var sum: JyotishKahanSum;
+    jyotish_kahan_sum_new(&sum);
+    _jyotish_moon_add_terms(&sum, t, &_jyotish_moon_meeus_lr_n, &_jyotish_moon_meeus_lr, 2, 0);
+    var a1: f64 = _jyotish_moon_a1(t);
+    var a2: f64 = jyotish_normalize_radians(jyotish_deg_to_rad(53.09 + 479264.290 * t));
+    var lp_rad: f64 = jyotish_deg_to_rad(lp);
+    var s1: f64 = _jyotish_sin(a1);
+    var sf: f64 = _jyotish_sin(lp_rad - f);
+    var s2: f64 = _jyotish_sin(a2);
+    jyotish_kahan_sum_add(&sum, 3958.0 * s1 + 1962.0 * sf + 318.0 * s2);
+    var total: f64 = jyotish_kahan_sum_sum(&sum);
+    return jyotish_normalize_degrees(lp + total / 1000000.0);
+}
+
+# The Moon's geocentric latitude in degrees at the JD `jd` of TT by Meeus's chapter 47, table 47.B and its additive
+# terms.
+#must_use
+fn jyotish_moon_latitude_meeus(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var lp: f64 = jyotish_deg_to_rad(_jyotish_moon_mean_longitude(t));
+    var mp: f64 = jyotish_deg_to_rad(_jyotish_moon_moon_mean_anomaly(t));
+    var f: f64 = jyotish_deg_to_rad(_jyotish_moon_argument_of_latitude(t));
+    var sum: JyotishKahanSum;
+    jyotish_kahan_sum_new(&sum);
+    _jyotish_moon_add_terms(&sum, t, &_jyotish_moon_meeus_b_n, &_jyotish_moon_meeus_b, 1, 0);
+    var a1: f64 = _jyotish_moon_a1(t);
+    var a3: f64 = jyotish_normalize_radians(jyotish_deg_to_rad(313.45 + 481266.484 * t));
+    var sl: f64 = _jyotish_sin(lp);
+    var s3: f64 = _jyotish_sin(a3);
+    var less_f: f64 = _jyotish_sin(a1 - f);
+    var plus_f: f64 = _jyotish_sin(a1 + f);
+    var less_mp: f64 = _jyotish_sin(lp - mp);
+    var plus_mp: f64 = _jyotish_sin(lp + mp);
+    var more: f64 = -2235.0 * sl + 382.0 * s3 + 175.0 * less_f + 175.0 * plus_f + 127.0 * less_mp - 115.0 * plus_mp;
+    jyotish_kahan_sum_add(&sum, more);
+    var total: f64 = jyotish_kahan_sum_sum(&sum);
+    return total / 1000000.0;
+}
+
+# The Moon's geocentric distance in km at the JD `jd` of TT by Meeus's chapter 47, table 47.A.
+#must_use
+fn jyotish_moon_distance_km_meeus(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var sum: JyotishKahanSum;
+    jyotish_kahan_sum_new(&sum);
+    var c: *i32 = &_jyotish_moon_meeus_lr;
+    _jyotish_moon_add_terms(&sum, t, &_jyotish_moon_meeus_lr_n, c + 1, 2, 1);
+    var total: f64 = jyotish_kahan_sum_sum(&sum);
+    return 385000.56 + total / 1000.0;
+}

@@ -28,10 +28,23 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M2 part 3: `frames` | done 2026-12-20 (ee0c273) |
 | M3 part 1: `vsop87` | done 2026-12-20 (f0147d0) |
 | M3 part 2: `top2013` | done 2026-12-20 (ba30e2f) |
-| M3 part 3: `elp2000` | done 2026-12-20, not yet committed |
-| M4–M8 | — |
+| M3 part 3: `elp2000` | done 2026-12-20 (1445152) |
+| M4 part 1: `sun` and `moon` | done 2026-12-20, not yet committed |
+| M4, the rest: `planetary`, `aberration`, `apparent`, the sky gate | — |
+| M5–M8 | — |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### M4 part 1, 2026-12-20
+
+- **`src/sun.cyr`**: the Sun's geometric longitude, latitude and distance from the Earth's by VSOP87D, on the frame every place is on; its position with a civil
+  timestamp; the equation of time, with Meeus's eccentricity whole (A8); and his chapter 25. The Earth's place on that frame, which 1.1.0 has in `planetary`, is
+  here, where the planets will find it.
+- **`src/moon.cyr`**: ELP/MPP02's place under the Moon's own names, her position, and Meeus's chapter 47 from two generated tables, `src/moon_tables.cyr`, in his
+  order, which is 1.1.0's.
+- **The bits gate**: 32,385 rows, 630 of them `sun`'s and 420 `moon`'s. **Tests**: 1.1.0's 7 and 8. **Benches**: four twins, taken on a busy host and to be retaken.
+- **Found by the bits gate**: `1 | -1 =>` in a `match` is not two patterns but the value −1, so the terms with M once took E² for E, 1e-6° in the longitude. Nothing
+  else in `src/` had it. No compiler or lint warning says so.
 
 ### M3 part 3, 2026-12-20
 
@@ -233,13 +246,13 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 ## Source
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
-- **Cyrius port**: 26 files in `[lib]`, through M3: 2,955 lines by hand, and 28,210 generated (the constants, ΔT's observations, the nutation series, VSOP87D,
-  TOP2013 and ELP/MPP02). `src/main.cyr` is the scaffold's.
+- **Cyrius port**: 29 files in `[lib]`, through M4 part 1: 3,268 lines by hand, and 28,475 generated (the constants, ΔT's observations, the nutation series,
+  VSOP87D, TOP2013, ELP/MPP02 and Meeus's Moon). `src/main.cyr` is the scaffold's.
 
 ## Tests
 
-14 suites, 408 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 107 are ported, and 17
-of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 31,335 rows, bit for bit.
+16 suites, 435 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in. Of 1.1.0's 404 tests, 122 are ported, and 21
+of its 49 benches; its 114 documentation examples wait for M8. The golden replay is 32,385 rows, bit for bit.
 
 ## Dependencies
 
@@ -253,8 +266,8 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**M4 part 1**: `sun` and `moon`, with the Meeus forms. Then `planetary`, `aberration` and `apparent`: the places on the sky, 43 unit tests in all, and with them the
-sky gate, which compares with DE440 and DE441 (ADR 003). M4 is the first milestone whose accuracy repairs a caller sees: A12 and A13, and A7's aberration.
+**M4 part 2**: `planetary`, the geocentric places of the planets with their light-time, and its Meeus forms; then `aberration` (A7) and `apparent` (A12, A13), and with
+them the sky gate, which compares with DE440 and DE441 (ADR 003). These are the first of the repairs that move an apparent place.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**
@@ -268,6 +281,8 @@ Each part ends with the full gate run, a summary and a request to commit.
 - A build that reads more than 128 KB of tables prints `large static data`. Only the builds in `gates.sh`'s `BIG_TABLES` may; add one there by name when its
   tables need it, never by loosening the count.
 - `cyrius distlib` refuses a module past 1,024 KB. A larger table goes in more than one file.
+- In a `match`, `1 | 2 =>` is the one value 3, not two patterns, and nothing warns. Give each value an arm of its own, or use `if`.
+- The benches of `sun` and `moon` want taking again on a quiet host: theirs were taken at a load of 5.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
 - Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.

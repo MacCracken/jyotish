@@ -5,14 +5,14 @@
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. Each is due when its module lands; the
 > integration tests and the documentation examples are due at M8.
 
-**107 of 404 tests, 0 of 114 documentation examples, 17 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
+**122 of 404 tests, 0 of 114 documentation examples, 21 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
 | M1 | 17 of 17 |  | 3 of 3 |
 | M2 | 68 of 68 |  | 10 of 10 |
 | M3 | 22 of 22 |  | 4 of 4 |
-| M4 | 0 of 48 |  | 0 of 11 |
+| M4 | 15 of 48 |  | 4 of 11 |
 | M5 | 0 of 102 |  | 0 of 10 |
 | M6 | 0 of 92 |  | 0 of 11 |
 | M7 | 0 of 18 |  |  |
@@ -152,14 +152,14 @@
 | `src/house.rs` | `all_systems_produce_12_cusps` | M5 | — |
 | `src/house.rs` | `house_system_serde` | M5 | — |
 | `src/house.rs` | `ascendant_varies_with_latitude` | M5 | — |
-| `src/moon.rs` | `lunar_longitude_meeus_47a` | M4 | — |
-| `src/moon.rs` | `lunar_latitude_meeus_47a` | M4 | — |
-| `src/moon.rs` | `lunar_distance_meeus_47a` | M4 | — |
-| `src/moon.rs` | `lunar_position_struct` | M4 | — |
-| `src/moon.rs` | `lunar_longitude_range` | M4 | — |
-| `src/moon.rs` | `lunar_distance_range` | M4 | — |
-| `src/moon.rs` | `meeus_series_47a_exact` | M4 | — |
-| `src/moon.rs` | `meeus_series_close_to_elp_mpp02` | M4 | — |
+| `src/moon.rs` | `lunar_longitude_meeus_47a` | M4 | `tests/moon.tcyr:32` |
+| `src/moon.rs` | `lunar_latitude_meeus_47a` | M4 | `tests/moon.tcyr:32` |
+| `src/moon.rs` | `lunar_distance_meeus_47a` | M4 | `tests/moon.tcyr:32` |
+| `src/moon.rs` | `lunar_position_struct` | M4 | `tests/moon.tcyr:43` |
+| `src/moon.rs` | `lunar_longitude_range` | M4 | `tests/moon.tcyr:55` |
+| `src/moon.rs` | `lunar_distance_range` | M4 | `tests/moon.tcyr:55` |
+| `src/moon.rs` | `meeus_series_47a_exact` | M4 | `tests/moon.tcyr:71` |
+| `src/moon.rs` | `meeus_series_close_to_elp_mpp02` | M4 | `tests/moon.tcyr:71` |
 | `src/num.rs` | `kahan_sum_basic` | M1 | `tests/num.tcyr:44` |
 | `src/num.rs` | `kahan_vs_naive_precision` | M1 | `tests/num.tcyr:56` |
 | `src/num.rs` | `find_root_converges_fast_and_stays_bracketed` | M1 | `tests/num.tcyr:74` |
@@ -327,13 +327,13 @@
 | `src/star.rs` | `all_stars_have_valid_coordinates` | M5 | — |
 | `src/star.rs` | `display_format` | M5 | — |
 | `src/star.rs` | `polaris_near_pole_position` | M5 | — |
-| `src/sun.rs` | `solar_longitude_j2000` | M4 | — |
-| `src/sun.rs` | `solar_longitude_meeus_25a_epoch` | M4 | — |
-| `src/sun.rs` | `solar_distance_meeus_25a` | M4 | — |
-| `src/sun.rs` | `solar_latitude_nonzero` | M4 | — |
-| `src/sun.rs` | `solar_position_struct` | M4 | — |
-| `src/sun.rs` | `solar_longitude_range` | M4 | — |
-| `src/sun.rs` | `equation_of_time_range` | M4 | — |
+| `src/sun.rs` | `solar_longitude_j2000` | M4 | `tests/sun.tcyr:32` |
+| `src/sun.rs` | `solar_longitude_meeus_25a_epoch` | M4 | `tests/sun.tcyr:32` |
+| `src/sun.rs` | `solar_distance_meeus_25a` | M4 | `tests/sun.tcyr:33` |
+| `src/sun.rs` | `solar_latitude_nonzero` | M4 | `tests/sun.tcyr:33` |
+| `src/sun.rs` | `solar_position_struct` | M4 | `tests/sun.tcyr:43` |
+| `src/sun.rs` | `solar_longitude_range` | M4 | `tests/sun.tcyr:59` |
+| `src/sun.rs` | `equation_of_time_range` | M4 | `tests/sun.tcyr:59` |
 | `src/top2013/mod.rs` | `ellxyz_reproduces_reference` | M3 | `tests/top2013.tcyr:112` |
 | `src/top2013/mod.rs` | `icrs_rotation_reproduces_reference` | M3 | `tests/top2013.tcyr:112` |
 | `src/top2013/mod.rs` | `truncated_series_match_reference` | M3 | `tests/top2013.tcyr:143` |
@@ -548,10 +548,10 @@
 | `benches/benchmarks.rs` | `gmst_degrees` | M2 | `tests/calendar.bcyr:2` |
 | `benches/benchmarks.rs` | `unix_to_jd` | M2 | `tests/calendar.bcyr:2` |
 | `benches/benchmarks.rs` | `delta_t` | M2 | `tests/calendar.bcyr:2` |
-| `benches/benchmarks.rs` | `solar_longitude` | M4 | — |
-| `benches/benchmarks.rs` | `solar_position` | M4 | — |
-| `benches/benchmarks.rs` | `lunar_longitude` | M4 | — |
-| `benches/benchmarks.rs` | `lunar_position` | M4 | — |
+| `benches/benchmarks.rs` | `solar_longitude` | M4 | `tests/sun.bcyr:2` |
+| `benches/benchmarks.rs` | `solar_position` | M4 | `tests/sun.bcyr:2` |
+| `benches/benchmarks.rs` | `lunar_longitude` | M4 | `tests/moon.bcyr:2` |
+| `benches/benchmarks.rs` | `lunar_position` | M4 | `tests/moon.bcyr:2` |
 | `benches/benchmarks.rs` | `elp2000_coordinates` | M3 | `tests/elp2000.bcyr:2` |
 | `benches/benchmarks.rs` | `mars_position` | M4 | — |
 | `benches/benchmarks.rs` | `all_planet_positions` | M4 | — |

@@ -1,0 +1,71 @@
+# moon.bcyr — the twins of 1.1.0's benches of the Moon.
+# rust benches/benchmarks.rs: lunar_longitude, lunar_position
+#
+# criterion's black_box keeps its arguments from being folded; here the JD is read from a global each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var jd_in: f64 = 2451545.0;
+var sink = 0;
+
+# `moon::lunar_longitude(JD)`.
+fn b_lunar_longitude(x): i64 {
+    var lon: f64 = jyotish_moon_longitude(jd_in);
+    return load64(&lon);
+}
+
+# `moon::lunar_position(JD)`.
+fn b_lunar_position(x): i64 {
+    var p: JyotishPlanetaryPosition;
+    jyotish_moon_position(&p, jd_in);
+    return load64(&p + 8) + load64(&p + 16) + load64(&p + 24) + p.timestamp;
+}
+
+# Times WINDOWS windows of CALLS calls of `f`.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the two.
+fn main(): i64 {
+    alloc_init();
+    measure("lunar_longitude", &b_lunar_longitude);
+    measure("lunar_position", &b_lunar_position);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

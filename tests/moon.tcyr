@@ -1,0 +1,103 @@
+# moon.tcyr — the Moon's place, and Meeus's chapter 47: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/elp2000_tables.cyr"
+include "src/elp2000.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
+
+var J2000: f64 = 2451545.0;
+var JD_MEEUS_47A: f64 = 2448724.5;      # 1992-04-12 0h TD
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/moon.rs: lunar_longitude_meeus_47a, lunar_latitude_meeus_47a, lunar_distance_meeus_47a
+fn example() {
+    test_group("Meeus's example 47.a, by ELP/MPP02");
+    assert_eq(close(jyotish_moon_longitude(JD_MEEUS_47A), 133.162655, 2.0 / 3600.0), 1, "his longitude, to 2″");
+    assert_eq(close(jyotish_moon_latitude(JD_MEEUS_47A), -3.229126, 2.0 / 3600.0), 1, "his latitude, to 2″");
+    var km: f64 = jyotish_moon_distance_km(JD_MEEUS_47A);
+    assert_eq(close(km, 368409.7, 5.0) + close(km, 368405.54, 0.2), 2, "his distance to 5 km, and DE441's to 0.2 km");
+    var au: f64 = jyotish_moon_distance_au(JD_MEEUS_47A);
+    assert_eq(close(au * 149597870.7, km, 0.000001), 1, "in au, the same");
+}
+
+# rust src/moon.rs: lunar_position_struct
+fn position() {
+    test_group("the Moon's position");
+    var p: JyotishPlanetaryPosition;
+    assert_eq(jyotish_moon_position(&p, JD_MEEUS_47A), JYOTISH_ERR_NONE, "it cannot fail");
+    assert_eq(p.planet, JYOTISH_PLANET_MOON, "it is the Moon's");
+    assert(p.longitude_deg >= 0.0 && p.longitude_deg < 360.0 && f64_abs(p.latitude_deg) < 6.0, "in the zodiac");
+    var lon, lat, km = jyotish_elp2000_coordinates(JD_MEEUS_47A);
+    assert(p.longitude_deg == lon && p.latitude_deg == lat, "and where ELP/MPP02 has it");
+    assert_eq(close(p.distance_au * 149597870.7, km, 0.000001), 1, "at its distance, in au");
+}
+
+# rust src/moon.rs: lunar_longitude_range, lunar_distance_range
+fn a_year() {
+    test_group("each day of 2000");
+    var there = 0;
+    var near = 0;
+    for (var day = 0; day < 365; day += 1) {
+        var jd: f64 = J2000 + f64_from(day);
+        var lon: f64 = jyotish_moon_longitude(jd);
+        var km: f64 = jyotish_moon_distance_km(jd);
+        if (lon >= 0.0 && lon < 360.0) { there += 1; }
+        if (km >= 350000.0 && km <= 410000.0) { near += 1; }
+    }
+    assert_eq(there, 365, "the longitude is in [0°, 360°)");
+    assert_eq(near, 365, "and the distance 350,000 to 410,000 km");
+}
+
+# rust src/moon.rs: meeus_series_47a_exact, meeus_series_close_to_elp_mpp02
+fn chapter_47() {
+    test_group("Meeus's chapter 47");
+    var ok = close(jyotish_moon_longitude_meeus(JD_MEEUS_47A), 133.162655, 0.00001);
+    ok += close(jyotish_moon_latitude_meeus(JD_MEEUS_47A), -3.229126, 0.00001);
+    ok += close(jyotish_moon_distance_km_meeus(JD_MEEUS_47A), 368409.7, 0.1);
+    assert_eq(ok, 3, "its example, to the digits it prints");
+    var near = 0;
+    for (var i = 0; i < 200; i += 1) {
+        var jd: f64 = 2415020.5 + 365.37 * f64_from(i);
+        var lon: f64 = jyotish_moon_longitude(jd);
+        var lon47: f64 = jyotish_moon_longitude_meeus(jd);
+        var dl: f64 = _jyotish_fmod(lon47 - lon + 540.0, 360.0) - 180.0;
+        near += f64_abs(dl) * 3600.0 < 15.0;
+        near += close(jyotish_moon_latitude_meeus(jd), jyotish_moon_latitude(jd), 10.0 / 3600.0);
+        near += close(jyotish_moon_distance_km_meeus(jd), jyotish_moon_distance_km(jd), 25.0);
+    }
+    assert_eq(near, 600, "and within 15″, 10″ and 25 km of ELP/MPP02 over 1900–2100");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    example();
+    position();
+    a_year();
+    chapter_47();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -1,0 +1,132 @@
+# sun.cyr — the Sun's geometric geocentric place, the equation of time, and Meeus's low-accuracy Sun.
+# spec: sun.rs
+#
+# The Sun's place is the Earth's heliocentric one by VSOP87D turned about, on the frame every place here is on: tied to
+# FK5, on the IAU 2006 mean ecliptic and equinox of date (jyotish_vsop87d_to_iau2006). The places are geometric, with no
+# aberration or nutation.
+
+# ── the Earth ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Earth's heliocentric place at the JD `jd` of TT on jyotish's frame: (longitude in degrees in [0, 360), latitude in
+# degrees, distance in au). 1.1.0's planetary::earth_heliocentric, which the planets' geocentric places use too.
+#must_use
+fn _jyotish_earth_heliocentric(jd: f64): (f64, f64, f64) {
+    var lon0, lat0, r = jyotish_vsop87_earth_heliocentric(jd);
+    var lon, lat = jyotish_vsop87d_to_iau2006(lon0, lat0, jd);
+    return (lon, lat, r);
+}
+
+# ── the Sun ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The Sun's geocentric longitude in degrees in [0, 360) at the JD `jd` of TT. The Earth's latitude, under 1″, enters it
+# only through tan β of the FK5 correction, so its longitude's series alone serves.
+#must_use
+fn jyotish_sun_longitude(jd: f64): f64 {
+    var lon, lat = jyotish_vsop87d_to_iau2006(_jyotish_vsop87_earth_longitude(jd), 0.0, jd);
+    return jyotish_normalize_degrees(lon + 180.0);
+}
+
+# The Sun's distance in au at the JD `jd` of TT.
+#must_use
+fn jyotish_sun_distance_au(jd: f64): f64 {
+    return _jyotish_vsop87_earth_radius(jd);
+}
+
+# The Sun's geocentric latitude in degrees at the JD `jd` of TT: an arcsecond or two, since the ecliptic is the mean
+# one.
+#must_use
+fn jyotish_sun_latitude(jd: f64): f64 {
+    var earth: f64 = _jyotish_vsop87_earth_latitude(jd);
+    var lon, lat = jyotish_vsop87d_to_iau2006(_jyotish_vsop87_earth_longitude(jd), earth, jd);
+    return -lat;
+}
+
+# Puts at `out` the Sun's geocentric place at the JD `jd` of TT, from one evaluation of each series. Its timestamp is
+# civil time, ΔT taken off.
+fn jyotish_sun_position(out: *JyotishPlanetaryPosition, jd: f64): i64 {
+    var lon, lat, r = _jyotish_earth_heliocentric(jd);
+    return jyotish_planetary_position_new(out, JYOTISH_PLANET_SUN, jyotish_normalize_degrees(lon + 180.0), -lat, r,
+      _jyotish_tt_to_unix(jd));
+}
+
+# ── the equation of time ────────────────────────────────────────────────────────────────────────────────────────────
+
+# The eccentricity of the Earth's orbit at `t` Julian centuries from J2000.0 (Meeus 25.4), whole.
+#must_use
+fn _jyotish_sun_eccentricity(t: f64): f64 {
+    return (-0.0000001267 * t - 0.000042037) * t + 0.016708634;
+}
+
+# The equation of time in minutes at the JD `jd` of TT: apparent solar time less mean, so a sundial is ahead of the
+# clock when it is positive (Meeus 28.3, Smart's formula). The eccentricity is Meeus's whole, where 1.1.0 left out its
+# last term (ADR 002 A8).
+#must_use
+fn jyotish_sun_equation_of_time(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var l0: f64 = jyotish_deg_to_rad(_jyotish_sun_mean_longitude_meeus(t));
+    var m: f64 = jyotish_deg_to_rad(_jyotish_sun_mean_anomaly_meeus(t));
+    var e: f64 = _jyotish_sun_eccentricity(t);
+    var eps: f64 = jyotish_deg_to_rad(jyotish_mean_obliquity(t));
+    var tan_half: f64 = _jyotish_tan(eps / 2.0);
+    var y: f64 = tan_half * tan_half;
+    var sin_2l: f64 = _jyotish_sin(2.0 * l0);
+    var cos_2l: f64 = _jyotish_cos(2.0 * l0);
+    var sin_4l: f64 = _jyotish_sin(4.0 * l0);
+    var sin_m: f64 = _jyotish_sin(m);
+    var sin_2m: f64 = _jyotish_sin(2.0 * m);
+    var eot: f64 = y * sin_2l - 2.0 * e * sin_m + 4.0 * e * y * sin_m * cos_2l - 0.5 * y * y * sin_4l;
+    eot = eot - 1.25 * e * e * sin_2m;
+    var deg: f64 = jyotish_rad_to_deg(eot);
+    return deg * 4.0;
+}
+
+# ── Meeus's low-accuracy Sun, chapter 25 ────────────────────────────────────────────────────────────────────────────
+
+# The Sun's geometric mean longitude in degrees in [0, 360) at `t` (Meeus 25.2).
+#must_use
+fn _jyotish_sun_mean_longitude_meeus(t: f64): f64 {
+    return jyotish_normalize_degrees((0.0003032 * t + 36000.76983) * t + 280.46646);
+}
+
+# The Sun's mean anomaly in degrees in [0, 360) at `t` (Meeus 25.3).
+#must_use
+fn _jyotish_sun_mean_anomaly_meeus(t: f64): f64 {
+    return jyotish_normalize_degrees((-0.0001537 * t + 35999.05029) * t + 357.52911);
+}
+
+# The Sun's equation of the centre in degrees at `t`, for the mean anomaly `m_deg` in degrees.
+#must_use
+fn _jyotish_sun_equation_of_center_meeus(t: f64, m_deg: f64): f64 {
+    var m: f64 = jyotish_deg_to_rad(m_deg);
+    var s1: f64 = _jyotish_sin(m);
+    var s2: f64 = _jyotish_sin(2.0 * m);
+    var s3: f64 = _jyotish_sin(3.0 * m);
+    return ((-0.000014 * t - 0.004817) * t + 1.914602) * s1 + (-0.000101 * t + 0.019993) * s2 + 0.000289 * s3;
+}
+
+# The Sun's apparent longitude in degrees in [0, 360) at the JD `jd` of TT by Meeus's chapter 25, within about 36″, with
+# his short forms of nutation and aberration.
+#must_use
+fn jyotish_sun_longitude_meeus(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var l0: f64 = _jyotish_sun_mean_longitude_meeus(t);
+    var m: f64 = _jyotish_sun_mean_anomaly_meeus(t);
+    var c: f64 = _jyotish_sun_equation_of_center_meeus(t, m);
+    var sun_lon: f64 = l0 + c;
+    var omega: f64 = 125.04 - 1934.136 * t;
+    var s: f64 = _jyotish_sin(jyotish_deg_to_rad(omega));
+    var correction: f64 = -0.00569 - 0.00478 * s;
+    return jyotish_normalize_degrees(sun_lon + correction);
+}
+
+# The Sun's distance in au at the JD `jd` of TT by Meeus's chapter 25.
+#must_use
+fn jyotish_sun_distance_au_meeus(jd: f64): f64 {
+    var t: f64 = jyotish_julian_centuries(jd);
+    var m: f64 = _jyotish_sun_mean_anomaly_meeus(t);
+    var m_rad: f64 = jyotish_deg_to_rad(m);
+    var e: f64 = _jyotish_sun_eccentricity(t);
+    var c: f64 = jyotish_deg_to_rad(_jyotish_sun_equation_of_center_meeus(t, m));
+    var cos_v: f64 = _jyotish_cos(m_rad + c);
+    return 1.000001018 * (1.0 - e * e) / (1.0 + e * cos_v);
+}

@@ -1,0 +1,71 @@
+# sun.bcyr — the twins of 1.1.0's benches of the Sun.
+# rust benches/benchmarks.rs: solar_longitude, solar_position
+#
+# criterion's black_box keeps its arguments from being folded; here the JD is read from a global each call.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/sun.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var jd_in: f64 = 2451545.0;
+var sink = 0;
+
+# `sun::solar_longitude(JD)`.
+fn b_solar_longitude(x): i64 {
+    var lon: f64 = jyotish_sun_longitude(jd_in);
+    return load64(&lon);
+}
+
+# `sun::solar_position(JD)`.
+fn b_solar_position(x): i64 {
+    var p: JyotishPlanetaryPosition;
+    jyotish_sun_position(&p, jd_in);
+    return load64(&p + 8) + load64(&p + 16) + load64(&p + 24) + p.timestamp;
+}
+
+# Times WINDOWS windows of CALLS calls of `f`.
+fn measure(name, f) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < CALLS) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, CALLS);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the two.
+fn main(): i64 {
+    alloc_init();
+    measure("solar_longitude", &b_solar_longitude);
+    measure("solar_position", &b_solar_position);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

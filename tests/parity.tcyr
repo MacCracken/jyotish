@@ -32,6 +32,9 @@ include "src/top2013_pluto.cyr"
 include "src/top2013.cyr"
 include "src/elp2000_tables.cyr"
 include "src/elp2000.cyr"
+include "src/sun.cyr"
+include "src/moon_tables.cyr"
+include "src/moon.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
 include "tests/parity_json.cyr"
@@ -39,6 +42,7 @@ include "tests/parity_time.cyr"
 include "tests/parity_nutation.cyr"
 include "tests/parity_frames.cyr"
 include "tests/parity_theories.cyr"
+include "tests/parity_positions.cyr"
 
 # Records an f64 output.
 fn _par_got_f(x: f64): i64 {
@@ -264,6 +268,7 @@ fn _par_dispatch(fp, n): i64 {
     if (_par_nutation(fp, n) == 1) { return 1; }
     if (_par_frames(fp, n) == 1) { return 1; }
     if (_par_theories(fp, n) == 1) { return 1; }
+    if (_par_positions(fp, n) == 1) { return 1; }
     return _par_planet(fp, n);
 }
 

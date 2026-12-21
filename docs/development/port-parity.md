@@ -263,6 +263,15 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## M4 part 1 (2026-12-20)
+
+| Module | Rows | What |
+|---|---:|---|
+| `sun` | 630 | the Sun's longitude, latitude, distance and position, the equation of time and Meeus's chapter 25 at 90 dates: J2000.0, Meeus 25.a and 47.a, 1500 and 2500, 80 more over −2000 to 6000, 1e300, NaN and the infinities |
+| `moon` | 420 | Meeus's chapter 47 at the same kinds of date, 90 of them, and the Moon's own functions, which are ELP/MPP02's, at 30 |
+
+**The equation of time** has the eccentricity's term in t² (A8), which 1.1.0 left out. **Meeus's tables 47.A and 47.B** are 1.1.0's, row for row and in its order.
+
 ## M3 part 3 (2026-12-20)
 
 | Module | Rows | What |

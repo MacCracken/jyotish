@@ -50,6 +50,7 @@ from emit import json as EJ  # noqa: E402
 from emit import logging as EL  # noqa: E402
 from emit import frames as EF  # noqa: E402
 from emit import nutation as EN  # noqa: E402
+from emit import positions as EPO  # noqa: E402
 from emit import top2013 as ET  # noqa: E402
 from emit import vsop87 as EV  # noqa: E402
 from model import coords as CO  # noqa: E402
@@ -526,12 +527,33 @@ def elp2000_tables_file():
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def moon_tables_file():
+    """src/moon_tables.cyr: Meeus's tables 47.A and 47.B."""
+    from model import moon as MO
+    lr, b = MO.LONGITUDE_DISTANCE_TERMS, MO.LATITUDE_TERMS
+    if len(lr) != 60 or len(b) != 60 or any(abs(r[1]) > 2 or max(map(abs, r[:4])) > 127 for r in lr + b) or any(abs(x) >= 1 << 31 for r in lr + b for x in r[4:]):
+        raise ValueError("Meeus's chapter 47: not sixty terms each of small multiples")
+    lines = [MARK, "#", *(f"# {x}" for x in textwrap.wrap(
+        "Meeus, Astronomical Algorithms (2nd ed.), chapter 47, the abridged ELP 2000-82: table 47.A, the Moon's longitude and distance, and table 47.B, her "
+        "latitude, as the transcription published.py pins has them. A term's multiples are of D, M, M′ and F; its coefficients are of the sine in 1e-6 degrees "
+        "for the longitude and latitude, and of the cosine in 1e-3 km for the distance.", 116)), "", "# How many terms each table has.",
+        "const _JYOTISH_MOON_MEEUS_TERMS = 60;", ""]
+    for name, kind, rows, k0, k1, what in (("lr_n", "i8", lr, 0, 4, "Table 47.A: the multiples."), ("lr", "i32", lr, 4, 6, "Table 47.A: the coefficients, of the longitude and the distance."),
+                                           ("b_n", "i8", b, 0, 4, "Table 47.B: the multiples."), ("b", "i32", b, 4, 5, "Table 47.B: the coefficients.")):
+        lines += [f"# {what}", f"var _jyotish_moon_meeus_{name}: {kind}[{60 * (k1 - k0)}] = {{",
+                  *("    " + ", ".join(map(str, r[k0:k1])) + ("," if j < 59 else "") for j, r in enumerate(rows)), "};", ""]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const, "src/delta_t_observed.cyr": observed_file,
              "src/nutation_tables.cyr": nutation_tables_file, "src/vsop87_tables.cyr": vsop87_tables_file,
-             "src/elp2000_tables.cyr": elp2000_tables_file, **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
-MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit)
-REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000")   # tests/golden/modules.txt
+             "src/elp2000_tables.cyr": elp2000_tables_file, "src/moon_tables.cyr": moon_tables_file,
+             **{f"src/top2013_{name}.cyr": functools.partial(top2013_file, p) for p, name in T.TOP.items()}}
+MODULES = (constant_rows, math_rows, float_rows, coords_rows, num_rows, text_rows, EE.emit, EJ.emit, planet_rows, EL.emit, EC.emit_calendar, EC.emit_delta_t, EN.emit, EF.emit, EV.emit, ET.emit, EP.emit,
+           EPO.emit_sun, EPO.emit_moon)
+REPLAYED = ("constants", "math", "floats", "coords", "num", "text", "error", "json", "planet", "calendar", "delta_t", "nutation", "frames", "vsop87", "top2013", "elp2000",
+            "sun", "moon")   # tests/golden/modules.txt
 
 
 def committed():

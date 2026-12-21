@@ -56,6 +56,9 @@ release milestone.
 - **M3 part 3, ELP/MPP02**: `src/elp2000.cyr`, the Moon's place, with its 2,915 terms generated from the Paris Observatory's files, computed exactly and rounded
   once (ADR 002 A9). 380 golden rows replay bit for bit; 1.1.0's 6 tests of the module, the theory's own check values and DE441's among them, and its bench are
   ported (68.3 µs, where 1.1.0's record is 29.7 µs). M3 is whole.
+- **M4 part 1, the Sun and the Moon**: `src/sun.cyr` and `src/moon.cyr`, with Meeus's chapters 25 and 47 and his tables 47.A and 47.B generated. The equation of
+  time takes the whole of Meeus's eccentricity (ADR 002 A8). 1,050 golden rows replay bit for bit; 1.1.0's 15 tests of the two modules and their four benches are
+  ported.
 
 ### Changed
 

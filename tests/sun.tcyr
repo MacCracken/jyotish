@@ -1,0 +1,86 @@
+# sun.tcyr — the Sun's geometric place and the equation of time: 1.1.0's tests. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/mathx.cyr"
+include "src/num.cyr"
+include "src/coords.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/planet.cyr"
+include "src/calendar.cyr"
+include "src/delta_t_observed.cyr"
+include "src/delta_t.cyr"
+include "src/nutation_tables.cyr"
+include "src/nutation.cyr"
+include "src/frames.cyr"
+include "src/vsop87_tables.cyr"
+include "src/vsop87.cyr"
+include "src/sun.cyr"
+
+var J2000: f64 = 2451545.0;
+var JD_MEEUS_25A: f64 = 2448908.5;      # 1992-10-13 0h TD
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# rust src/sun.rs: solar_longitude_j2000, solar_longitude_meeus_25a_epoch
+# rust src/sun.rs: solar_distance_meeus_25a, solar_latitude_nonzero
+fn places() {
+    test_group("the Sun at known dates");
+    assert_eq(close(jyotish_sun_longitude(J2000), 280.47, 0.2), 1, "at about 280.47° at J2000.0");
+    assert_eq(close(jyotish_sun_longitude(JD_MEEUS_25A), 199.91, 0.1), 1, "about 199.91° on 1992-10-13 (Meeus 25.a)");
+    assert_eq(close(jyotish_sun_distance_au(JD_MEEUS_25A), 0.9977, 0.001), 1, "and 0.9977 au away");
+    var lat: f64 = jyotish_sun_latitude(J2000);
+    assert(f64_abs(lat) < 0.01 && lat != 0.0, "its latitude is small, and not 0");
+}
+
+# rust src/sun.rs: solar_position_struct
+fn position() {
+    test_group("the Sun's position");
+    var p: JyotishPlanetaryPosition;
+    assert_eq(jyotish_sun_position(&p, J2000), JYOTISH_ERR_NONE, "it cannot fail");
+    assert_eq(p.planet, JYOTISH_PLANET_SUN, "it is the Sun's");
+    assert(p.longitude_deg >= 0.0 && p.longitude_deg < 360.0, "the longitude is in [0°, 360°)");
+    assert(p.distance_au > 0.98 && p.distance_au < 1.02, "the distance 0.98 to 1.02 au");
+    var lon: f64 = jyotish_sun_longitude(J2000);
+    var lat: f64 = jyotish_sun_latitude(J2000);
+    var r: f64 = jyotish_sun_distance_au(J2000);
+    var near = close(p.longitude_deg, lon, 0.0000000001) == 1 && p.latitude_deg == lat && p.distance_au == r;
+    assert(near, "and it is the place that the functions of one variable give");
+    assert_eq(p.timestamp, 946727936, "its timestamp is civil time: noon TT less ΔT, 64 s");
+}
+
+# rust src/sun.rs: solar_longitude_range, equation_of_time_range
+fn a_year() {
+    test_group("each day of 2000");
+    var there = 0;
+    var small = 0;
+    for (var day = 0; day < 365; day += 1) {
+        var jd: f64 = J2000 + f64_from(day);
+        var lon: f64 = jyotish_sun_longitude(jd);
+        if (lon >= 0.0 && lon < 360.0) { there += 1; }
+        var eot: f64 = jyotish_sun_equation_of_time(jd);
+        if (f64_abs(eot) < 20.0) { small += 1; }
+    }
+    assert_eq(there, 365, "the longitude is in [0°, 360°)");
+    assert_eq(small, 365, "and the equation of time under 20 minutes");
+}
+
+# Runs the groups.
+fn main(): i64 {
+    alloc_init();
+    places();
+    position();
+    a_year();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

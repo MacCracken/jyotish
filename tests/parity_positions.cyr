@@ -1,0 +1,50 @@
+# parity_positions.cyr — the dispatchers of the golden modules `sun` and `moon` for tests/parity.tcyr. A position is its
+# body, its three numbers and its timestamp.
+
+# Records a position.
+fn _par_got_position(p: *JyotishPlanetaryPosition): i64 {
+    _par_got_enum("Planet.", _jyotish_planet_name(p.planet));
+    _par_got_f3(p.longitude_deg, p.latitude_deg, p.distance_au);
+    return _par_got(105, p.timestamp);
+}
+
+# sun: 1, or 0 for another function.
+fn _par_sun(fp, n, jd: f64): i64 {
+    if (_par_eq(fp, n, "sun::solar_longitude") == 1) { return 1 + _par_got_f(jyotish_sun_longitude(jd)); }
+    if (_par_eq(fp, n, "sun::solar_distance_au") == 1) { return 1 + _par_got_f(jyotish_sun_distance_au(jd)); }
+    if (_par_eq(fp, n, "sun::solar_latitude") == 1) { return 1 + _par_got_f(jyotish_sun_latitude(jd)); }
+    if (_par_eq(fp, n, "sun::equation_of_time") == 1) { return 1 + _par_got_f(jyotish_sun_equation_of_time(jd)); }
+    if (_par_eq(fp, n, "sun::solar_longitude_meeus") == 1) { return 1 + _par_got_f(jyotish_sun_longitude_meeus(jd)); }
+    if (_par_eq(fp, n, "sun::solar_distance_au_meeus") == 1) {
+        return 1 + _par_got_f(jyotish_sun_distance_au_meeus(jd));
+    }
+    if (_par_eq(fp, n, "sun::solar_position") == 0) { return 0; }
+    var p: JyotishPlanetaryPosition;
+    jyotish_sun_position(&p, jd);
+    return 1 + _par_got_position(&p);
+}
+
+# moon: 1, or 0 for another function.
+fn _par_moon(fp, n, jd: f64): i64 {
+    if (_par_eq(fp, n, "moon::lunar_longitude") == 1) { return 1 + _par_got_f(jyotish_moon_longitude(jd)); }
+    if (_par_eq(fp, n, "moon::lunar_latitude") == 1) { return 1 + _par_got_f(jyotish_moon_latitude(jd)); }
+    if (_par_eq(fp, n, "moon::lunar_distance_km") == 1) { return 1 + _par_got_f(jyotish_moon_distance_km(jd)); }
+    if (_par_eq(fp, n, "moon::lunar_distance_au") == 1) { return 1 + _par_got_f(jyotish_moon_distance_au(jd)); }
+    if (_par_eq(fp, n, "moon::lunar_longitude_meeus") == 1) { return 1 + _par_got_f(jyotish_moon_longitude_meeus(jd)); }
+    if (_par_eq(fp, n, "moon::lunar_latitude_meeus") == 1) { return 1 + _par_got_f(jyotish_moon_latitude_meeus(jd)); }
+    if (_par_eq(fp, n, "moon::lunar_distance_km_meeus") == 1) {
+        return 1 + _par_got_f(jyotish_moon_distance_km_meeus(jd));
+    }
+    if (_par_eq(fp, n, "moon::lunar_position") == 0) { return 0; }
+    var p: JyotishPlanetaryPosition;
+    jyotish_moon_position(&p, jd);
+    return 1 + _par_got_position(&p);
+}
+
+# sun and moon.
+fn _par_positions(fp, n): i64 {
+    var jd: f64 = _par_f(0);
+    if (n > 5 && memeq(fp, "sun::", 5) == 1) { return _par_sun(fp, n, jd); }
+    if (n > 6 && memeq(fp, "moon::", 6) == 1) { return _par_moon(fp, n, jd); }
+    return 0;
+}
