@@ -263,6 +263,55 @@ is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
 
+## 2.1.0 part 1: the orbital bridge's truth and model (2026-12-21)
+
+[ADR 008](../adr/008-orbital-bridge-on-falak.md): `orbital`, on falak 2.1.1, vendored into `lib/` by `cyrius deps --features orbital` and pinned in `cyrius.lock`.
+
+**The model.** `model/falak.py` is what the bridge calls of falak 2.1.1, written again from falak's own model at the tag: the elliptic Kepler solver to the true
+anomaly, the checked elements, the state they give, the period and the speed, and falak's errors as it displays them. Against falak's model itself, on 16,000 calls
+(mean anomalies from 1e-26 to 100, eccentricities up to 1 − 1e-13 with 1 and −0.1 to refuse, states of orbits from 0.3 to 40 au, periods and speeds), none differs, a
+refusal's kind included. `model/orbital.py` is the bridge, by 1.1.0's text: `model_check.py` finds its literals and calls 1.1.0's, but the period's and the speed's,
+whose 1.1.0 forms are in `v110.py` (A25, A26).
+
+**The truth** (`truth/formulas.py`): Kepler's equation by bisection and then Newton's steps, at 256 bits; the state from the elements, with Ė = n/(1 − e cos E); the
+period and the speed in closed form; and the geocentric place by `keplerian`, the meeus tier's own truth, since it is the same model. 19 cases, 3,314 rows: the worst is
+4.16, `solve_kepler` beside e = 1, and the rest are under 1.5. None is past K = 16. With every other case, in full: 297 cases, 146,866 rows, none past it.
+
+| 1.1.0's own (`--old`) | Worst, of the bound | Where |
+|---|---:|---|
+| `orbital_period_days` (A26) | 7.5e9 | 0.77 days in 523,700 |
+| `orbital_velocity_km_s` (A25) | 6.1e5 | 5.5e-9 km/s in 62.6 |
+| `heliocentric_state`'s velocity (A25) | 57 | 1.3e-12 au a day in 0.0147 |
+
+**The golden rows**: `tests/golden/orbital.tsv`, 806. 174 true anomalies, beside e = 1 among them, and 7 refusals of falak's; for each of the eight planets on 26 dates,
+its state and its place, 416 rows; 22 refusals, the Sun's and the Moon's, dates that are not finite or too far, and one date where falak refuses the elements, an
+inclination past π; 78 periods and 109 speeds, with what is not positive, not finite and past an f64's range. `modules.txt` does not list the module: the core's replay
+has no falak, and the bridge's suite reads it.
+
+**Against DE440**: the model's geocentric places, every 20 days, against DE440's geometric places on the IAU 2006 mean ecliptic of date (`de440s.bsp`, the truth's
+rotation). The same harness gives VSOP87D's places to 0.0–0.8″, and Pluto's TOP2013 to 9″.
+
+| Planet | 1850–2050, rms | At most | 2050–2150, rms | At most |
+|---|---:|---:|---:|---:|
+| Mercury | 10.6″ | 0.85′ | 11.0″ | 0.79′ |
+| Venus | 14.6″ | 1.49′ | 14.0″ | 1.14′ |
+| Mars | 34.0″ | 3.34′ | 36.7″ | 3.47′ |
+| Jupiter | 209.6″ | 10.57′ | 282.9″ | 12.50′ |
+| Saturn | 353.1″ | 13.83′ | 771.7″ | 30.45′ |
+| Uranus | 51.6″ | 2.11′ | 338.6″ | 12.51′ |
+| Neptune | 28.1″ | 1.02′ | 75.8″ | 2.48′ |
+| Pluto | 23.6″ | 1.00′ | 55.0″ | 2.16′ |
+
+1.1.0 documents "arcminutes; up to ~10′ for Jupiter and Saturn". Saturn reaches 13.8′ in the span the elements were fitted for, 1800–2050, and 30′ after it. The
+method is 1.1.0's and ports as it is; part 2 fixes the sky gate's bounds from the port's own places, which are these to the bit.
+
+**Planted faults**: `truth_mutants.py` makes each of the bridge model's four literals wrong, and the truth gate catches all four. `model/falak.py` is left out:
+its numbers are falak's, and the golden rows hold them to falak's own code.
+In full: 667 literals, 470 caught and 197 not, each for its recorded reason; none unexplained.
+
+**The records** are written again on these files: the truth's and the mutants', and P2's, since `cyrius.lock` is among its inputs and now pins falak. Its run
+is the same: 119,357 arguments on each of three targets, no problems.
+
 ## M7 (2026-12-21)
 
 | Module | Rows | What |

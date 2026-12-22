@@ -15,6 +15,7 @@ import theories as T
 
 from model import apparent as model_apparent
 from model import aberration as model_aberration
+from model import falak as model_falak
 
 from . import real as R
 from . import sky as S
@@ -559,3 +560,57 @@ def relativistic_aberration(*a):
     p, v, s = [Real(x) for x in a[:3]], [Real(x) for x in a[3:6]], Real(a[6])
     bm1, pdv, w2 = sqrt(1 - R.dot(v, v)), R.dot(p, v), S.reals("fr_srs") / s
     return S.unit([bm1 * x + (1 + pdv / (1 + bm1)) * y + w2 * (y - pdv * x) for x, y in zip(p, v)])
+
+
+# ── the orbital bridge (ADR 008): Kepler's equation and the two-body state, at 256 bits ─────────────────────────────
+
+AU_M = Q(149597870700)                                                         # IAU 2012 Resolution B2, exact
+
+
+def mu_sun():
+    """falak's μ☉ (m³/s²), DE440's GMS au³/d², as the binary64 the bridge is given: the value is the definition here (A25)."""
+    return Real(Q(model_falak.MU_SUN))
+
+
+def eccentric_anomaly(m, e):
+    """E of E − e sin E = M, for M in (−π, π]: f grows, is negative at −π and positive at π, so bisection and then Newton's steps."""
+    def f(x):
+        return x - e * sin(x) - m
+    ea = R.bisect(f, -R.pi(), R.pi(), 80)
+    return R.newton(f, lambda x: 1 - e * cos(x), ea)
+
+
+def true_anomaly(m, e):
+    """ν at the mean anomaly m on an ellipse of eccentricity e: tan(ν/2) = √((1 + e)/(1 − e)) tan(E/2), by halves that stay finite at E = ±π."""
+    m, e = R.wrap(Real(m)), Real(e)
+    ea = eccentric_anomaly(m, e)
+    return 2 * atan2(sqrt(1 + e) * sin(ea / 2), sqrt(1 - e) * cos(ea / 2))
+
+
+def kepler_state(body, jd):
+    """A planet's heliocentric state on the ecliptic and equinox of J2000 by JPL's approximate elements: its position (au) and velocity
+    (au a day), with the mean motion √(μ☉/a³) and Ė = n/(1 − e cos E)."""
+    t = S.cent(jd)
+    rows = P.jpl_table1_pluto() if body == "Pluto" else P.jpl_table1()[body]
+    a, e, i, l, peri, node = (Real(Q(x)) + Q(y) * t for x, y in rows)  # noqa: E741
+    l, peri = R.held(l), R.held(peri)                                  # noqa: E741
+    m = R.wrap((l - peri) * S.deg())
+    ea = eccentric_anomaly(m, e)
+    b = sqrt(1 - e * e)
+    rate = sqrt(mu_sun() * 86400 * 86400 / (AU_M * AU_M * AU_M) / (a * a * a)) / (1 - e * cos(ea))
+    turn = S.mul(S.rot(2, -node * S.deg()), S.rot(0, -i * S.deg()), S.rot(2, -(peri - node) * S.deg()))
+    position = S.turn(turn, [a * (cos(ea) - e), a * b * sin(ea), Real(0)])
+    velocity = S.turn(turn, [-a * sin(ea) * rate, a * b * cos(ea) * rate, Real(0)])
+    return [*position, *velocity]
+
+
+def orbital_period_days(a):
+    """Kepler's third law for a body of the Sun: 2π √(a³/μ☉), in days (A26)."""
+    r = Real(a) * AU_M
+    return 2 * R.pi() * sqrt(r * r * r / mu_sun()) / 86400
+
+
+def orbital_speed_km_s(r, a):
+    """Vis-viva: √(μ☉ (2/r − 1/a)), in km/s."""
+    return sqrt(mu_sun() * (2 / (Real(r) * AU_M) - 1 / (Real(a) * AU_M))) / 1000
+

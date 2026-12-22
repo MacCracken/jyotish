@@ -15,6 +15,7 @@ Decisions about jyotish: what we chose, the context, and the consequences we acc
 | [005](005-json-byte-compatible-with-1x.md) | JSON byte-compatible with 1.x | Accepted; verified by P5 |
 | [006](006-series-tables-as-bit-patterns.md) | The series tables: the same terms, written as bit patterns | Accepted; P1 and P3 done |
 | [007](007-light-time-callbacks.md) | The shape of the light-time callbacks | Accepted; checked by P1 |
+| [008](008-orbital-bridge-on-falak.md) | The orbital bridge, on falak | Accepted |
 
 The plan of record is the [port plan](../development/jyotish-port-plan.md). Why a decision was made lives here; what is non-obvious about
 the code lives in [`../architecture/`](../architecture/); how to do something lives in [`../guides/`](../guides/).

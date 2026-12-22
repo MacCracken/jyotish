@@ -22,7 +22,8 @@ import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 
 FILES = {f"{n}.rs": f"{n}.py" for n in ("aberration", "apparent", "aspect", "calendar", "coords", "delta_t", "eclipse", "event", "frames", "house", "moon", "nutation",
-                                        "parallax", "phase", "phenomena", "physical", "planetary", "refraction", "riseset", "star", "sun", "transit", "zodiac")}
+                                        "orbital", "parallax", "phase", "phenomena", "physical", "planetary", "refraction", "riseset", "star", "sun", "transit",
+                                        "zodiac")}
 FILES |= {"num.rs": "summing.py", "nutation/iau2000a.rs": "nutation.py", "elp2000/mod.rs": "elp2000.py", "vsop87/mod.rs": "vsop87.py", "top2013/mod.rs": "top2013.py",
           "jpl/mod.rs": "spk.py", "jpl/daf.rs": "spk.py"}
 MATH = {"abs_": "abs", "max_": "max", "min_": "min", "round_": "round", **{n: n for n in (
@@ -56,6 +57,7 @@ V110 = {(f"{f}.rs", r): t for f, names in {
     "physical": {n: n for n in ("apparent_diameter", "phase_angle", "elongation")},
     "phenomena": {n: n for n in ("elongation_from_sun", "next_greatest_elongation", "golden_section_max", "next_station")},
     "transit": {"next_retrograde_station": "next_retrograde_station"}, "house": {"placidus_cusp": "placidus_cusp", "ascendant": "ascendant"},
+    "orbital": {n: n for n in ("orbital_period_days", "orbital_velocity_km_s")},
     "riseset": {n: n for n in ("equatorial_position", "rise_set_transit", "normalize_m", "interpolate", "interpolate_angle", "DayContext::hour_angle_dec",
                                "DayContext::excess", "DayContext::transit", "DayContext::crossing")}}.items() for r, t in names.items()}
 RENAMED = {("star.rs", "Star::position_at"): "position_at", **{("num.rs", f"KahanSum::{n}"): f"Kahan::{n}" for n in ("add", "sum")},

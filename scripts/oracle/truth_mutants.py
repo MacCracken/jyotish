@@ -30,8 +30,9 @@ import truth_check as TC  # noqa: E402
 from truth import real as T  # noqa: E402
 
 RECORD = HERE / "mutants.txt"
-MODULES = ("aberration", "apparent", "aspect", "calendar", "coords", "delta_t", "eclipse", "elp2000", "event", "frames", "house", "moon", "nutation", "parallax", "phase",
-           "phenomena", "physical", "planetary", "refraction", "riseset", "spk", "star", "summing", "sun", "top2013", "transit", "vsop87", "zodiac")
+MODULES = ("aberration", "apparent", "aspect", "calendar", "coords", "delta_t", "eclipse", "elp2000", "event", "frames", "house", "moon", "nutation", "orbital",
+           "parallax", "phase", "phenomena", "physical", "planetary", "refraction", "riseset", "spk", "star", "summing", "sun", "top2013", "transit", "vsop87", "zodiac")
+# model/falak.py is not here: it is falak 2.1.1's, written again, and the bridge's golden rows replay it through falak's own code, bit for bit (ADR 008).
 # Which cases run a module, by the start of their names, beside its own.
 USED_BY = {"spk": ("jpl.",), "summing": ("phase.next", "event.next", "transit.next_ingress(Sun)", "phenomena.next_conjunction(Venus)"), "apparent": ("transit.daily", "event.next"),
            "transit": ("phenomena.next_station(Mercury)",), "top2013": ("planetary.compute_position(Saturn)",), "planetary": ("apparent.apparent(Mars)",),
@@ -240,7 +241,7 @@ def flat(xs):
 def inputs():
     """One sha256 over every file the result depends on."""
     files = [*sorted((HERE / "model").glob("*.py")), *sorted((HERE / "truth").glob("*.py")),
-             *(HERE / n for n in ("truth_check.py", "truth_mutants.py", "constants.py", "theories.py", "published.txt"))]
+             *(HERE / n for n in ("truth_check.py", "truth_mutants.py", "constants.py", "theories.py", "published.txt", "../../lib/falak.cyr"))]
     return hashlib.sha256("".join(f"{f.relative_to(HERE)} {hashlib.sha256(f.read_bytes()).hexdigest()}\n" for f in files).encode()).hexdigest()
 
 

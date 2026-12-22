@@ -10,8 +10,8 @@ import math
 from fractions import Fraction as Q
 from typing import Callable, NamedTuple
 
-from model import (aberration, apparent, aspect, calendar, coords, delta_t, eclipse, elp2000, event, frames, house, moon, nutation, parallax, phase, phenomena, physical,
-                   planetary, refraction, riseset, spk, star, summing, sun, top2013, transit, v110, vsop87, zodiac)
+from model import (aberration, apparent, aspect, calendar, coords, delta_t, eclipse, elp2000, event, frames, house, moon, nutation, orbital, parallax, phase, phenomena,
+                   physical, planetary, refraction, riseset, spk, star, summing, sun, top2013, transit, v110, vsop87, zodiac)
 from model.num import JyotishError
 
 from . import formulas as X
@@ -259,6 +259,40 @@ for _b in PLANETS:
     _cost = 80 if _b in OUTER else 14
     case(f"planetary.compute_position({_b})", of(jd), lambda t, b=_b: planetary.compute_position(b, t)[1:4], lambda t, b=_b: X.spherical(*S.geocentric(b, S.cent(t))), "ppr", cost=_cost)
     case(f"planetary.compute_position_meeus({_b})", of(jd), lambda t, b=_b: planetary.compute_position_meeus(b, t)[1:4], lambda t, b=_b: X.keplerian(b, t), "ppr", cost=2)
+
+# ── the orbital bridge (ADR 008): falak's solver and state, under 1.1.0's names ─────────────────────────────────────
+
+def eccentricity(r):
+    """Mostly the planets', and up to the edge of an ellipse, where the solver's E and e sin E cancel."""
+    return r.choice((r.uniform(0.0, 0.3), r.uniform(0.0, 0.97), 1.0 - lg(r, 1e-9, 0.1), 0.0))
+
+
+def semi_major(r):
+    return r.choice((lg(r, 0.05, 1000.0), r.uniform(0.3, 40.0), -lg(r, 0.05, 1000.0)))
+
+
+def speed_args(r):
+    """A radius the orbit reaches: below 2a on an ellipse, any on a hyperbola."""
+    a = semi_major(r)
+    return (a * r.uniform(0.02, 1.98) if a > 0.0 else lg(r, 0.01, 1000.0)), a
+
+
+def _state(body, jd, fn=orbital.heliocentric_state):
+    position, velocity = fn(body, jd)
+    return [*position, *velocity]
+
+
+case("orbital.solve_kepler", of(lambda r: r.choice((angle(r), r.uniform(-PI, PI))), eccentricity), orbital.solve_kepler, X.true_anomaly, "a",
+     edges=[(1.0, 0.5), (1.0, 0.0), (0.5, 0.25), (3.0, 0.9999), (-3.0, 0.9999), (1e-6, 0.999999), (PI, 0.5), (-PI, 0.5)])
+case("orbital.orbital_period_days", of(lambda r: lg(r, 0.05, 1000.0)), orbital.orbital_period_days, X.orbital_period_days, "r", old=v110.orbital_period_days,
+     edges=[(1.0,), (1.524,), (39.48,)])
+case("orbital.orbital_velocity_km_s", speed_args, orbital.orbital_velocity_km_s, X.orbital_speed_km_s, "r", old=v110.orbital_velocity_km_s,
+     edges=[(1.0, 1.0), (0.3075, 0.387099), (1.0, -2.0)])
+for _b in PLANETS:
+    case(f"orbital.heliocentric_state({_b})", of(jd), lambda t, b=_b: _state(b, t), lambda t, b=_b: X.kepler_state(b, t), "vvvvvv", cost=2,
+         old=lambda t, b=_b: _state(b, t, v110.heliocentric_state))
+    case(f"orbital.compute_position({_b})", of(jd), lambda t, b=_b: orbital.compute_position(b, t)[1:4], lambda t, b=_b: X.keplerian(b, t), "ppr", cost=2)
+
 for _b in BODIES:
     _cost = 120 if _b in OUTER else 45 if _b == "Moon" else 25
     case(f"apparent.apparent({_b})", of(near_now), lambda t, b=_b: apparent._apparent(b, t)[1:4], lambda t, *s, b=_b: X.degrees(*S.apparent(b, t, *s)), "ppr", cost=_cost,

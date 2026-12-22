@@ -48,9 +48,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | `VERSION` 2.0.0, by the maintainer's word | done 2026-12-21 (c0000f1), tagged and released |
 | 2.0.1 part 1: the audit of 2.0.0, and the repairs of memory and of what is not finite | done 2026-12-21 (786340d) |
 | 2.0.1 part 2: the repairs of the searches and the houses | done 2026-12-21 (d7263e1); A19–A24 and row 20 accepted the same day |
-| `VERSION` 2.0.1, by the maintainer's word | done 2026-12-21, to be committed and tagged |
+| `VERSION` 2.0.1, by the maintainer's word | done 2026-12-21 (6a5c03c), tagged and released; its files checked against the tag |
+| 2.1.0 part 1: the orbital bridge's truth and model, falak 2.1.1 vendored, its golden rows and its measures ([ADR 008](../adr/008-orbital-bridge-on-falak.md)) | done 2026-12-21, not yet committed |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### 2.1.0 part 1, 2026-12-21
+
+- **[ADR 008](../adr/008-orbital-bridge-on-falak.md)** is accepted, with rows A25 (falak's μ☉, DE440's) and A26 (the period by Kepler's third law). It is the one bridge: no
+  other library's roadmap expects one of jyotish, and none waits for a port.
+- **falak 2.1.1 is vendored**: `[deps.falak]`, optional, and `[features] orbital`. `lib/falak.cyr` is the tag's bundle, pinned at 972837d, and `cyrius deps --locked`
+  passes without the feature. A probe built one program on both libraries: no name clashes, the same digits on three targets.
+- **The model and the truth**: `model/falak.py`, falak's functions written again, which none of 16,000 calls tells from falak's own model; `model/orbital.py`, the
+  bridge by 1.1.0's text; and the truth from the definitions. 19 cases, none past K = 16. 1.1.0's own period and speed fail it, by A26 and A25.
+- **The golden rows**: `tests/golden/orbital.tsv`, 806, which part 2's suite replays through falak's code.
+- **The records** are written again: the truth gate in full, 297 cases and 146,866 rows, none past K = 16; the planted faults, 667 literals and none
+  unexplained; and P2's, whose input `cyrius.lock` now pins falak. The gate passes, 70 steps in 211 s.
+- **Against DE440** the two-body places are 0.85′ to 13.8′ at most over 1850–2050; 1.1.0 says up to about 10′. The numbers are in
+  [`port-parity.md`](port-parity.md).
 
 ### 2.0.1 part 2, 2026-12-21
 
@@ -487,7 +502,7 @@ their twins. The golden replay is 50,461 rows, bit for bit, and the sky gate 11,
 ## Dependencies
 
 stdlib only: string, fmt, alloc, vec, str, syscalls, io, math, ganita, bayan, float_text, freelist, fnptr and sakshi (bayan brings chrono, hashseed and
-slice); for tests, assert and bench.
+slice); for tests, assert and bench. The bridge alone, `orbital`, stands on falak 2.1.1, an optional dependency (ADR 008).
 
 ## Consumers
 
@@ -496,9 +511,9 @@ audit and the repairs are done. The zugot recipe still names 1.0.0, and the agno
 
 ## Next
 
-**The tag `2.0.1`**, the maintainer's, on the commit of the version cut; the workflow then releases it.
-
-**2.1.0**: bridges, those alone whose library is in Cyrius already; one that waits for a port waits. The zugot recipe and the agnosticos page follow 2.1.0.
+**2.1.0 part 2**: `src/orbital.cyr` as `dist/jyotish-orbital.cyr`, `[lib.orbital]`, the bridge's suite replaying `orbital.tsv` on three targets, 1.1.0's 13 tests and
+5 examples off "held", its benches, the sky gate's bounds for the two-body places, and the documents. Then `VERSION` 2.1.0 on the maintainer's word. The zugot recipe
+and the agnosticos page follow 2.1.0.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

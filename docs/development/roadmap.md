@@ -25,7 +25,7 @@ Everything 1.1.0 does but its falak bridge, accurate by three gates ([ADR 003](.
 The audit and its repairs first, then bridges, then consumers.
 
 - **2.0.1** — the post-release audit and the repairs it called for, all sixteen: done 2026-12-21 ([audit](../audit/2026-12-21-audit.md))
-- **Bridges** — `orbital`, on falak 2.x, with its own ADR and bundle
+- **Bridges** — `orbital`, on falak 2.1.1, as `dist/jyotish-orbital.cyr` ([ADR 008](../adr/008-orbital-bridge-on-falak.md)): for 2.1.0, in two parts; part 1 done 2026-12-21
 - **Consumer corrections** — kiran and joshua once they have a Cyrius repository; hoosh, agnosai and avatara when they take jyotish up
 
 ## Candidates for 2.x

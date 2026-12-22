@@ -411,3 +411,32 @@ def rise_set_transit(planet, year, month, day, lat_deg, lon_deg):
 
 
 __all__ = ["PI", "sqrt", "gmst_degrees"]
+
+
+# ── orbital.rs (ADR 008): 1.1.0's μ☉ and its period in sidereal years ───────────────────────────────────────────────
+
+MU_SUN_SI_110, AU_METRES_110 = 1.32712440018e20, 149597870700.0
+
+
+def powf(x, y):
+    """Rust's f64::powf: libm's pow."""
+    return math.pow(x, y)
+
+
+def orbital_period_days(semi_major_axis_au):
+    """Kepler's third law with the Earth's sidereal year for its unit (A26)."""
+    return 365.256363 * powf(semi_major_axis_au, 1.5)
+
+
+def orbital_velocity_km_s(distance_au, semi_major_axis_au):
+    """Vis-viva with 1.1.0's μ☉, DE405's (A25)."""
+    r = distance_au * AU_METRES_110
+    a = semi_major_axis_au * AU_METRES_110
+    v_sq = MU_SUN_SI_110 * (2.0 / r - 1.0 / a)
+    return sqrt(v_sq) / 1000.0
+
+
+def heliocentric_state(planet, jd):
+    """The state with 1.1.0's μ☉ (A25): its velocity is that μ's."""
+    from . import orbital
+    return orbital.heliocentric_state(planet, jd, MU_SUN_SI_110)

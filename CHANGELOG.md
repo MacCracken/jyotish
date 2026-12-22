@@ -2,6 +2,17 @@
 
 All notable changes to jyotish are documented in this file.
 
+## [Unreleased]
+
+The bridge to falak, `orbital` ([ADR 008](docs/adr/008-orbital-bridge-on-falak.md)), for 2.1.0: 1.1.0's `orbital` feature, on falak 2.1.1.
+
+### Added
+
+- **falak 2.1.1, an optional dependency**: `[deps.falak]` and `[features] orbital` in `cyrius.cyml`, and falak's bundle in `lib/`. The core bundle does not use it, and a
+  program that has no bridge pays nothing for it.
+- The bridge's truth, its model and 806 golden rows. Its functions come in part 2. Two of its values move from 1.1.0's (A25, A26): the Sun's gravitational parameter is
+  DE440's, which moves a speed by 8.8e-11 of itself, and `orbital_period_days` is 2π √(a³/μ☉), where 1.1.0's sidereal years made every period 1.47e-6 short.
+
 ## [2.0.1] — 2026-12-21
 
 The audit of 2.0.0 ([2026-12-21](docs/audit/2026-12-21-audit.md)) and its repairs: all sixteen of its findings.

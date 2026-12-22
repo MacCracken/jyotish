@@ -25,7 +25,7 @@ COMMON = ["mpfr_ref.py", "golden.py", "rustsrc.py", "spec_facts.py", "spec_facts
           "constants.py"]
 RUNS = {
     # name: (its inputs beside COMMON, as globs under scripts/oracle; [(command, the verdict its output must have)])
-    "truth": (["model/*.py", "truth/*.py", "truth_check.py"],
+    "truth": (["model/*.py", "truth/*.py", "truth_check.py", "../../lib/falak.cyr"],                # model/falak.py reads falak's constants there
               [(["scripts/oracle/truth_check.py", "."], r"^truth_check: [1-9][0-9]* cases, [1-9][0-9]* rows, 0 past the bound K = 16\.0$"),
                (["scripts/oracle/truth/presence.py", "600"], r"^presence: [1-9][0-9]* days, .*; 0 wrong; "),
                (["scripts/oracle/truth/first.py"], r"^first: [1-9][0-9]* dates, .*; 0 wrong$")]),

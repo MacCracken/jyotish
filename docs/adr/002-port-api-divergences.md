@@ -57,10 +57,11 @@ Values the port repairs (D4). The candidates are S1, S2 and F1–F8 in the [port
 is added here when probe P3, P4 or P7 confirms its candidate**, with 1.1.0's value or formula, the accurate one and the measured
 difference. The measurements are in [`port-parity.md`](../development/port-parity.md).
 
-**Every row is accepted.** A1 and A2 are D4's. P3 and P7 proposed A3 to A11, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). P4 and P5
-proposed A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 and 18, and the maintainer accepted them the same day ("accept"). **Rows 22, 23, A17 and
-A18 came of the audit of 2.0.0** ([2026-12-21](../audit/2026-12-21-audit.md)), and the maintainer accepted them the same day; so A19 to A24, and row 20 widened to
-every search, which its repairs of the searches and the houses brought ("Accept the rows").
+**Every row is accepted.** A1 and A2 are D4's. P3 and P7 proposed A3 to A11, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). P4 and P5 proposed
+A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 and 18, and the maintainer accepted them the same day ("accept"). **Rows 22, 23, A17 and A18 came
+of the audit of 2.0.0** ([2026-12-21](../audit/2026-12-21-audit.md)), and the maintainer accepted them the same day; so A19 to A24, and row 20 widened to every search,
+which its repairs of the searches and the houses brought ("Accept the rows"). **A25 and A26 are 2.1.0's bridge's**, accepted with
+[ADR 008](008-orbital-bridge-on-falak.md) ("Accept, start part 1").
 
 | # | Where | 1.1.0 | 2.0.0 | What it moves |
 |---|---|---|---|---|
@@ -88,6 +89,8 @@ every search, which its repairs of the searches and the houses brought ("Accept 
 | A22 | `ascendant`, and the houses by it | `atan2`'s own branch, which past the polar circles is the point that sets for a part of the day | the one of the two that is within 180° on from the Midheaven | 180°, for 17 % of the day at 69.65° |
 | A23 | `rise_set_transit` | the day is looked through every ten minutes | and where the altitude turns by the horizon, at the turn | rises and sets of stays under ten minutes, on the days about a polar day or night |
 | A24 | the eclipses' searches | the lunation of `jd` by the mean month; and any date | by the whole of Meeus's (49.1); and past his E's zero, after the year 25,501 and before −55,502, `JYOTISH_ERR_EPHEMERIS`, from `eclipses_in_year` too | 1.1.0 skips up to six months of eclipses 45,000 years off and more, and gives none for the year 100,000, with success |
+| A25 | `orbital`'s functions but `solve_kepler` (ADR 008) | μ☉ = 1.32712440018e20 m³/s², DE405's | falak's, DE440's 1.3271244004127946e20 | speeds by 8.8e-11 of themselves, places not at all. `orbital_velocity_km_s` is a NaN where falak has no speed, where 1.1.0 gives an infinity at a radius of 0 or a semi-major axis of −0, and the speed of escape for an infinite one |
+| A26 | `orbital_period_days` (ADR 008) | 365.256363 · a^1.5: the Earth's sidereal year, which holds the Earth's own mass | 2π √(a³/μ☉), Kepler's third law for a body of the Sun, by `falak_orbital_period`; a NaN where falak has no period: an a that is not positive or not finite, or from about 3.8e91 au | every period by 1.47e-6: 46 s at 1 au, 87 s for Mars, 3.2 h at 39.48 au. 1.1.0 gives 0 at 0, and an infinity or a number for the rest |
 
 ## Consequences
 
