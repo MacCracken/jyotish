@@ -5,8 +5,9 @@
 
 ## Version
 
-**2.0.1** in `VERSION`, since 2026-12-21: the port of the Rust crate 1.1.0 (tag `1.1.0`, commit 4d9269c, crates.io 2026-12-13), which is the last
-Rust release and the port's functional spec, with the repairs of its [audit](../audit/2026-12-21-audit.md).
+**2.1.0** in `VERSION`, since 2026-12-21: the port of the Rust crate 1.1.0 (tag `1.1.0`, commit 4d9269c, crates.io 2026-12-13), which is the last
+Rust release and the port's functional spec, with the repairs of its [audit](../audit/2026-12-21-audit.md) and the bridge to falak
+([ADR 008](../adr/008-orbital-bridge-on-falak.md)).
 
 ## Port progress
 
@@ -50,7 +51,8 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | 2.0.1 part 2: the repairs of the searches and the houses | done 2026-12-21 (d7263e1); A19–A24 and row 20 accepted the same day |
 | `VERSION` 2.0.1, by the maintainer's word | done 2026-12-21 (6a5c03c), tagged and released; its files checked against the tag |
 | 2.1.0 part 1: the orbital bridge's truth and model, falak 2.1.1 vendored, its golden rows and its measures ([ADR 008](../adr/008-orbital-bridge-on-falak.md)) | done 2026-12-21 (10787cd) |
-| 2.1.0 part 2: `src/orbital.cyr` as `dist/jyotish-orbital.cyr`, its suite on three targets, the sky gate's two-body bounds, the documents | done 2026-12-21, not yet committed |
+| 2.1.0 part 2: `src/orbital.cyr` as `dist/jyotish-orbital.cyr`, its suite on three targets, the sky gate's two-body bounds, the documents | done 2026-12-21 (db477a9) |
+| `VERSION` 2.1.0, by the maintainer's word | done 2026-12-21, to be committed and tagged |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
 
@@ -527,8 +529,8 @@ bridge with them; consumer work comes after 2.1.0. The zugot recipe still names 
 
 ## Next
 
-**`VERSION` 2.1.0**, on the maintainer's word: the bundles' headers, the `tag` in the README and the migration guide, and the CHANGELOG's section. The zugot recipe
-and the agnosticos page follow 2.1.0.
+**The tag `2.1.0`**, the maintainer's, on the commit of the version cut; the workflow then releases it, both bundles with their sidecars. The zugot recipe, which
+another agent repairs, and the agnosticos page follow; then the consumers.
 Each part ends with the full gate run, a summary and a request to commit.
 
 **Worth knowing**

@@ -20,7 +20,7 @@ function is correctly rounded, so results are the same to the bit on x86_64, aar
 ```toml
 [deps.jyotish]
 git = "https://github.com/MacCracken/jyotish.git"
-tag = "2.0.1"
+tag = "2.1.0"
 modules = ["dist/jyotish.cyr"]
 ```
 

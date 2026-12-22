@@ -222,3 +222,5 @@ They would be new features for 2.x.
   and A17 to A24 of it, and row 20 widened, each accepted the same day. No decision changed. The bridges come next, in 2.1.0, those alone whose library is in Cyrius.
 - **2026-12-21, 2.1.0's bridge**: `orbital`, on falak 2.1.1, by [ADR 008](../adr/008-orbital-bridge-on-falak.md), with rows A25 and A26. The maintainer accepted it
   the same day ("Accept, start part 1"). D9's hold ends. It is the only bridge: no other library's roadmap expects one of jyotish.
+- **2026-12-21, 2.1.0**: the bridge is done in two parts, and `VERSION` is 2.1.0 by the maintainer's word. Nothing of 1.1.0 is held now; no decision changed.
+  Consumers come next.

@@ -2,9 +2,10 @@
 
 All notable changes to jyotish are documented in this file.
 
-## [Unreleased]
+## [2.1.0] — 2026-12-21
 
-The bridge to falak, `orbital` ([ADR 008](docs/adr/008-orbital-bridge-on-falak.md)), for 2.1.0: 1.1.0's `orbital` feature, on falak 2.1.1, as a bundle of its own.
+The bridge to falak, `orbital` ([ADR 008](docs/adr/008-orbital-bridge-on-falak.md)): 1.1.0's `orbital` feature, on falak 2.1.1, as a bundle of its own. With it the
+port has all of 1.1.0.
 
 ### Added
 
