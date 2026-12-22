@@ -2,14 +2,14 @@
 
 All notable changes to jyotish are documented in this file.
 
-## [Unreleased]
+## [2.0.1] — 2026-12-21
 
-The audit of 2.0.0 ([2026-12-21](docs/audit/2026-12-21-audit.md)) and its repairs, for 2.0.1.
+The audit of 2.0.0 ([2026-12-21](docs/audit/2026-12-21-audit.md)) and its repairs: all sixteen of its findings.
 
 ### Fixed
 
 - **A heap overflow.** A `JyotishBuf` that had held a text, or a list of a shorter element, and was then given to `jyotish_eclipses_in_year`, `jyotish_brightest_stars` or
-  `jyotish_find_all_aspects` was written past its end: its capacity counted elements, and it counts bytes now. Until you have 2.0.1, use a new buffer for each kind of thing.
+  `jyotish_find_all_aspects` was written past its end: its capacity counted elements, and it counts bytes now. On 2.0.0, use a new buffer for each kind of thing.
 - **A success holds finite numbers** (ADR 002 row 22). 26 functions returned `JYOTISH_ERR_NONE` with a NaN or an infinity for a date that is none, that passes an f64's
   range, or that is past what TOP2013 has an orbit for, such as Pluto's after the year 16,000. They refuse now, say why, and leave the result as it was. A JPL kernel's
   record without a state, and a body at the Earth's place, are `JYOTISH_ERR_EPHEMERIS`.

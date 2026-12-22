@@ -218,3 +218,5 @@ They would be new features for 2.x.
   functions whose names clash are in [ADR 002](../adr/002-port-api-divergences.md).
 - **2026-12-21, M8 is complete**, and `VERSION` is 2.0.0 by the maintainer's word: every item, test, example and bench of 1.1.0 ported or dropped by a row of ADR 002, the
   guides, the examples and the release workflow. The zugot recipe and the agnosticos page follow the tag; then the audit of 2.0.0, its repairs, and the bridges.
+- **2026-12-21, the audit of 2.0.0** found sixteen things, and all are repaired in two parts; `VERSION` is 2.0.1 by the maintainer's word. ADR 002 has rows 22 and 23
+  and A17 to A24 of it, and row 20 widened, each accepted the same day. No decision changed. The bridges come next, in 2.1.0, those alone whose library is in Cyrius.

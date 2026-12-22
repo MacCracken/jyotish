@@ -19,7 +19,7 @@ stdlib = ["alloc", "fmt", "string", "syscalls"]
 
 [deps.jyotish]
 git = "https://github.com/MacCracken/jyotish.git"
-tag = "2.0.0"
+tag = "2.0.1"
 modules = ["dist/jyotish.cyr"]
 ```
 

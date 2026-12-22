@@ -1,7 +1,8 @@
 # Jyotish Roadmap
 
-> **The port to Cyrius is complete**, M0 to M8 (2026-12-20 and 21), and ships as 2.0.0. 1.1.0 is the final Rust release; it stays on crates.io and
-> receives no new features. The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md), and where things stand is in [`state.md`](state.md).
+> **The port to Cyrius is complete**, M0 to M8 (2026-12-20 and 21), and ships as 2.0.0; 2.0.1 has its audit's repairs. 1.1.0 is the final Rust
+> release; it stays on crates.io and receives no new features. The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md), and where things
+> stand is in [`state.md`](state.md).
 
 ## 2.0.0 — the Cyrius port
 
@@ -23,7 +24,7 @@ Everything 1.1.0 does but its falak bridge, accurate by three gates ([ADR 003](.
 
 The audit and its repairs first, then bridges, then consumers.
 
-- **2.0.x** — the post-release audit and the repairs it calls for
+- **2.0.1** — the post-release audit and the repairs it called for, all sixteen: done 2026-12-21 ([audit](../audit/2026-12-21-audit.md))
 - **Bridges** — `orbital`, on falak 2.x, with its own ADR and bundle
 - **Consumer corrections** — kiran and joshua once they have a Cyrius repository; hoosh, agnosai and avatara when they take jyotish up
 
