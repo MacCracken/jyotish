@@ -47,14 +47,14 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | M8 part 2: the documents, the release workflow and its rehearsal | done 2026-12-21 (c122192). **M8 is complete**, and with it the port |
 | `VERSION` 2.0.0, by the maintainer's word | done 2026-12-21 (c0000f1), tagged and released |
 | 2.0.1 part 1: the audit of 2.0.0, and the repairs of memory and of what is not finite | done 2026-12-21 (786340d) |
-| 2.0.1 part 2: the repairs of the searches and the houses | done 2026-12-21, not yet committed |
+| 2.0.1 part 2: the repairs of the searches and the houses | done 2026-12-21 (d7263e1); A19–A24 and row 20 accepted the same day |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
 
 ### 2.0.1 part 2, 2026-12-21
 
-- **Findings 9 to 16 are repaired**, and with them all sixteen of the [audit](../audit/2026-12-21-audit.md)'s: rows A19 to A24, and row 20 for every search. They wait for the
-  maintainer.
+- **Findings 9 to 16 are repaired**, and with them all sixteen of the [audit](../audit/2026-12-21-audit.md)'s: rows A19 to A24, and row 20 for every search. The maintainer
+  accepted them the same day.
 - **`src/search.cyr`** has what the searches share: where one begins, and how a curve that turns back beside its target is seen and followed.
 - **The windows are measured**: every pair of the nine bodies over 12,000 years, every five days. The longest wait is 1.23 of the period seen from the Earth, for Venus and Mars;
   the window is 1.3.
@@ -515,7 +515,6 @@ Each part ends with the full gate run, a summary and a request to commit.
 - In a `match`, `1 | 2 =>` is the one value 3, not two patterns, and nothing warns. Give each value an arm of its own, or use `if`.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.
-- Not checked: whether `next_ingress` can step over a planet that crosses a sign's edge and returns within one search step. 1.1.0 has the same steps.
 
 **Open questions for the maintainer**
 

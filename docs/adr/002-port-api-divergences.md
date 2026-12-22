@@ -59,7 +59,8 @@ difference. The measurements are in [`port-parity.md`](../development/port-parit
 
 **Every row is accepted.** A1 and A2 are D4's. P3 and P7 proposed A3 to A11, and the maintainer accepted them on 2026-12-20 ("Accept all, go on"). P4 and P5
 proposed A12 to A16, a planet's own parallax in A5, A10's count and API rows 17 and 18, and the maintainer accepted them the same day ("accept"). **Rows 22, 23, A17 and
-A18 came of the audit of 2.0.0** ([2026-12-21](../audit/2026-12-21-audit.md)), and the maintainer accepted them the same day.
+A18 came of the audit of 2.0.0** ([2026-12-21](../audit/2026-12-21-audit.md)), and the maintainer accepted them the same day; so A19 to A24, and row 20 widened to
+every search, which its repairs of the searches and the houses brought ("Accept the rows").
 
 | # | Where | 1.1.0 | 2.0.0 | What it moves |
 |---|---|---|---|---|
