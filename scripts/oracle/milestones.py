@@ -9,9 +9,9 @@ LANDED = ["num.rs", "coords.rs", "error.rs", "planet.rs", "lib.rs", "logging.rs"
           "vsop87/mod.rs", "top2013/mod.rs", "elp2000/mod.rs", "sun.rs", "moon.rs", "planetary.rs",
           "aberration.rs", "apparent.rs", "star.rs", "refraction.rs", "parallax.rs", "physical.rs", "zodiac.rs",
           "house.rs", "aspect.rs", "event.rs", "phase.rs", "transit.rs", "phenomena.rs", "riseset.rs", "eclipse.rs",
-          "jpl/mod.rs", "jpl/daf.rs", "M8"]
+          "jpl/mod.rs", "jpl/daf.rs", "M8", "orbital.rs"]
 
-ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "held"]
+ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "2.1.0"]
 FILES = {
     "error.rs": "M1", "logging.rs": "M1", "lib.rs": "M1", "num.rs": "M1", "planet.rs": "M1", "coords.rs": "M1",
     "calendar.rs": "M2", "delta_t.rs": "M2", "nutation.rs": "M2", "nutation/iau2000a.rs": "M2", "frames.rs": "M2",
@@ -20,7 +20,7 @@ FILES = {
     "star.rs": "M5", "refraction.rs": "M5", "parallax.rs": "M5", "physical.rs": "M5", "zodiac.rs": "M5", "house.rs": "M5", "aspect.rs": "M5",
     "event.rs": "M6", "phase.rs": "M6", "transit.rs": "M6", "phenomena.rs": "M6", "riseset.rs": "M6", "eclipse.rs": "M6",
     "jpl/mod.rs": "M7", "jpl/daf.rs": "M7",
-    "orbital.rs": "held"}                                   # D9: the falak bridge, after the audit
+    "orbital.rs": "2.1.0"}                                  # the falak bridge, after the audit (D9, ADR 008)
 
 # What stands before a module's public constants, where it is not JYOTISH_ (D6).
 CONST_PREFIX = {"jpl/mod.rs": "JYOTISH_NAIF_"}
@@ -50,9 +50,9 @@ BENCHES = {
 
 
 def of_test(file, test):
-    """(milestone, due) of a Rust test: its module's. An integration test or a documentation example is M8's, but the held bridge's."""
+    """(milestone, due) of a Rust test: its module's. An integration test or a documentation example is M8's, but the bridge's are 2.1.0's."""
     own = TESTS.get(file, file.removeprefix("src/"))
-    if own in FILES and (FILES[own] == "held" or not test.startswith("doc ")):
+    if own in FILES and (FILES[own] == "2.1.0" or not test.startswith("doc ")):
         return FILES[own], own in LANDED
     return "M8", "M8" in LANDED
 

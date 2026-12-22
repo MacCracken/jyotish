@@ -50,8 +50,9 @@ target.
 - The arguments are what jyotish passes: b + c·τ of VSOP87D past 10⁵ rad, the Moon's and the nutation's polynomials over ±50 centuries,
   TOP2013's multiples of μT, degrees in radians, the eclipse argument before any reduction, latitudes to the poles, sines beside ±1, places
   in au and eccentricities; and the doubles next to multiples of π/2, every binade and the specials.
-- **The script checks itself against the record**: it fails if 1.1.0 calls a transcendental that is not in the list. The held bridge's one
-  `powf` is the only one left out. `powi` is x · x: the Moon's `e.powi(n)` is reached only past n = 2, and no term has such a multiplier.
+- **The script checks itself against the record**: it fails if 1.1.0 calls a transcendental that is not in the list. The bridge's one
+  `powf`, of 1.1.0's period, is the only one left out: the bridge has falak's period instead (A26). `powi` is x · x: the Moon's `e.powi(n)` is
+  reached only past n = 2, and no term has such a multiplier.
 - The self-test (`--tamper`) reports the planted bit and exits 1.
 
 ## The reference tools (2026-12-20)
@@ -262,6 +263,53 @@ with 0.9999, as hybrid, and 2015 April 4, total with 1.0008, as partial.
 is past 6″ on 3.6 % of dates.
 
 **Planted faults**: 11 in the tables and the records, all caught.
+
+## 2.1.0 part 2: the bridge (2026-12-21)
+
+**`src/orbital.cyr`**, `[lib.orbital]`, as `dist/jyotish-orbital.cyr`: 1.1.0's five functions and its record, on falak 2.1.1's
+`falak_mean_to_true_anomaly`, `falak_orbital_elements_new`, `falak_elements_to_state`, `falak_orbital_period` and `falak_vis_viva`, and its
+constants. `cyrius distlib --all` writes the bundle and exits 1, since it does not compile alone; `--check` passes, and the gate reads that
+both bundles are current and that the core's names none that nothing defines.
+
+**The bits**: `tests/orbital.tcyr` takes jyotish's bundle, falak's and the bridge, and replays `orbital.tsv`'s 806 rows through falak's own
+code. All of them are at 0 ulp on x86_64 ELF, with `--bounds`, on aarch64 under qemu, on PE under wine and with the spans compiled in, at the
+first run. A row that leaves falak's message or jyotish's behind fails.
+
+**1.1.0's 13 tests and 5 examples** are in the same suite, and beside them:
+
+- the bridge and `jyotish_compute_position_meeus`, one model by two solvers, agree to 1e-10° for every planet in 1850, 2000 and 2050;
+- A26's 46.2 s at 1 au, and the NaNs of the period and the speed;
+- refusals in 1.1.0's words, with the result as it was, and falak's messages freed;
+- every body, and two numbers that are none, at `finite.tcyr`'s sixteen dates: 384 calls, each finite or refused with its reason.
+
+**The sky gate** (`sky.py`, `sky_orbital.cyr`) asks the bridge for each planet's place on P7's 920 dates, 1950–2050, and holds it to DE440's
+geometric place, the planet's less the Earth's at the same instant, on the mean ecliptic and equinox of date. Δλ cos β and Δβ are taken
+together, as for the apparent places. `TWO_BODY` is fixed from these, rounded up in the last place shown:
+
+| Planet | rms | Bound | Worst | Bound |
+|---|---:|---:|---:|---:|
+| Mercury | 7.27″ | 7.3″ | 37.28″ | 37.3″ |
+| Venus | 10.18″ | 10.2″ | 96.27″ | 96.3″ |
+| Mars | 23.49″ | 23.5″ | 175.35″ | 175.4″ |
+| Jupiter | 145.54″ | 145.6″ | 634.46″ | 634.5″ |
+| Saturn | 242.05″ | 242.1″ | 621.43″ | 621.5″ |
+| Uranus | 38.37″ | 38.4″ | 118.05″ | 118.1″ |
+| Neptune | 19.72″ | 19.8″ | 59.82″ | 59.9″ |
+| Pluto | 19.48″ | 19.5″ | 59.53″ | 59.6″ |
+
+The whole sky run, both tables, takes 7 s.
+
+**The ledgers**: `orbital.rs` lands as 2.1.0's.
+
+- Surface parity: 373 of 373 items, 2.1.0's 6 of 6.
+- The test ledger: 566 of 567 ported, nothing held, and one not carried (row 14).
+- `literals.py`: 1.1.0's 365.256363 and 1.5 of the period go with A26, and the 2.0 of its vis-viva to `falak_vis_viva`. `gen.py`'s
+  `REPLACED` has its two constants, μ☉ (A25) and the au in metres, which are falak's.
+- With nothing held, the three scripts lose what they had for it.
+
+**The documents' code**: `doc_code.py` builds a block that calls the bridge on falak's bundle, jyotish's and the bridge's, in the order a
+consumer's `cyrius.cyml` gives them. The migration guide's block prints what its comments say. `docs/examples/orbital.cyr` prints, on
+each target, what the model gives.
 
 ## 2.1.0 part 1: the orbital bridge's truth and model (2026-12-21)
 

@@ -1,0 +1,448 @@
+# orbital.tcyr — the bridge to falak (ADR 008), as a program has it: jyotish's bundle, falak's, then the bridge. Its
+# golden rows, tests/golden/orbital.tsv, are replayed here through falak's own code, every one at 0 ulp; then 1.1.0's
+# tests and documentation examples, and what the port adds.
+#
+# The rows are generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first.
+
+include "dist/jyotish.cyr"
+include "lib/falak.cyr"
+include "src/orbital.cyr"
+include "tests/parity_core.cyr"
+
+var J2000: f64 = 2451545.0;
+
+# ── the golden rows ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Input k as an f64.
+#must_use
+fn _par_f(k): f64 {
+    var x: f64 = load64(&_par_in_val + k * 8);
+    return x;
+}
+
+# Records an f64 output.
+fn _par_got_f(x: f64): i64 {
+    return _par_got(102, load64(&x));
+}
+
+# Records the code `e` of a refusal and the text of `err`, as parity.tcyr does.
+fn _par_got_error(e, err: *JyotishError, out: *JyotishBuf): i64 {
+    var name = "another code in the record";
+    if (err.code == e) { name = jyotish_error_name(e); }
+    _par_got_bytes(69, name, strlen(name));
+    out.len = 0;
+    if (jyotish_error_display(err, out) == JYOTISH_ERR_NONE) {
+        var p = alloc(out.len + 1);
+        memcpy(p, out.ptr, out.len);
+        _par_got_bytes(115, p, out.len);
+    }
+    return 0;
+}
+
+# Records a place: the body, the longitude, latitude and distance, and the timestamp.
+fn _par_got_position(p: *JyotishPlanetaryPosition): i64 {
+    _par_got_enum("Planet.", _jyotish_planet_name(p.planet));
+    _par_got_f(p.longitude_deg);
+    _par_got_f(p.latitude_deg);
+    _par_got_f(p.distance_au);
+    return _par_got(105, p.timestamp);
+}
+
+# A row's call, its outputs recorded: the code it gave, or -1 for a function the bridge has not.
+fn _par_orbital(fp, n, err: *JyotishError): i64 {
+    var x: f64 = _par_f(0);
+    var y: f64 = _par_f(1);
+    var e = JYOTISH_ERR_NONE;
+    if (_par_eq(fp, n, "orbital::solve_kepler") == 1) {
+        var nu: f64[1];
+        e = jyotish_orbital_solve_kepler(&nu, x, y, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_f(nu[0]); }
+        return e;
+    }
+    if (_par_eq(fp, n, "orbital::orbital_period_days") == 1) {
+        var days: f64 = jyotish_orbital_period_days(x);
+        _par_got_f(days);
+        return e;
+    }
+    if (_par_eq(fp, n, "orbital::orbital_velocity_km_s") == 1) {
+        var speed: f64 = jyotish_orbital_velocity_km_s(x, y);
+        _par_got_f(speed);
+        return e;
+    }
+    var planet = _par_in_enum(0, &_jyotish_planet_name, _JYOTISH_PLANETS);
+    if (_par_eq(fp, n, "orbital::heliocentric_state") == 1) {
+        var s: JyotishHeliocentricState;
+        e = jyotish_orbital_heliocentric_state(&s, planet, y, err);
+        var six: *f64 = &s;                          # the position, then the velocity
+        if (e == JYOTISH_ERR_NONE) {
+            for (var k = 0; k < 6; k += 1) { _par_got_f(six[k]); }
+        }
+        return e;
+    }
+    if (_par_eq(fp, n, "orbital::compute_position") == 1) {
+        var p: JyotishPlanetaryPosition;
+        e = jyotish_orbital_compute_position(&p, planet, y, err);
+        if (e == JYOTISH_ERR_NONE) { _par_got_position(&p); }
+        return e;
+    }
+    return 0 - 1;
+}
+
+# The dispatcher parity_core.cyr asks for: 1, or 0 for a function it does not know. A row that leaves a block behind,
+# falak's message or jyotish's, gets an output too many and fails.
+fn _par_dispatch(fp, n): i64 {
+    var live = fl_live_count();
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var e = _par_orbital(fp, n, &err);
+    if (e > JYOTISH_ERR_NONE) { _par_got_error(e, &err, &text); }
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return e >= 0;
+}
+
+#ifdef JYOTISH_LOGGING
+# Takes the events of the rows past what a formula can do, so that the output is the same with the spans compiled in.
+fn _par_quiet(ts, level, category, msg, n, sixth): i64 { return 0; }
+#endif
+
+# ── 1.1.0's tests ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 when |got − want| < tol.
+fn close(got: f64, want: f64, tol: f64): i64 {
+    var off: f64 = got - want;
+    return f64_abs(off) < tol;
+}
+
+# The distance in au from the Sun of the state at `s`.
+#must_use
+fn radius(s: *JyotishHeliocentricState): f64 {
+    var x: f64 = s.position[0];
+    var y: f64 = s.position[1];
+    var z: f64 = s.position[2];
+    return f64_sqrt(x * x + y * y + z * z);
+}
+
+# rust src/orbital.rs: kepler_solver_elliptic, kepler_solver_circular, kepler_solver_high_eccentricity
+fn kepler() {
+    test_group("Kepler's equation, by falak");
+    var nu: f64[1];
+    assert_eq(jyotish_orbital_solve_kepler(&nu, 1.0, 0.5, 0), JYOTISH_ERR_NONE, "e = 0.5 is solved");
+    assert(nu[0] > 1.0, "... and the true anomaly is past the mean one");
+    assert_eq(jyotish_orbital_solve_kepler(&nu, 1.0, 0.0, 0), JYOTISH_ERR_NONE, "a circle");
+    assert_eq(close(nu[0], 1.0, 0.0000000001), 1, "... where the two are one, to 1e-10");
+    assert_eq(jyotish_orbital_solve_kepler(&nu, 0.5, 0.25, 0), JYOTISH_ERR_NONE, "e = 0.25, Pluto's");
+    assert(nu[0] > 0.5, "... past the mean anomaly");
+}
+
+# rust src/orbital.rs: heliocentric_state_mars, heliocentric_state_jupiter
+fn states() {
+    test_group("the planets' states about the Sun");
+    var s: JyotishHeliocentricState;
+    var e = jyotish_orbital_heliocentric_state(&s, JYOTISH_PLANET_MARS, J2000, 0);
+    assert_eq(e, JYOTISH_ERR_NONE, "Mars at J2000.0");
+    var r: f64 = radius(&s);
+    assert(r > 1.0 && r < 2.0, "... is 1 to 2 au from the Sun");
+    e = jyotish_orbital_heliocentric_state(&s, JYOTISH_PLANET_JUPITER, J2000, 0);
+    assert_eq(e, JYOTISH_ERR_NONE, "Jupiter");
+    r = radius(&s);
+    assert(r > 4.5 && r < 5.5, "... 4.5 to 5.5 au");
+}
+
+# rust src/orbital.rs: geocentric_position_mars, geocentric_position_all_planets
+fn places() {
+    test_group("the geocentric places");
+    var p: JyotishPlanetaryPosition;
+    assert_eq(jyotish_orbital_compute_position(&p, JYOTISH_PLANET_MARS, J2000, 0), JYOTISH_ERR_NONE, "Mars at J2000.0");
+    assert(p.longitude_deg >= 0.0 && p.longitude_deg < 360.0, "... has a longitude in [0°, 360°)");
+    assert(p.distance_au > 0.3 && p.distance_au < 2.7, "... and is 0.3 to 2.7 au away");
+    var good = 0;
+    for (var planet = JYOTISH_PLANET_MERCURY; planet <= JYOTISH_PLANET_PLUTO; planet += 1) {
+        var e = jyotish_orbital_compute_position(&p, planet, J2000, 0);
+        var circle = p.longitude_deg >= 0.0 && p.longitude_deg < 360.0;
+        if (e == JYOTISH_ERR_NONE && p.planet == planet && circle == 1 && p.distance_au > 0.0) { good = good + 1; }
+    }
+    assert_eq(good, 8, "every planet has a place, its own, on the circle and away from the Earth");
+}
+
+# rust src/orbital.rs: falak_vs_builtin_consistency
+fn beside_vsop87() {
+    test_group("beside VSOP87D and TOP2013");
+    var a: JyotishPlanetaryPosition;
+    var b: JyotishPlanetaryPosition;
+    var near = 0;
+    for (var planet = JYOTISH_PLANET_MARS; planet <= JYOTISH_PLANET_SATURN; planet += 1) {
+        var e1 = jyotish_orbital_compute_position(&a, planet, J2000, 0);
+        var e2 = jyotish_compute_position(&b, planet, J2000, 0);
+        var d: f64 = jyotish_angular_separation(a.longitude_deg, b.longitude_deg);
+        if (e1 == JYOTISH_ERR_NONE && e2 == JYOTISH_ERR_NONE && d < 2.0) { near = near + 1; }
+    }
+    assert_eq(near, 3, "Mars, Jupiter and Saturn are within 2° of the series' places");
+}
+
+# rust src/orbital.rs: sun_moon_rejected
+fn refused() {
+    test_group("the Sun and the Moon");
+    var p: JyotishPlanetaryPosition;
+    var sun = jyotish_orbital_compute_position(&p, JYOTISH_PLANET_SUN, J2000, 0);
+    var moon = jyotish_orbital_compute_position(&p, JYOTISH_PLANET_MOON, J2000, 0);
+    assert_eq(sun, JYOTISH_ERR_INVALID_PARAMETER, "the Sun is refused");
+    assert_eq(moon, JYOTISH_ERR_INVALID_PARAMETER, "and the Moon");
+}
+
+# rust src/orbital.rs: orbital_period_earth, orbital_period_mars, orbital_velocity_earth
+fn orbits() {
+    test_group("periods and speeds");
+    var year: f64 = jyotish_orbital_period_days(1.0);
+    assert_eq(close(year, 365.25, 0.1), 1, "at 1 au the period is 365.25 days, to 0.1");
+    var mars: f64 = jyotish_orbital_period_days(1.524);
+    assert_eq(close(mars, 687.0, 2.0), 1, "Mars's 687, to 2");
+    var v: f64 = jyotish_orbital_velocity_km_s(1.0, 1.0);
+    assert_eq(close(v, 29.78, 0.5), 1, "the Earth's speed is 29.78 km/s, to 0.5");
+}
+
+# rust src/orbital.rs: same_frame_as_planetary_away_from_j2000
+fn same_frame() {
+    test_group("the frame of date, away from J2000.0");
+    var a: JyotishPlanetaryPosition;
+    var b: JyotishPlanetaryPosition;
+    var dates: f64[2];
+    dates[0] = 2461041.5;
+    dates[1] = 2488069.5;
+    var near = 0;
+    for (var k = 0; k < 2; k += 1) {
+        for (var planet = JYOTISH_PLANET_MERCURY; planet <= JYOTISH_PLANET_NEPTUNE; planet += 1) {
+            var tol: f64 = 0.1;
+            if (planet == JYOTISH_PLANET_JUPITER || planet == JYOTISH_PLANET_SATURN) { tol = 0.35; }
+            var e1 = jyotish_orbital_compute_position(&a, planet, dates[k], 0);
+            var e2 = jyotish_compute_position(&b, planet, dates[k], 0);
+            var d: f64 = jyotish_angular_separation(a.longitude_deg, b.longitude_deg);
+            if (e1 == JYOTISH_ERR_NONE && e2 == JYOTISH_ERR_NONE && d < tol) { near = near + 1; }
+        }
+    }
+    assert_eq(near, 14, "in 2026 and 2100 as the series have them: 0.1°, and 0.35° for Jupiter and Saturn");
+}
+
+# rust src/orbital.rs: doc 88, doc 114, doc 182, doc 222, doc 239
+fn examples() {
+    test_group("1.1.0's documentation examples");
+    var nu: f64[1];
+    assert_eq(jyotish_orbital_solve_kepler(&nu, 1.0, 0.1, 0), JYOTISH_ERR_NONE, "solve_kepler(1.0, 0.1)");
+    assert_eq(close(nu[0], 1.0, 0.5), 1, "... is near the mean anomaly");
+    var s: JyotishHeliocentricState;
+    var e = jyotish_orbital_heliocentric_state(&s, JYOTISH_PLANET_MARS, J2000, 0);
+    assert_eq(e, JYOTISH_ERR_NONE, "heliocentric_state(Mars, J2000)");
+    var r: f64 = radius(&s);
+    assert(r > 1.0 && r < 2.0, "... is 1 to 2 au out");
+    var p: JyotishPlanetaryPosition;
+    e = jyotish_orbital_compute_position(&p, JYOTISH_PLANET_MARS, J2000, 0);
+    assert_eq(e, JYOTISH_ERR_NONE, "compute_position(Mars, J2000)");
+    assert(p.longitude_deg >= 0.0 && p.longitude_deg < 360.0, "... on the circle");
+    var year: f64 = jyotish_orbital_period_days(1.0);
+    assert_eq(close(year, 365.25, 0.1), 1, "orbital_period_days(1.0)");
+    var v: f64 = jyotish_orbital_velocity_km_s(1.0, 1.0);
+    assert_eq(close(v, 29.78, 0.5), 1, "orbital_velocity_km_s(1.0, 1.0)");
+}
+
+# ── the port's own ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The bridge and jyotish_compute_position_meeus are one model, JPL's mean elements as two-body orbits, by two solvers:
+# falak's of Kepler's equation and the core's own. They agree to 6.1e-10″ (port-parity.md, 2.1.0 part 1).
+fn one_model() {
+    test_group("one model, two solvers");
+    var a: JyotishPlanetaryPosition;
+    var b: JyotishPlanetaryPosition;
+    var dates: f64[3];
+    dates[0] = J2000;
+    dates[1] = 2396758.5;      # 1850
+    dates[2] = 2469807.5;      # 2050
+    var same = 0;
+    for (var k = 0; k < 3; k += 1) {
+        for (var planet = JYOTISH_PLANET_MERCURY; planet <= JYOTISH_PLANET_PLUTO; planet += 1) {
+            var e1 = jyotish_orbital_compute_position(&a, planet, dates[k], 0);
+            var e2 = jyotish_compute_position_meeus(&b, planet, dates[k], 0);
+            var d: f64 = jyotish_angular_separation(a.longitude_deg, b.longitude_deg);
+            var up: f64 = a.latitude_deg - b.latitude_deg;
+            var far: f64 = a.distance_au - b.distance_au;
+            if (e1 == JYOTISH_ERR_NONE && e2 == JYOTISH_ERR_NONE && d < 0.0000000001 && f64_abs(up) < 0.0000000001
+              && f64_abs(far) < 0.000000000001 && a.timestamp == b.timestamp) {
+                same = same + 1;
+            }
+        }
+    }
+    assert_eq(same, 24, "every planet in 1850, 2000 and 2050 is where the core's Kepler orbit has it, to 1e-10°");
+}
+
+# ADR 002 A26: 1.1.0's period was the Earth's sidereal year, which holds the Earth's own mass, times a^1.5. A body of
+# no mass at 1 au goes round 46 s slower, and the bridge's period is that body's.
+fn kepler_third_law() {
+    test_group("the period by Kepler's third law (A26)");
+    var year: f64 = jyotish_orbital_period_days(1.0);
+    var past: f64 = year - 365.256363;
+    var seconds: f64 = 86400.0 * past;
+    assert(seconds > 46.0 && seconds < 46.5, "at 1 au, 46.2 s past the Earth's sidereal year");
+    var bad = 0;
+    var axes: f64[4];
+    axes[0] = 0.0;
+    axes[1] = -1.0;
+    axes[2] = F64_NAN;
+    axes[3] = F64_INFINITY;
+    for (var k = 0; k < 4; k += 1) {
+        var none: f64 = jyotish_orbital_period_days(axes[k]);
+        if (f64_is_nan(none) == 0) { bad = bad + 1; }
+    }
+    assert_eq(bad, 0, "an axis of 0, below 0, a NaN or an infinity has no period: a NaN (ADR 002 row 8)");
+}
+
+# The speed is a NaN where falak's vis-viva has none.
+fn speeds() {
+    test_group("speeds that are none");
+    var bad = 0;
+    var x: f64 = jyotish_orbital_velocity_km_s(3.0, 1.0);
+    bad = bad + (f64_is_nan(x) == 0);
+    x = jyotish_orbital_velocity_km_s(1.0, 0.0);
+    bad = bad + (f64_is_nan(x) == 0);
+    x = jyotish_orbital_velocity_km_s(0.0, 1.0);
+    bad = bad + (f64_is_nan(x) == 0);
+    x = jyotish_orbital_velocity_km_s(F64_NAN, 1.0);
+    bad = bad + (f64_is_nan(x) == 0);
+    assert_eq(bad, 0, "past the orbit's reach, an axis of 0, a distance of 0 and a NaN have none");
+    x = jyotish_orbital_velocity_km_s(1.0, -1.0);
+    assert(x > 42.2, "a hyperbola's speed is past the escape speed at 1 au, 42.1 km/s");
+}
+
+# A refusal leaves `out` as it was and its text as 1.1.0 wrote it, with `err` or without.
+fn refusals() {
+    test_group("refusals");
+    var err: JyotishError;
+    var text: JyotishBuf;
+    jyotish_error_init(&err, 0);
+    jyotish_buf_init(&text, 0);
+    var nu: f64[1];
+    nu[0] = 7.0;
+    assert_eq(jyotish_orbital_solve_kepler(&nu, 1.0, 1.0, &err), JYOTISH_ERR_MATH, "e = 1 is no ellipse");
+    var shown = jyotish_error_display(&err, &text);
+    var want = "math error: Kepler solver: invalid parameter: eccentricity must be in [0, 1) for elliptical, got 1";
+    var same = shown == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1;
+    assert(same, "... in 1.1.0's words, falak's after the bridge's");
+    assert(nu[0] == 7.0, "... and the result is as it was");
+    var s: JyotishHeliocentricState;
+    memset(&s, 0, 48);
+    text.len = 0;
+    var e = jyotish_orbital_heliocentric_state(&s, JYOTISH_PLANET_MOON, J2000, &err);
+    assert_eq(e, JYOTISH_ERR_INVALID_PARAMETER, "the Moon has no state here");
+    shown = jyotish_error_display(&err, &text);
+    want = "invalid parameter: use sun/moon modules for Sun/Moon positions";
+    same = shown == JYOTISH_ERR_NONE && text.len == strlen(want) && memeq(text.ptr, want, text.len) == 1;
+    assert(same, "... in 1.1.0's words");
+    assert(s.position[0] == 0.0 && s.velocity[2] == 0.0, "... and the state is as it was");
+    e = jyotish_orbital_heliocentric_state(&s, 10, J2000, 0);
+    assert_eq(e, JYOTISH_ERR_INVALID_PARAMETER, "a number that is no body is refused");
+    var live = fl_live_count();
+    assert_eq(jyotish_orbital_solve_kepler(&nu, F64_NAN, 0.5, 0), JYOTISH_ERR_MATH, "a NaN, with no `err`");
+    var p: JyotishPlanetaryPosition;
+    e = jyotish_orbital_compute_position(&p, JYOTISH_PLANET_MARS, F64_NAN, 0);
+    assert_eq(e, JYOTISH_ERR_MATH, "a date that is a NaN");
+    assert_eq(fl_live_count(), live, "... and falak's messages are freed");
+    jyotish_error_drop(&err);
+    jyotish_buf_drop(&text);
+}
+
+# 1 when the bridge's call `f`, 0 for the state and 1 for the place, gives finite numbers for `planet` at the JD `jd`,
+# or refuses with its reason in `err` and writes nothing (ADR 002 row 22, as tests/finite.tcyr asks of the core).
+fn is_sound(f, planet, jd: f64): i64 {
+    var room: f64[6];
+    for (var k = 0; k < 6; k += 1) { room[k] = 7.0; }
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var e = 0;
+    if (f == 0) {
+        e = jyotish_orbital_heliocentric_state(&room, planet, jd, &err);
+    } else {
+        var p: JyotishPlanetaryPosition;
+        e = jyotish_orbital_compute_position(&p, planet, jd, &err);
+        if (e == JYOTISH_ERR_NONE) {
+            room[0] = p.longitude_deg;
+            room[1] = p.latitude_deg;
+            room[2] = p.distance_au;
+        }
+    }
+    var ok = 1;
+    for (var k = 0; k < 6; k += 1) {
+        var x: f64 = room[k];
+        ok = ok && f64_is_finite(x) == 1 && (e == JYOTISH_ERR_NONE || x == 7.0);
+    }
+    if (e != JYOTISH_ERR_NONE) { ok = ok && err.code == e && err.msg.len > 0; }
+    jyotish_error_drop(&err);
+    return ok;
+}
+
+# Both for every body, and a number that is none, at tests/finite.tcyr's sixteen dates.
+fn every_date() {
+    test_group("a success holds finite numbers");
+    var dates: f64[16];
+    dates[0] = F64_NAN;
+    dates[1] = F64_INFINITY;
+    dates[2] = F64_NEG_INFINITY;
+    dates[3] = 1000000000000000.0;
+    dates[4] = -dates[3];
+    var huge: f64 = 1.0;
+    for (var k = 0; k < 300; k += 1) { huge = huge * 10.0; }
+    dates[5] = huge;
+    dates[6] = -huge;
+    dates[7] = 10000000.0;
+    dates[8] = -10000000.0;
+    dates[9] = 2451545.0;
+    dates[10] = 0.0;
+    dates[11] = 100000000.0;
+    dates[12] = 10000000000000000.0;
+    dates[13] = f64_sqrt(huge);
+    dates[14] = -dates[13];
+    dates[15] = 7455470.0;
+    var live = fl_live_count();
+    var sound = 0;
+    for (var f = 0; f < 2; f += 1) {
+        for (var planet = -1; planet <= 10; planet += 1) {
+            for (var d = 0; d < 16; d += 1) { sound += is_sound(f, planet, dates[d]); }
+        }
+    }
+    assert_eq(sound, 2 * 12 * 16, "of a state or a place, at sixteen dates");
+    assert_eq(fl_live_count(), live, "and every refusal's text is freed");
+}
+
+# Replays the golden rows, then runs the tests.
+fn main(): i64 {
+    alloc_init();
+    #ifdef JYOTISH_LOGGING
+    sakshi_set_emit_hook(&_par_quiet);
+    #endif
+    fl_poison_enable();          # so that fl_live_count counts, and a write outside a block is caught
+    test_group("the bridge's golden rows (python3 -I -B scripts/oracle/gen.py --write . writes them)");
+    var rows = _par_file("tests/golden/orbital.tsv");
+    assert(rows > 0, "they were read");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is bit-identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    kepler();
+    states();
+    places();
+    beside_vsop87();
+    refused();
+    orbits();
+    same_frame();
+    examples();
+    one_model();
+    kepler_third_law();
+    speeds();
+    refusals();
+    every_date();
+    assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

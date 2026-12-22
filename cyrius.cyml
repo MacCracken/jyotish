@@ -96,7 +96,11 @@ modules = [
     "src/jpl.cyr",
 ]
 
-# The bridge to falak (ADR 008): 2.1.0's part 2 adds [lib.orbital], src/orbital.cyr as dist/jyotish-orbital.cyr.
+# The bridge to falak (ADR 008), a bundle of its own: a program lists dist/jyotish-orbital.cyr after dist/jyotish.cyr and
+# falak's dist/falak.cyr. It does not compile without them, so `cyrius distlib --all` writes it and exits 1; `--check` passes.
+[lib.orbital]
+modules = ["src/orbital.cyr"]
+
 [features]
 default = []
 orbital = ["falak"]

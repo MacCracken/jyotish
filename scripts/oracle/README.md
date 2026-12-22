@@ -50,6 +50,7 @@ python3 -I -B scripts/doc_links.py .                   # every relative link, an
 | `constants.py` | probe P3's numbers: each one's source, the listed changes and the guards |
 | `model/` | every function in binary64, in the port's operation order; `v110.py` has 1.1.0's form of those a repair changes; `jsontext.py` its JSON; `falak.py` what the orbital bridge calls of falak 2.1.1, written again (ADR 008) |
 | `truth/` | the exact values: `real.py` (256-bit numbers), `sky.py`, `formulas.py`, `searches.py`, and `cases.py`, what the gate runs |
+| `sky.py`, `sky.cyr`, `sky_orbital.cyr` | the sky gate: the bundle's apparent places, and the bridge's two-body places, against DE440 |
 | `milestones.py` | which milestone each spec file belongs to, and `LANDED`, the one list a module's part edits |
 | `erfa_ref.py` | ERFA 2.0.1, built under `build/erfa/` and called through ctypes. Measured, never gated |
 

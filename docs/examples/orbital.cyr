@@ -1,0 +1,80 @@
+# orbital.cyr — the bridge to falak (ADR 008): Mars at noon on 2026 March 20 as a two-body orbit, its state about the
+# Sun and its place beside VSOP87D's, and the period and speed of its orbit.
+#
+#   cyrius build docs/examples/orbital.cyr build/orbital && ./build/orbital
+#
+# A program with the bridge lists three bundles: jyotish's, falak's, which `cyrius deps --features orbital` puts in
+# lib/, and the bridge's. It prints orbital.expected, which scripts/oracle/gen.py writes from the model.
+
+include "dist/jyotish.cyr"
+include "lib/falak.cyr"
+include "dist/jyotish-orbital.cyr"
+include "docs/examples/shared.cyr"
+
+# Adds the three f64s at `v` as `[x, y, z]`, each with `places` decimals.
+fn say_vector(v: *f64, places): i64 {
+    say("[");
+    for (var k = 0; k < 3; k += 1) {
+        if (k > 0) { say(", "); }
+        say_fixed(v[k], places);
+    }
+    return say("]");
+}
+
+# Prints a place: its longitude and latitude in degrees and its distance in au.
+fn say_place(name: cstring, p: *JyotishPlanetaryPosition): i64 {
+    say(name);
+    say_fixed(p.longitude_deg, 4);
+    say(" deg, ");
+    say_fixed(p.latitude_deg, 4);
+    say(" deg, ");
+    say_fixed(p.distance_au, 6);
+    say(" au");
+    return end_line();
+}
+
+# Works it out and prints it.
+fn main(): i64 {
+    alloc_init();
+    var err: JyotishError;
+    jyotish_error_init(&err, 0);
+    var jd: f64[1];
+    if (jyotish_gregorian_to_jd(&jd, 2026, 3, 20, 12, 0, 0.0, &err) != JYOTISH_ERR_NONE) { return failed(&err); }
+
+    # The state: the position in au and the velocity in au a day, on the ecliptic and equinox of J2000.0.
+    var s: JyotishHeliocentricState;
+    var code = jyotish_orbital_heliocentric_state(&s, JYOTISH_PLANET_MARS, jd[0], &err);
+    if (code != JYOTISH_ERR_NONE) { return failed(&err); }
+    var six: *f64 = &s;
+    say("Mars from the Sun: ");
+    say_vector(six, 6);
+    say(" au, moving at ");
+    say_vector(six + 3, 8);
+    say(" au/day");
+    end_line();
+
+    # The geocentric place, on the mean ecliptic and equinox of date: the two-body orbit's, then the series'.
+    var p: JyotishPlanetaryPosition;
+    code = jyotish_orbital_compute_position(&p, JYOTISH_PLANET_MARS, jd[0], &err);
+    if (code != JYOTISH_ERR_NONE) { return failed(&err); }
+    say_place("Two-body: ", &p);
+    if (jyotish_compute_position(&p, JYOTISH_PLANET_MARS, jd[0], &err) != JYOTISH_ERR_NONE) { return failed(&err); }
+    say_place("VSOP87D:  ", &p);
+
+    # Mars's orbit: its period, and its speed at perihelion.
+    var days: f64 = jyotish_orbital_period_days(1.52368);
+    say("Period at 1.52368 au: ");
+    say_fixed(days, 4);
+    say(" days");
+    end_line();
+    var speed: f64 = jyotish_orbital_velocity_km_s(1.3814, 1.52368);
+    say("Speed at 1.3814 au: ");
+    say_fixed(speed, 4);
+    say(" km/s");
+    end_line();
+    jyotish_error_drop(&err);
+    return 0;
+}
+
+var status = main();
+sys_exit_group(status);

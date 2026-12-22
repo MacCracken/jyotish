@@ -61,6 +61,7 @@ BIG_TABLES+=" tests/phenomena.tcyr tests/phenomena.bcyr tests/riseset.tcyr tests
 BIG_TABLES+=" tests/eclipse.tcyr tests/eclipse.bcyr"
 BIG_TABLES+=" tests/jpl.tcyr tests/jpl_de440.tcyr tests/jpl.bcyr tests/jpl.fcyr"
 BIG_TABLES+=" tests/integration.tcyr tests/documentation.tcyr docs/examples/a_day.cyr tests/buffers.tcyr tests/finite.tcyr tests/searches.tcyr"
+BIG_TABLES+=" tests/orbital.tcyr tests/orbital.bcyr docs/examples/orbital.cyr"          # the bridge, on the bundles (ADR 008)
 warnings() { # the warnings of a log, less the advisory of a build BIG_TABLES names, once each, as -v names it
     tr -d '\r' < "$1" | awk -v big=" $BIG_TABLES " '
         index($0, "[verbose] source: ") == 1 { src = substr($0, 19); seen = 0; next }
@@ -179,7 +180,15 @@ beside theories '^theories --check: 0 problems$' $PY scripts/oracle/theories.py 
 run build 'OK \(' cyrius build src/main.cyr build/jyotish
 clean build
 run scaffold-runs '^jyotish ready$' ./build/jyotish
-run distlib-check 'current: dist/jyotish.cyr' cyrius distlib --check
+run distlib-check '^ +2 bundle\(s\) checked' cyrius distlib --check
+for b in jyotish jyotish-orbital; do
+    grep -q "current: dist/$b.cyr" "$OUT/steps/distlib-check.out" || fail "distlib-check (dist/$b.cyr is not current)" "$OUT/steps/distlib-check.out"
+done
+# It only warns of a name that nothing defines, and a consumer would meet it at a call. The core, which is checked first, has none. The
+# bridge's are the core's and falak's (ADR 008), and its example is built below, on the three bundles, without a warning.
+if sed '/current: dist\/jyotish\.cyr/q' "$OUT/steps/distlib-check.out" | grep -q 'undefined'; then
+    fail "distlib-check (the bundle uses a name nothing defines)" "$OUT/steps/distlib-check.out"
+fi
 # The bundle as a consumer takes it: included alone, built without a warning, and run on each target, with spans and without. It
 # calls a function, so the run shows the bundle links and computes, not only that it compiles.
 cat > "$OUT/consumer.cyr" << 'EOF'
@@ -232,7 +241,7 @@ for e in docs/examples/*.expected; do
         fi
     done
 done
-run doc-code-self-test '^doc_code --self-test: 6 of 6 cases pass$' $PY scripts/doc_code.py . --self-test
+run doc-code-self-test '^doc_code --self-test: 7 of 7 cases pass$' $PY scripts/doc_code.py . --self-test
 run doc-code '^doc code: [1-9][0-9]* blocks, 0 problems$' $PY scripts/doc_code.py .
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
@@ -264,7 +273,8 @@ run probes '^probes: all pass$' bash scripts/probes/run.sh
 run json '^p5_json pe: [1-9][0-9,]* documents of 16 types and [1-9][0-9,]* values, 0 differ$' $PY scripts/probes/p5_json.py
 WANT=1 run cr-verify-tampered ', 1 problems \(one result tampered\)$' $PY scripts/oracle/cr_verify.py --quick --only tan --tamper tan --targets elf
 # The third gate (ADR 003): the bundle's apparent places against JPL's DE440. One target serves, since the bits are the same on each.
-run sky '^sky: [1-9][0-9]* places of 10 bodies, 0 past their bounds$' $PY scripts/oracle/sky.py --check .
+# The bridge's two-body places too, on the bundles as a program has them, against DE440's geometric places (ADR 008).
+run sky '^sky: [1-9][0-9]* places of 10 bodies and [1-9][0-9]* two-body places of 8 planets, 0 past their bounds$' $PY scripts/oracle/sky.py --check .
 run hygiene '^hygiene: .* 0 failures$' bash scripts/hygiene.sh
 join
 

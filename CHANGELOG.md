@@ -4,14 +4,27 @@ All notable changes to jyotish are documented in this file.
 
 ## [Unreleased]
 
-The bridge to falak, `orbital` ([ADR 008](docs/adr/008-orbital-bridge-on-falak.md)), for 2.1.0: 1.1.0's `orbital` feature, on falak 2.1.1.
+The bridge to falak, `orbital` ([ADR 008](docs/adr/008-orbital-bridge-on-falak.md)), for 2.1.0: 1.1.0's `orbital` feature, on falak 2.1.1, as a bundle of its own.
 
 ### Added
 
-- **falak 2.1.1, an optional dependency**: `[deps.falak]` and `[features] orbital` in `cyrius.cyml`, and falak's bundle in `lib/`. The core bundle does not use it, and a
-  program that has no bridge pays nothing for it.
-- The bridge's truth, its model and 806 golden rows. Its functions come in part 2. Two of its values move from 1.1.0's (A25, A26): the Sun's gravitational parameter is
-  DE440's, which moves a speed by 8.8e-11 of itself, and `orbital_period_days` is 2π √(a³/μ☉), where 1.1.0's sidereal years made every period 1.47e-6 short.
+- **The bridge, `dist/jyotish-orbital.cyr`** (`src/orbital.cyr`, `[lib.orbital]`): `jyotish_orbital_solve_kepler`, `jyotish_orbital_heliocentric_state`,
+  `jyotish_orbital_compute_position`, `jyotish_orbital_period_days`, `jyotish_orbital_velocity_km_s` and `JyotishHeliocentricState`, by falak's Kepler solver and
+  conversions. A program lists it after jyotish's bundle and falak's; the [migration guide](docs/guides/migration-2.0.md#the-orbital-bridge-rows-12-a25-a26) has how.
+  The core bundle is as it was, and a program that has no bridge pays nothing for it.
+- **falak 2.1.1, an optional dependency**: `[deps.falak]` and `[features] orbital` in `cyrius.cyml`, and falak's bundle in `lib/`, so the suites need no flag.
+- **The bridge's truth, its model and 806 golden rows**, replayed bit for bit through falak's own code on x86_64, aarch64 and Windows (`tests/orbital.tcyr`), with 1.1.0's
+  13 tests and 5 documentation examples, and every body at sixteen dates that a success holds finite numbers.
+- **The sky gate holds the bridge too**: 7,360 two-body places of the eight planets against DE440's geometric ones, within bounds fixed from what it gives, from 37″ at
+  worst for Mercury to 634″ for Jupiter.
+- Benches of the bridge's own, since 1.1.0 has none: 973 ns for `jyotish_orbital_solve_kepler` and 3.13 µs for a place. An example,
+  [`docs/examples/orbital.cyr`](docs/examples/orbital.cyr).
+
+### Changed
+
+- **Two of the bridge's values move from 1.1.0's** (A25, A26). The Sun's gravitational parameter is falak's, DE440's, which moves a speed by 8.8e-11 of itself.
+  `jyotish_orbital_period_days` is 2π √(a³/μ☉), where 1.1.0's sidereal years made every period 1.47e-6 short: 46 s at 1 au.
+- **Nothing is held**: the test ledger counts the bridge's tests and examples as ported, and ADR 002's row 12 says what the bridge became.
 
 ## [2.0.1] — 2026-12-21
 

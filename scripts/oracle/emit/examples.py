@@ -8,7 +8,9 @@ import rustsrc as R
 from model import apparent as AP
 from model import calendar as CA
 from model import eclipse as EC
+from model import orbital as OR
 from model import phase as PH
+from model import planetary as PL
 from model import spk as SP
 
 
@@ -38,4 +40,16 @@ def jpl_kernel():
     return "\n".join(lines) + "\n"
 
 
-FILES = {"docs/examples/a_day.expected": a_day, "docs/examples/jpl_kernel.expected": jpl_kernel}
+def orbital():
+    jd = CA.gregorian_to_jd(2026, 3, 20, 12, 0, 0.0)
+    pos, vel = OR.heliocentric_state("Mars", jd)
+    shown = (f"[{', '.join(G.rust_fixed(x, n) for x in v)}]" for v, n in ((pos, 6), (vel, 8)))
+    lines = ["Mars from the Sun: {} au, moving at {} au/day".format(*shown)]
+    lines += [f"{name}{G.rust_fixed(p[1], 4)} deg, {G.rust_fixed(p[2], 4)} deg, {G.rust_fixed(p[3], 6)} au"
+              for name, p in (("Two-body: ", OR.compute_position("Mars", jd)), ("VSOP87D:  ", PL.compute_position("Mars", jd)))]
+    lines += [f"Period at 1.52368 au: {G.rust_fixed(OR.orbital_period_days(1.52368), 4)} days",
+              f"Speed at 1.3814 au: {G.rust_fixed(OR.orbital_velocity_km_s(1.3814, 1.52368), 4)} km/s"]
+    return "\n".join(lines) + "\n"
+
+
+FILES = {"docs/examples/a_day.expected": a_day, "docs/examples/jpl_kernel.expected": jpl_kernel, "docs/examples/orbital.expected": orbital}

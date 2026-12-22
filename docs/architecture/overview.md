@@ -5,7 +5,8 @@ The library's modules, how data goes through them, and the conventions they shar
 
 ## Module map
 
-One bundle, `dist/jyotish.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
+One bundle, `dist/jyotish.cyr`, and the bridge's beside it. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file
+includes another.
 
 | Module | Ported at | Content |
 |---|---|---|
@@ -19,7 +20,9 @@ One bundle, `dist/jyotish.cyr`. The order is the dependency order in `cyrius.cym
 | `event`, `phase`, `transit`, `phenomena`, `riseset`, `eclipse`; `search`, which they share | M6, 2.0.1 | seasons, conjunctions, lunar phases, ingresses, stations, elongations, rise and set, eclipses |
 | `jpl` | M7 | the reader of JPL's SPK kernels, `daf` in it, and apparent places from them |
 
-`orbital`, the bridge to falak, is not in 2.0.0 (D9).
+`orbital`, the bridge to falak, came after the port and its audit (D9). It is `[lib.orbital]`, a bundle of its own, `dist/jyotish-orbital.cyr`, on
+falak 2.1.1 ([ADR 008](../adr/008-orbital-bridge-on-falak.md)): a program lists it after jyotish's bundle and falak's, and the core needs
+nothing of falak. It calls falak's public names alone, and the core's mean elements, precession and errors.
 
 ## Data flow
 

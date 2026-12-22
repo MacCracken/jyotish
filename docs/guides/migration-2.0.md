@@ -1,8 +1,8 @@
 # Migrating from jyotish 1.x (Rust) to 2.0.0 (Cyrius)
 
-jyotish 2.0.0 is the Cyrius port of the Rust crate 1.1.0. It has all of 1.1.0 but the `orbital` feature, which returns later as a bridge to
-falak. [ADR 002](../adr/002-port-api-divergences.md) lists every deliberate difference, row by row, and the rows are cited below. The Rust crate
-stays on crates.io at 1.1.0 and gets no further releases.
+jyotish 2.0.0 is the Cyrius port of the Rust crate 1.1.0. It has all of 1.1.0 but the `orbital` feature, which returns in 2.1.0 as a bridge to
+falak ([below](#the-orbital-bridge-rows-12-a25-a26)). [ADR 002](../adr/002-port-api-divergences.md) lists every deliberate difference, row by
+row, and the rows are cited below. The Rust crate stays on crates.io at 1.1.0 and gets no further releases.
 
 ## Getting the library
 
@@ -42,7 +42,7 @@ tables, and nothing is wrong.
 |---|---|
 | `meeus`, `jpl` | part of the one bundle (row 11) |
 | `logging` | build with `-D JYOTISH_LOGGING`, and add `sakshi` to your own stdlib list (row 13) |
-| `orbital` | not in 2.0.0. Use [falak](https://github.com/MacCracken/falak) itself until the bridge is there (row 12) |
+| `orbital` | a bundle of its own on falak since 2.1.0, `dist/jyotish-orbital.cyr` ([below](#the-orbital-bridge-rows-12-a25-a26), row 12) |
 
 The [examples](../examples/) are the two programs of 1.1.0's documentation.
 
@@ -203,12 +203,62 @@ jyotish_buf_drop(&text);
 (`debug`), or `jyotish=debug`. A directive for one module is refused with a warning, and the level is then `warn`. The spans and events are
 1.1.0's, by the same names and at the same levels, and go through the stdlib's sakshi.
 
+## The orbital bridge (rows 12, A25, A26)
+
+Since 2.1.0, 1.1.0's `orbital` feature is a bundle of its own, `dist/jyotish-orbital.cyr`, on falak 2.1.1
+([ADR 008](../adr/008-orbital-bridge-on-falak.md)). The core is as it was and needs nothing of falak. List falak first, and the bridge after
+jyotish's core:
+
+```toml
+[deps.falak]
+git = "https://github.com/MacCracken/falak.git"
+tag = "2.1.1"
+modules = ["dist/falak.cyr"]
+
+[deps.jyotish]
+git = "https://github.com/MacCracken/jyotish.git"
+tag = "2.1.0"
+modules = ["dist/jyotish.cyr", "dist/jyotish-orbital.cyr"]
+```
+
+```cyrius
+var mars: JyotishHeliocentricState;
+if (jyotish_orbital_heliocentric_state(&mars, JYOTISH_PLANET_MARS, 2461120.0, 0) != JYOTISH_ERR_NONE) { return 1; }
+fmt_float(mars.position[0], 3);              # 1.224
+println(" au from the Sun along x");
+var year: f64 = jyotish_orbital_period_days(1.0);
+fmt_float(year, 4);                          # 365.2569
+println(" days");
+```
+
+| 1.1.0 | 2.1.0 |
+|---|---|
+| `orbital::solve_kepler(m, e)` | `jyotish_orbital_solve_kepler(&nu, m, e, err)` |
+| `orbital::heliocentric_state(planet, jd)` | `jyotish_orbital_heliocentric_state(&state, planet, jd, err)` |
+| `orbital::compute_position(planet, jd)` | `jyotish_orbital_compute_position(&p, planet, jd, err)` |
+| `orbital::orbital_period_days(a)` | `jyotish_orbital_period_days(a)` |
+| `orbital::orbital_velocity_km_s(r, a)` | `jyotish_orbital_velocity_km_s(r, a)` |
+| `HeliocentricState` | `JyotishHeliocentricState { position: f64[3]; velocity: f64[3]; }`, in au and au a day |
+| `FalakOrbitalElements` | falak's own `FalakOrbitalElements`, which falak's bundle brings |
+
+- **The module's name stays in front** of each, since `compute_position` is the core's too.
+- **A refusal is 1.1.0's**: a failure of falak's solver or of its state is `JYOTISH_ERR_MATH`, with falak's own text after "Kepler solver: "
+  or "state vector: "; of its elements `JYOTISH_ERR_INVALID_PARAMETER`, after "orbital elements: "; the Sun and the Moon are
+  `JYOTISH_ERR_INVALID_PARAMETER`.
+- **The period and the speed give no code**, and answer a NaN where falak has none: an axis or a distance that is not positive, or a
+  distance the orbit does not reach (row 8).
+- **Two numbers move.** μ☉ is falak's, DE440's, so every speed is 8.8e-11 of itself faster (A25). The period is Kepler's third law for a body
+  of the Sun, 2π √(a³/μ☉), where 1.1.0 scaled the Earth's sidereal year, which holds the Earth's own mass: every period is 1.47e-6 of itself
+  longer, 46 s at 1 au and 3.2 hours at Pluto's distance (A26).
+- **The places are two-body orbits**, as 1.1.0 documents: against DE440 they are within 0.85′ for Mercury and 14′ for Saturn over 1850–2050.
+  For a planet's place, the core's `jyotish_compute_position` is better by four orders of magnitude; the bridge's value is the state.
+
 ## What comes out different
 
 **The last digits of everything** (row 10). 2.0.0 rounds every transcendental function correctly, where 1.1.0 took its platform's. Results are
 the same on every target, and differ from 1.1.0's in the last digits.
 
-**Past the last digits, every difference is a correction.** ADR 002 has them as its rows A1 to A24, each with what it moves. If you pinned a
+**Past the last digits, every difference is a correction.** ADR 002 has them as its rows A1 to A26, each with what it moves. If you pinned a
 number of 1.1.0's, look for its function here:
 
 | What | Moves by | Rows |
@@ -225,6 +275,7 @@ number of 1.1.0's, look for its function here:
 | The Ascendant and its houses past the polar circles | 180° for a part of the day, since 2.0.1 | A22 |
 | Rises and sets on the first and last days of a polar night or day | stays under ten minutes, since 2.0.1 | A23 |
 | Eclipses over 23,000 years off | refused or no longer skipped, since 2.0.1 | A24 |
+| The bridge's `orbital_period_days` and `orbital_velocity_km_s` | the period 46 s longer at 1 au, 1.47e-6 of itself; the speed 8.8e-11 of itself | A25, A26 |
 | The Moon's series, Placidus's cusps, rounded constants, small separations | digits that no use will show | A8, A9, A14, A18 |
 
 **1.1.0's documentation gave some accuracies as better than they are** (A11): the Moon of Meeus's chapter 47 is within 17″ at worst, not 6″, and

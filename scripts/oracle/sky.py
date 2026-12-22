@@ -1,6 +1,6 @@
 """The sky gate (ADR 003): the port's apparent places against JPL's DE440.
 
-    python3 -I -B scripts/oracle/sky.py --check .      # the gate: build the bundle's program, ask it 11,318 places, hold them to BOUNDS
+    python3 -I -B scripts/oracle/sky.py --check .      # the gate: the bundles' programs, 11,318 apparent places and 7,360 two-body ones, held to their bounds
     python3 -I -B scripts/oracle/sky.py --self-test    # the judge catches each kind of slip it is for
 
 Every body on the dates of probe P7: 920 over 1950–2050, 3,638 for the Moon, and Pluto's within 1992–2026, the span his accuracy is
@@ -13,6 +13,11 @@ own IAU 2000B, so no convention is left between the two, and what remains is the
 
 BOUNDS were fixed at M4 from what the port gave then, rounded up in the last place shown. They are never raised: a change that needs more
 is an error, or a decision of the maintainer's.
+
+The bridge to falak (ADR 008) has its own table, TWO_BODY: its places are two-body orbits on JPL's mean elements, geometric, on the mean
+ecliptic and equinox of date. They are held to DE440's geometric places, the planet's less the Earth's at the same instant, on the same
+dates, every planet's 920 of them. TWO_BODY was fixed in 2.1.0 from what the bridge gave then, rounded up in the last place shown, and is
+never raised either.
 """
 import math
 import struct
@@ -28,12 +33,16 @@ PLUTO = 2448622.5, 2461406.5
 BOUNDS = {"sun": (920, 0.036, 0.121), "moon": (3638, 0.018, 0.103), "mercury": (920, 0.038, 0.134), "venus": (919, 0.051, 0.230),
           "mars": (920, 0.046, 0.266), "jupiter": (920, 0.013, 0.037), "saturn": (920, 0.009, 0.041),
           "uranus": (920, 0.192, 0.665), "neptune": (919, 0.062, 0.126), "pluto": (322, 0.298, 1.013)}
+# planet: the same, for the bridge's two-body places
+TWO_BODY = {"mercury": (920, 7.3, 37.3), "venus": (920, 10.2, 96.3), "mars": (920, 23.5, 175.4), "jupiter": (920, 145.6, 634.5),
+            "saturn": (920, 242.1, 621.5), "uranus": (920, 38.4, 118.1), "neptune": (920, 19.8, 59.9), "pluto": (920, 19.5, 59.6)}
 
 
-def judge(residuals):
-    """The problems of {body: [(Δλ cos β, Δβ)]}, and the table's lines."""
+def judge(residuals, bounds=None):
+    """The problems of {body: [(Δλ cos β, Δβ)]} against `bounds`, BOUNDS if none, and the table's lines."""
     problems, lines = [], []
-    for name, (n, rms, most) in BOUNDS.items():
+    bounds = BOUNDS if bounds is None else bounds
+    for name, (n, rms, most) in bounds.items():
         flat = [x for pair in residuals.get(name, ()) for x in pair]
         if len(flat) != 2 * n:
             problems.append(f"{name}: {len(flat) // 2} places of {n}")
@@ -46,7 +55,7 @@ def judge(residuals):
         if m > most:
             problems.append(f"{name}: max {m:.4f}″ past {most}″")
         lines.append(f"  {name:8} {len(flat) // 2:5} dates  {r:.4f} rms (bound {rms:.3f})  {m:.4f} max (bound {most:.3f})")
-    problems += [f"{name}: no bound" for name in residuals if name not in BOUNDS]
+    problems += [f"{name}: no bound" for name in residuals if name not in bounds]
     return problems, lines
 
 
@@ -60,21 +69,25 @@ def self_test():
     BOUNDS = kept
     if set(BOUNDS) != set(BODY):
         wrong.append("a body without a bound in BOUNDS")
+    if set(TWO_BODY) != set(BODY) - {"sun", "moon"} or any(n != 920 for n, *_ in TWO_BODY.values()):
+        wrong.append("a planet without a bound in TWO_BODY, or not on every date")
+    if len(judge({"mars": good}, {"mars": (4, 0.05, 0.10)})[0]) or len(judge({"mars": good[:3]}, {"mars": (4, 0.05, 0.10)})[0]) != 1:
+        wrong.append("a table of bounds given to the judge")
     print(f"sky --self-test: {len(cases)} cases, {len(wrong)} wrong" + "".join(f"\n  {w}" for w in wrong))
     return 1 if wrong else 0
 
 
-def port_places(asked):
-    """[(λ, β, au)] of [(body, JD)], by the bundle, built and run on this host."""
+def port_places(asked, program="sky", stem=""):
+    """[(λ, β, au)] of [(body, JD)], by scripts/oracle/<program>.cyr, built and run on this host; it reads <stem>in.bin and writes <stem>out.bin."""
     work = ROOT / "build" / "sky"
     work.mkdir(parents=True, exist_ok=True)
-    (work / "out.bin").unlink(missing_ok=True)
-    (work / "in.bin").write_bytes(b"".join(struct.pack("<qd", BODY[name], jd) for name, jd in asked))
-    for cmd in (["cyrius", "build", "scripts/oracle/sky.cyr", "build/sky/sky"], ["build/sky/sky"]):
+    (work / f"{stem}out.bin").unlink(missing_ok=True)
+    (work / f"{stem}in.bin").write_bytes(b"".join(struct.pack("<qd", BODY[name], jd) for name, jd in asked))
+    for cmd in (["cyrius", "build", f"scripts/oracle/{program}.cyr", f"build/sky/{program}"], [f"build/sky/{program}"]):
         r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
         if r.returncode:
             raise SystemExit(f"sky: {' '.join(cmd)}: exit {r.returncode}\n{(r.stdout + r.stderr)[-2000:]}")
-    raw = (work / "out.bin").read_bytes()
+    raw = (work / f"{stem}out.bin").read_bytes()
     if len(raw) != 24 * len(asked):
         raise SystemExit(f"sky: {len(raw)} bytes for {len(asked)} places")
     return list(struct.iter_unpack("<3d", raw))
@@ -94,8 +107,24 @@ def check():
     problems, lines = judge(residuals)
     print("apparent places against DE440, arcsec:")
     print("\n".join(lines + [f"  {p}" for p in problems]))
-    print(f"sky: {len(asked)} places of {len(BODY)} bodies, {len(problems)} past their bounds")
-    return 1 if problems else 0
+    two, more, lines = two_body(P7)
+    print("the bridge's two-body places against DE440's geometric ones, arcsec:")
+    print("\n".join(lines + [f"  {p}" for p in more]))
+    print(f"sky: {len(asked)} places of {len(BODY)} bodies and {two} two-body places of {len(TWO_BODY)} planets, {len(problems) + len(more)} past their bounds")
+    return 1 if problems or more else 0
+
+
+def two_body(P7):
+    """(places asked, problems, the table's lines) of the bridge's places on P7's dates, against DE440's geometric places of date."""
+    asked = [(name, r[0]) for name in TWO_BODY for r in P7.horizons(name)]
+    kernel, residuals = P7.de440(), {}
+    for (name, jd), (lon, lat, _) in zip(asked, port_places(asked, "sky_orbital", "orbital_")):
+        g = (357.53 + 0.98560028 * (jd - 2451545.0)) * P7.DEG
+        et = (jd - 2451545.0) * 86400 + 0.001657 * math.sin(g) + 0.000014 * math.sin(2 * g)
+        rho = [b - e for b, e in zip(kernel.state(P7.KERNEL[name], et)[0], kernel.state(399, et)[0])]
+        x, y, _ = P7.sph(P7.mv(P7.icrs_to_ecl(jd), rho))
+        residuals.setdefault(name, []).append((P7.wrap(lon - x) * math.cos(y * P7.DEG) * 3600, (lat - y) * 3600))
+    return len(asked), *judge(residuals, TWO_BODY)
 
 
 if __name__ == "__main__":

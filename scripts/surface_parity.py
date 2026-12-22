@@ -38,10 +38,9 @@ REGISTER = HERE.parent / "docs" / "adr" / "002-port-api-divergences.md"
 # module: (its functions' prefix, what the prefix stands for in their names)
 PREFIX = {"moon.rs": ("jyotish_moon_", "lunar_"), "elp2000/mod.rs": ("jyotish_elp2000_", "lunar_"), "sun.rs": ("jyotish_sun_", "solar_"),
           "vsop87/mod.rs": ("jyotish_vsop87_", ""), "top2013/mod.rs": ("jyotish_top2013_", ""), "event.rs": ("jyotish_event_", ""),
-          "phenomena.rs": ("jyotish_phenomena_", ""), "physical.rs": ("jyotish_physical_", "")}
+          "phenomena.rs": ("jyotish_phenomena_", ""), "physical.rs": ("jyotish_physical_", ""), "orbital.rs": ("jyotish_orbital_", "orbital_")}
 RENAMED = {"fn logging.rs::try_init": "fn jyotish_log_init(", "type frames.rs::Matrix3": "struct JyotishMatrix3 "}
 NOT_CARRIED = {"type error.rs::Result": 2, "impl Default for KahanSum": 1}                                # ADR 002's row
-HELD = 12                                                                                                 # the row of orbital.rs (D9)
 OWNED = re.compile(r"\b(Vec|String)\b")
 
 
@@ -102,7 +101,7 @@ def items():
                 for c in R.consts(f) if c[2] == "pub"]
         out += [(f"span {f}::{fn}", f, f'_jyotish_span(SK_{level.upper()}, "{target(f)}::{fn.rpartition("::")[2]}");') for fn, level, _ in R.spans(f)]
         out += [(f"event {f}::{fn}: {msg}", f, f'SK_{level.upper()}, "{target(f)}", "{msg}"') for fn, level, msg, _ in R.events(f)]
-    return [(what, f, HELD if MS.FILES[f] == "held" else NOT_CARRIED.get(what) or RENAMED.get(what, want)) for what, f, want in out]
+    return [(what, f, NOT_CARRIED.get(what) or RENAMED.get(what, want)) for what, f, want in out]
 
 
 def ported_names():
@@ -181,8 +180,8 @@ def self_test():
     assert check(quoted, lambda f: False)[1] == check("", lambda f: False)[1]
     assert check("", lambda f: False)[0] == []
     assert len(check("", lambda f: f == "zodiac.rs")[0]) == sum(f == "zodiac.rs" for _, f, _ in real)
-    got = check(full, lambda f: True, register="### The API\n| 1 | a |\n| 2 | b |\n\n### Accuracy\n| 12 | c |\n")[0]
-    assert len(got) == 1 and got[0].startswith("NO ROW"), got                                             # the held bridge's row is gone
+    got = check(full, lambda f: True, register="### The API\n| 1 | a |\n\n### Accuracy\n| 2 | c |\n")[0]
+    assert len(got) == 1 and got[0].startswith("NO ROW"), got                                             # Result's row is gone
 
     def count(test):
         return sum(bool(test(w)) for w, *_ in real)

@@ -49,9 +49,24 @@ The plan of record is [`jyotish-port-plan.md`](jyotish-port-plan.md); its decisi
 | 2.0.1 part 1: the audit of 2.0.0, and the repairs of memory and of what is not finite | done 2026-12-21 (786340d) |
 | 2.0.1 part 2: the repairs of the searches and the houses | done 2026-12-21 (d7263e1); A19–A24 and row 20 accepted the same day |
 | `VERSION` 2.0.1, by the maintainer's word | done 2026-12-21 (6a5c03c), tagged and released; its files checked against the tag |
-| 2.1.0 part 1: the orbital bridge's truth and model, falak 2.1.1 vendored, its golden rows and its measures ([ADR 008](../adr/008-orbital-bridge-on-falak.md)) | done 2026-12-21, not yet committed |
+| 2.1.0 part 1: the orbital bridge's truth and model, falak 2.1.1 vendored, its golden rows and its measures ([ADR 008](../adr/008-orbital-bridge-on-falak.md)) | done 2026-12-21 (10787cd) |
+| 2.1.0 part 2: `src/orbital.cyr` as `dist/jyotish-orbital.cyr`, its suite on three targets, the sky gate's two-body bounds, the documents | done 2026-12-21, not yet committed |
 
 The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to the maintainer before any module is written** (plan §6).
+
+### 2.1.0 part 2, 2026-12-21
+
+- **The bridge**: `src/orbital.cyr`, `[lib.orbital]`, as `dist/jyotish-orbital.cyr`, 185 lines on falak's public names alone. `cyrius distlib --all` writes it and exits 1,
+  since it does not compile alone; `--check` passes, and the gate reads that both bundles are current.
+- **The bits**: `tests/orbital.tcyr` replays the 806 golden rows through falak's own code, all at 0 ulp on ELF, with `--bounds`, on aarch64, on PE and with the spans,
+  at the first run. With them are 1.1.0's 13 tests and 5 examples, and the port's own: one model by two solvers, A26's 46 s, the NaNs, the refusals, and every body at
+  sixteen dates. 50 checks.
+- **The sky gate** holds the bridge's places on P7's 920 dates of each planet to DE440's geometric ones, within `TWO_BODY`, fixed from what it gives: 37″ at worst for
+  Mercury to 634″ for Jupiter. The sky run takes 7 s.
+- **Nothing is held**: surface parity 373 of 373, the test ledger 566 of 567 with one not carried (row 14), the literals with A26's and falak's, and ADR 002's row 12 says
+  what the bridge became. The scripts lose what they had for a held module.
+- **The documents**: the migration guide's section, run by `doc_code.py` in a consumer's order, falak's bundle first; `docs/examples/orbital.cyr`, on the three
+  targets; the README, the architecture, the benchmarks, the CHANGELOG. The gate passes, 76 steps in 194 s.
 
 ### 2.1.0 part 1, 2026-12-21
 
@@ -61,7 +76,7 @@ The split of M0 into parts follows the sibling ports. **P3, P4 and P7 report to 
   passes without the feature. A probe built one program on both libraries: no name clashes, the same digits on three targets.
 - **The model and the truth**: `model/falak.py`, falak's functions written again, which none of 16,000 calls tells from falak's own model; `model/orbital.py`, the
   bridge by 1.1.0's text; and the truth from the definitions. 19 cases, none past K = 16. 1.1.0's own period and speed fail it, by A26 and A25.
-- **The golden rows**: `tests/golden/orbital.tsv`, 806, which part 2's suite replays through falak's code.
+- **The golden rows**: `tests/golden/orbital.tsv`, 806, which the bridge's suite replays through falak's code.
 - **The records** are written again: the truth gate in full, 297 cases and 146,866 rows, none past K = 16; the planted faults, 667 literals and none
   unexplained; and P2's, whose input `cyrius.lock` now pins falak. The gate passes, 70 steps in 211 s.
 - **Against DE440** the two-body places are 0.85′ to 13.8′ at most over 1850–2050; 1.1.0 says up to about 10′. The numbers are in
@@ -491,13 +506,14 @@ Nothing yet. L1 (plan §8), cyrius's limit of 16,384 distinct float literals, wa
 
 - **Rust spec**: `rust-old/`, 5,219 lines of library code and 40,670 of tables. Frozen.
 - **Cyrius port**: 49 files in `[lib]`: 8,444 lines by hand, and 28,962 generated (the constants, ΔT's observations, the nutation series,
-  VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's.
+  VSOP87D, TOP2013, ELP/MPP02, Meeus's Moon, JPL's mean elements and the stars). `src/main.cyr` is the scaffold's. The bridge, `[lib.orbital]`, is one file of
+  185 lines.
 
 ## Tests
 
-40 suites, 1,191 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 390 are ported,
-13 are held with the falak bridge and one is not carried (ADR 002 row 14); of its 114 documentation examples, 109 are ported and 5 held. All 49 of its benches have
-their twins. The golden replay is 50,461 rows, bit for bit, and the sky gate 11,318 places.
+41 suites, 1,241 checks, on x86_64 ELF, ELF with `--bounds`, aarch64 and PE, and again with the spans compiled in; three fuzzers. Of 1.1.0's 404 tests, 403 are ported
+and one is not carried (ADR 002 row 14); all 114 of its documentation examples are ported, and all 49 of its benches have their twins. The golden replay is 50,461 rows
+and the bridge's 806, bit for bit; the sky gate 11,318 apparent places and 7,360 two-body ones.
 
 ## Dependencies
 
@@ -506,13 +522,12 @@ slice); for tests, assert and bench. The bridge alone, `orbital`, stands on fala
 
 ## Consumers
 
-kiran 1.0.0 (Rust) stays on crates.io 1.x. hoosh and agnosai do not list jyotish today. Consumer and bridge work waits until the port, its
-audit and the repairs are done. The zugot recipe still names 1.0.0, and the agnosticos page still says Rust.
+kiran 1.0.0 (Rust) stays on crates.io 1.x. hoosh and agnosai do not list jyotish today. The port, its audit and the repairs are done, and the one
+bridge with them; consumer work comes after 2.1.0. The zugot recipe still names 1.0.0, and the agnosticos page still says Rust.
 
 ## Next
 
-**2.1.0 part 2**: `src/orbital.cyr` as `dist/jyotish-orbital.cyr`, `[lib.orbital]`, the bridge's suite replaying `orbital.tsv` on three targets, 1.1.0's 13 tests and
-5 examples off "held", its benches, the sky gate's bounds for the two-body places, and the documents. Then `VERSION` 2.1.0 on the maintainer's word. The zugot recipe
+**`VERSION` 2.1.0**, on the maintainer's word: the bundles' headers, the `tag` in the README and the migration guide, and the CHANGELOG's section. The zugot recipe
 and the agnosticos page follow 2.1.0.
 Each part ends with the full gate run, a summary and a request to commit.
 
@@ -528,6 +543,8 @@ Each part ends with the full gate run, a summary and a request to commit.
 - A build that reads more than 128 KB of tables prints `large static data`. Only the builds in `gates.sh`'s `BIG_TABLES` may; add one there by name when its
   tables need it, never by loosening the count.
 - `cyrius distlib` refuses a module past 1,024 KB. A larger table goes in more than one file.
+- **The bridge's bundle does not compile alone**: `cyrius distlib --all` writes it and exits 1, and `--check` passes. Never pipe `distlib` into a reader that stops
+  early: killed, it leaves `dist/.check-*` and `dist/.dlverify-*` behind.
 - In a `match`, `1 | 2 =>` is the one value 3, not two patterns, and nothing warns. Give each value an arm of its own, or use `if`.
 - The gate needs the published files in `scripts/oracle/downloads/` (`published.py --fetch .`); without them it stops at once. CI keeps them in a cache.
 - `build/oracle/` holds scratch from part 4. It is ignored by git and nothing reads it.

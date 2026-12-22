@@ -9,9 +9,9 @@
 
 ## Status
 
-**2.0.0 is the port of the Rust crate 1.1.0 to Cyrius.** It has all of 1.1.0 but the bridge to falak, which comes back on its own later. Where
-1.1.0 was not accurate, 2.0.0 is: [ADR 002](docs/adr/002-port-api-divergences.md) lists every difference. Every transcendental function is
-correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
+**2.0.0 is the port of the Rust crate 1.1.0 to Cyrius.** It has all of 1.1.0 but the bridge to falak, which 2.1.0 brings back as a bundle of
+its own. Where 1.1.0 was not accurate, 2.0.0 is: [ADR 002](docs/adr/002-port-api-divergences.md) lists every difference. Every transcendental
+function is correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
 
 1.1.0 is the final Rust release. It stays on crates.io and receives no new features.
 
@@ -79,6 +79,8 @@ Jyotish is the astronomical computation layer of the AGNOS science stack. It com
 - **JPL ephemerides** -- DE440/DE441 from NAIF SPK kernels, milliarcsecond apparent positions
 - **Fixed stars** -- 58 navigational stars with proper motion, J2000.0 catalog
 - **Apparent positions** -- full pipeline: light-time, solar light deflection, aberration, nutation
+- **Orbital state vectors** -- a planet's position and velocity about the Sun as a two-body orbit, by falak's Kepler solver: the bridge to falak,
+  `dist/jyotish-orbital.cyr`, a bundle of its own ([how to take it](docs/guides/migration-2.0.md#the-orbital-bridge-rows-12-a25-a26))
 
 ### Calendar and Time
 
@@ -141,6 +143,8 @@ the Moon, and 322 over 1992–2026 for Pluto. The gate measures them again on ev
 - **Nutation** is IAU 2000B's, within 1 mas; IAU 2000A and 2006A are there too. **Precession and obliquity** are IAU 2006's.
 - **The arithmetic** is held to exact values at 256 bits: every function to within 16 units in the last place,
   beside what the rounding of its arguments already costs.
+- **The bridge's two-body places** are within 0.85′ of DE440 for Mercury and 14′ for Saturn over 1850–2050, as 1.1.0 documents its method.
+  The gate holds them on the same dates.
 
 Every table is generated from its publisher's files.
 
@@ -189,6 +193,7 @@ Modules are organized by domain:
 | `star` | 58 navigational stars with proper motion |
 | `apparent` | Apparent position pipeline (geometric through apparent) |
 | `physical` | Apparent diameter, phase angle, illumination, elongation |
+| `orbital` | The bridge to falak, a bundle of its own: a planet's two-body state about the Sun, its place, an orbit's period and speed |
 
 ### Events and Motion
 

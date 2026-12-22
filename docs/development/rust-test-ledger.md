@@ -4,7 +4,7 @@
 > jyotish 1.1.0 ports to a Cyrius test or to golden rows, whose comment names it: `# rust <file>: <test>`. A documentation
 > example, `doc <line>`, ports the same way, and every bench gets a twin named so too. All of them are due.
 
-**390 of 404 tests, 109 of 114 documentation examples, 49 of 49 benches ported**, and 18 held with the falak bridge ([ADR 002](../adr/002-port-api-divergences.md), row 12), and 1 not carried (row 14).
+**403 of 404 tests, 114 of 114 documentation examples, 49 of 49 benches ported**, and 1 not carried (row 14).
 
 | Milestone | Tests | Documentation examples | Benches |
 |---|---:|---:|---:|
@@ -16,7 +16,7 @@
 | M6 | 92 of 92 |  | 11 of 11 |
 | M7 | 17 of 18 |  |  |
 | M8 | 24 of 24 | 109 of 109 |  |
-| held | 0 of 13 | 0 of 5 |  |
+| 2.1.0 | 13 of 13 | 5 of 5 |  |
 
 | File | Name | Milestone | Ported by |
 |---|---|---|---|
@@ -187,19 +187,19 @@
 | `src/nutation/iau2000a.rs` | `nut06a_matches_iers_2010_tables` | M2 | `tests/nutation.tcyr:259` |
 | `src/nutation/iau2000a.rs` | `iau2000b_pole_within_1_mas_of_2000a_1995_2050` | M2 | `tests/nutation.tcyr:270` |
 | `src/nutation/iau2000a.rs` | `iau2006_adjustment_size` | M2 | `tests/nutation.tcyr:297` |
-| `src/orbital.rs` | `kepler_solver_elliptic` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `kepler_solver_circular` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `kepler_solver_high_eccentricity` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `heliocentric_state_mars` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `heliocentric_state_jupiter` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `geocentric_position_mars` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `geocentric_position_all_planets` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `falak_vs_builtin_consistency` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `sun_moon_rejected` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `orbital_period_earth` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `orbital_period_mars` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `orbital_velocity_earth` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `same_frame_as_planetary_away_from_j2000` | held | not carried: ADR 002 row 12 |
+| `src/orbital.rs` | `kepler_solver_elliptic` | 2.1.0 | `tests/orbital.tcyr:129` |
+| `src/orbital.rs` | `kepler_solver_circular` | 2.1.0 | `tests/orbital.tcyr:129` |
+| `src/orbital.rs` | `kepler_solver_high_eccentricity` | 2.1.0 | `tests/orbital.tcyr:129` |
+| `src/orbital.rs` | `heliocentric_state_mars` | 2.1.0 | `tests/orbital.tcyr:141` |
+| `src/orbital.rs` | `heliocentric_state_jupiter` | 2.1.0 | `tests/orbital.tcyr:141` |
+| `src/orbital.rs` | `geocentric_position_mars` | 2.1.0 | `tests/orbital.tcyr:155` |
+| `src/orbital.rs` | `geocentric_position_all_planets` | 2.1.0 | `tests/orbital.tcyr:155` |
+| `src/orbital.rs` | `falak_vs_builtin_consistency` | 2.1.0 | `tests/orbital.tcyr:171` |
+| `src/orbital.rs` | `sun_moon_rejected` | 2.1.0 | `tests/orbital.tcyr:186` |
+| `src/orbital.rs` | `orbital_period_earth` | 2.1.0 | `tests/orbital.tcyr:196` |
+| `src/orbital.rs` | `orbital_period_mars` | 2.1.0 | `tests/orbital.tcyr:196` |
+| `src/orbital.rs` | `orbital_velocity_earth` | 2.1.0 | `tests/orbital.tcyr:196` |
+| `src/orbital.rs` | `same_frame_as_planetary_away_from_j2000` | 2.1.0 | `tests/orbital.tcyr:207` |
 | `src/parallax.rs` | `horizontal_parallax_moon` | M5 | `tests/parallax.tcyr:28` |
 | `src/parallax.rs` | `horizontal_parallax_sun` | M5 | `tests/parallax.tcyr:28` |
 | `src/parallax.rs` | `observer_geocentric_params` | M5 | `tests/parallax.tcyr:35` |
@@ -483,11 +483,11 @@
 | `src/nutation.rs` | `doc 450` | M8 | `tests/documentation.tcyr:263` |
 | `src/nutation.rs` | `doc 494` | M8 | `tests/documentation.tcyr:263` |
 | `src/nutation.rs` | `doc 529` | M8 | `tests/documentation.tcyr:263` |
-| `src/orbital.rs` | `doc 88` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `doc 114` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `doc 182` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `doc 222` | held | not carried: ADR 002 row 12 |
-| `src/orbital.rs` | `doc 239` | held | not carried: ADR 002 row 12 |
+| `src/orbital.rs` | `doc 88` | 2.1.0 | `tests/orbital.tcyr:229` |
+| `src/orbital.rs` | `doc 114` | 2.1.0 | `tests/orbital.tcyr:229` |
+| `src/orbital.rs` | `doc 182` | 2.1.0 | `tests/orbital.tcyr:229` |
+| `src/orbital.rs` | `doc 222` | 2.1.0 | `tests/orbital.tcyr:229` |
+| `src/orbital.rs` | `doc 239` | 2.1.0 | `tests/orbital.tcyr:229` |
 | `src/parallax.rs` | `doc 71` | M8 | `tests/documentation.tcyr:288` |
 | `src/parallax.rs` | `doc 87` | M8 | `tests/documentation.tcyr:288` |
 | `src/parallax.rs` | `doc 123` | M8 | `tests/documentation.tcyr:288` |

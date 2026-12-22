@@ -1,0 +1,82 @@
+# orbital.bcyr — what the bridge to falak costs (ADR 008). 1.1.0 has no bench of its orbital module, so these are the
+# bridge's own, with no Rust twin.
+#
+# criterion's black_box keeps its arguments from being folded; here they are read from globals each call.
+
+include "dist/jyotish.cyr"
+include "lib/falak.cyr"
+include "src/orbital.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var jd_in: f64 = 2451545.0;
+var planet_in = 4;        # JYOTISH_PLANET_MARS
+var mean_in: f64 = 1.0;
+var e_in: f64 = 0.5;
+var a_in: f64 = 1.524;
+var r_in: f64 = 1.381;
+var sink = 0;
+
+# `orbital::solve_kepler(1.0, 0.5)`.
+fn b_solve_kepler(x): i64 {
+    var nu: f64[1];
+    jyotish_orbital_solve_kepler(&nu, mean_in, e_in, 0);
+    return load64(&nu);
+}
+
+# `orbital::heliocentric_state(Planet::Mars, JD)`.
+fn b_heliocentric_state(x): i64 {
+    var s: JyotishHeliocentricState;
+    jyotish_orbital_heliocentric_state(&s, planet_in, jd_in, 0);
+    return load64(&s) + load64(&s + 40);
+}
+
+# `orbital::compute_position(Planet::Mars, JD)`: Mars's state and the Earth's, then the precession to the date.
+fn b_compute_position(x): i64 {
+    var p: JyotishPlanetaryPosition;
+    jyotish_orbital_compute_position(&p, planet_in, jd_in, 0);
+    return load64(&p + 8) + p.timestamp;
+}
+
+# `orbital::orbital_period_days(1.524)`.
+fn b_period_days(x): i64 {
+    var days: f64 = jyotish_orbital_period_days(a_in);
+    return load64(&days);
+}
+
+# `orbital::orbital_velocity_km_s(1.381, 1.524)`.
+fn b_velocity_km_s(x): i64 {
+    var v: f64 = jyotish_orbital_velocity_km_s(r_in, a_in);
+    return load64(&v);
+}
+
+# Times WINDOWS windows of calls calls of `f`.
+fn measure(name, f, calls) {
+    var b = bench_new(name);
+    var w = 0;
+    while (w < WINDOWS) {
+        var i = 0;
+        bench_batch_start(b);
+        while (i < calls) {
+            sink = sink + fncall1(f, i);
+            i = i + 1;
+        }
+        bench_batch_stop(b, calls);
+        w = w + 1;
+    }
+    bench_report(b);
+}
+
+# Times the five.
+fn main(): i64 {
+    alloc_init();
+    measure("orbital_solve_kepler", &b_solve_kepler, 4096);
+    measure("orbital_heliocentric_state_mars", &b_heliocentric_state, 2048);
+    measure("orbital_compute_position_mars", &b_compute_position, 1024);
+    measure("orbital_period_days", &b_period_days, 4096);
+    measure("orbital_velocity_km_s", &b_velocity_km_s, 4096);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

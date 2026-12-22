@@ -114,3 +114,7 @@ gated.
   slower. `next_ingress_mars` is 2.97 ms beside 2.68, for one apparent place of Mars more, a step before the date (A21); and `whole_sign_houses` 0.79 µs beside 0.71, for the
   arc from the Midheaven (A22). The other 21 are within the two trees' noise, which was up to 10 % that day, mostly in the repaired one's favour. The table keeps each module's
   figure from when it landed.
+- **The bridge to falak, 2.1.0, 2026-12-21** (`tests/orbital.bcyr`; the least window of two runs, load average 0.1): 1.1.0 has no bench of its `orbital` module, so there is no
+  Rust figure. `orbital_solve_kepler` 973 ns, falak's solver and its true anomaly; `orbital_heliocentric_state_mars` 1.23 µs, that, falak's check of the elements and the
+  state from them; `orbital_compute_position_mars` 3.13 µs, Mars's state and the Earth's and the precession to the date; `orbital_period_days` 33 ns and
+  `orbital_velocity_km_s` 38 ns, a square root each.

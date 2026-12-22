@@ -143,7 +143,7 @@ Every part ends with the full gate run, a summary and a request to commit.
 | **M6 Events** | `event`, `phase`, `transit`, `phenomena`, `riseset`, `eclipse`. S1 and S2 | 1,203 | 92 |
 | **M7 JPL kernels** | `jpl`, with fuzzed headers, summaries and records | 677 | 14 |
 | **M8 Release 2.0.0** | integration tests, examples, migration guide, bench twins, release workflow; `VERSION` on the maintainer's word | — | — |
-| *Held* | `orbital` (D9) | 94 | 13 |
+| **2.1.0 The bridge** | `orbital`, on falak, after the audit (D9, [ADR 008](../adr/008-orbital-bridge-on-falak.md)) | 94 | 13 |
 
 M5 and M7 need only M4, so either can come first. falak, of nearly the same size, took 22 parts; expect 22 to 25 here.
 

@@ -1,0 +1,34 @@
+# sky_orbital.cyr — the bridge's side of the sky gate (scripts/oracle/sky.py): its two-body places at the dates it is
+# given, from the bundles as a program has them.
+#
+# build/sky/orbital_in.bin has pairs of words, a planet's number and a JD of TT; build/sky/orbital_out.bin takes three
+# for each: the geometric longitude and latitude in degrees on the mean ecliptic and equinox of date, and the distance
+# in au.
+
+include "dist/jyotish.cyr"
+include "lib/falak.cyr"
+include "dist/jyotish-orbital.cyr"
+
+# Answers every question. Returns 0, or 1 when a file or a place is refused.
+fn main(): i64 {
+    var size = 0;
+    var asked: *i64 = file_read_whole("build/sky/orbital_in.bin", &size);
+    if (asked == 0 || size % 16 != 0) { return 1; }
+    var count = size / 16;
+    var told: *f64 = alloc(24 * count);
+    for (var k = 0; k < count; k += 1) {
+        var jd: f64 = load64(asked + 2 * k + 1);
+        var p: JyotishPlanetaryPosition;
+        if (jyotish_orbital_compute_position(&p, asked[2 * k], jd, 0) != JYOTISH_ERR_NONE) { return 1; }
+        told[3 * k] = p.longitude_deg;
+        told[3 * k + 1] = p.latitude_deg;
+        told[3 * k + 2] = p.distance_au;
+    }
+    if (file_write_all("build/sky/orbital_out.bin", told, 24 * count) < 0) { return 1; }
+    println("sky: every two-body place given");
+    return 0;
+}
+
+alloc_init();
+var status = main();
+sys_exit_group(status);

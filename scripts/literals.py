@@ -25,7 +25,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "oracle"))
 
 import gen  # noqa: E402
-import milestones as MS  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
 sys.path.insert(1, str(HERE))
@@ -44,6 +43,8 @@ DROPPED = {
     ("event.rs", "synodic_search_span"): (["1.15"], "A20"),
     ("house.rs", "placidus_cusp"): (["1e-12"], "A14"),
     ("nutation.rs", "precess_ecliptic_from_j2000"): (["1.0", "1.0"], "A16"),
+    ("orbital.rs", "orbital_period_days"): (["1.5", "365.256363"], "A26"),
+    ("orbital.rs", "orbital_velocity_km_s"): (["2.0"], "falak_vis_viva has the formula (ADR 008)"),
     ("nutation.rs", "precession_equatorial_meeus"): (["0.6406161", "0.0000839", "0.0000050", "0.6406161", "0.0003041", "0.0000051", "0.5567530", "0.0001185",
                                                       "0.0000116"], "A8"),
     ("parallax.rs", "Observer::geocentric_params"): (["0.99664719", "0.99664719"], "A8"),
@@ -215,7 +216,7 @@ def main(argv):
         for f, bits in generated_bits(root).items():
             used.setdefault(f, set()).update(bits)
         rows = set(re.findall(r"(?m)^\| (A\d+) \|", REGISTER.read_text(encoding="utf-8")))
-        problems += missing({f: R.float_literals(f) for f in R.FILES if MS.FILES[f] != "held"}, used, DROPPED, rows)
+        problems += missing({f: R.float_literals(f) for f in R.FILES}, used, DROPPED, rows)
     for p in problems:
         print("  " + p)
     print(f"literals {argv[1]}: {count} float literals in src/ ({hand} hand-written files with any), {len(problems)} problems")
